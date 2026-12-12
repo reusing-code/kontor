@@ -8,6 +8,7 @@ import { PaperlessSettingsCard } from "@/components/paperless/paperless-settings
 import { TokensSettingsCard } from "@/components/tokens/tokens-settings-card"
 import { PreferencesSettingsCard } from "@/components/settings/preferences-settings-card"
 import { PasswordSettingsCard } from "@/components/settings/password-settings-card"
+import { EmailSettingsCard } from "@/components/settings/email-settings-card"
 import { ModulesSettingsCard } from "@/components/settings/modules-settings-card"
 import { DataExportSettingsCard } from "@/components/settings/data-export-settings-card"
 
@@ -29,6 +30,8 @@ export function SettingsPage() {
       <h1 className="text-2xl font-bold">{t("nav.settings")}</h1>
 
       {isEnabled("contracts") && <PreferencesSettingsCard updateSettings={updateSettings} />}
+
+      <EmailSettingsCard />
 
       <PasswordSettingsCard />
 

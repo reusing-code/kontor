@@ -30,6 +30,7 @@ The server also exposes `/healthz` (liveness), `/readyz` (readiness) and `/metri
 | GET | `/capabilities` | Server-wide feature flags (`{"llm": bool, "llmVision": bool, "bankImport": bool}`) |
 | GET/PUT | `/settings` | Settings incl. enabled modules |
 | PUT | `/settings/password` | Change password (8 characters to 72 bytes); ends every login session and returns `{token}` for the current one |
+| PUT | `/settings/email` | Change the email address (`{currentPassword, newEmail}`); returns the user, sessions stay valid. 400 for an invalid address or a wrong current password, 409 when another account uses the address. Not reachable with a personal access token |
 
 ## Contracts and purchases
 

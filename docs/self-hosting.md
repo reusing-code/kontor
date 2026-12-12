@@ -17,6 +17,20 @@ The backend reads environment variables; [backend/.env.example](../backend/.env.
 
 Kontor allows IMAP and paperless hosts on private networks, including loopback. Keep registration closed unless you trust users to make connections from the server to those hosts. Changing a password ends that user's other login sessions; personal access tokens stay valid.
 
+## Resetting a password
+
+There is no reset by mail. An operator sets a new password with the `reset-password` command of the server binary. The running server locks the database, so stop it first:
+
+```sh
+docker compose stop kontor
+docker compose run --rm kontor reset-password --email you@example.com
+docker compose start kontor
+```
+
+The command asks for the new password twice (8 characters to 72 bytes) and does not show what you type. Without a terminal it reads the password from two lines of stdin, e.g. `docker compose run --rm -T kontor reset-password --email you@example.com < password.txt` (delete the file afterwards). The reset ends every login session of the account. Personal access tokens stay valid; add `--revoke-tokens` to delete them too. Outside Docker, run `./server reset-password --email you@example.com` with the same environment as the server.
+
+Email addresses are case-insensitive: Kontor stores them in lower case. Users change their address in **Settings**.
+
 ## Exports and backups
 
 In **Settings**, download a versioned JSON export for one module or the whole account. Import restores into empty, enabled modules; it replaces their categories and, on a full import, settings. Re-enter email passwords and reconnect bank accounts after a JSON restore.

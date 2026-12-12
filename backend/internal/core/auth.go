@@ -149,6 +149,11 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		httputil.Error(h.logger, w, http.StatusBadRequest, "email and password are required")
 		return
 	}
+	email, err := normalizeEmail(req.Email)
+	if err != nil {
+		httputil.Error(h.logger, w, http.StatusBadRequest, "invalid email")
+		return
+	}
 	if msg := checkNewPassword(req.Password); msg != "" {
 		httputil.Error(h.logger, w, http.StatusBadRequest, msg)
 		return
@@ -163,7 +168,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 
 	user := User{
 		ID:           uuid.New(),
-		Email:        req.Email,
+		Email:        email,
 		PasswordHash: string(hash),
 		CreatedAt:    time.Now().UTC(),
 	}
@@ -205,18 +210,13 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user, err := h.store.GetUserByEmail(r.Context(), req.Email)
+	user, ok, err := h.authenticate(r.Context(), req.Email, req.Password)
 	if err != nil {
-		if errors.Is(err, storage.ErrNotFound) {
-			httputil.Error(h.logger, w, http.StatusUnauthorized, "invalid credentials")
-			return
-		}
 		h.logger.Error("looking up user", "error", err)
 		httputil.Error(h.logger, w, http.StatusInternalServerError, "internal error")
 		return
 	}
-
-	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)); err != nil {
+	if !ok {
 		httputil.Error(h.logger, w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
@@ -231,6 +231,24 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	httputil.WriteJSON(h.logger, w, http.StatusOK, authResponse{Token: token, User: user})
+}
+
+// authenticate finds the user whose address and password match, trying the
+// keys of loginEmailKeys in order; an unknown address is not an error.
+func (h *Handler) authenticate(ctx context.Context, email, password string) (User, bool, error) {
+	for _, key := range loginEmailKeys(email) {
+		user, err := h.store.GetUserByEmail(ctx, key)
+		if errors.Is(err, storage.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return User{}, false, err
+		}
+		if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)) == nil {
+			return user, true, nil
+		}
+	}
+	return User{}, false, nil
 }
 
 func (h *Handler) runSeeds(ctx context.Context, userID string) {

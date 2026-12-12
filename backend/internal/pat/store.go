@@ -129,6 +129,44 @@ func (s *Store) Revoke(_ context.Context, userID string, id uuid.UUID) error {
 	return err
 }
 
+// RevokeAll deletes every token of the user with its hash index entry in one
+// transaction and returns how many there were.
+func (s *Store) RevokeAll(_ context.Context, userID string) (int, error) {
+	var revoked []uuid.UUID
+	err := s.engine.Update(func(txn *badger.Txn) error {
+		var recs []record
+		if err := storage.IteratePrefix(txn, patPrefix(userID), func(_, val []byte) error {
+			var rec record
+			if err := json.Unmarshal(val, &rec); err != nil {
+				return err
+			}
+			recs = append(recs, rec)
+			return nil
+		}); err != nil {
+			return err
+		}
+		for _, rec := range recs {
+			if err := txn.Delete(hashKey(rec.Hash)); err != nil {
+				return err
+			}
+			if err := txn.Delete(patKey(userID, rec.ID)); err != nil {
+				return err
+			}
+			revoked = append(revoked, rec.ID)
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	s.mu.Lock()
+	for _, id := range revoked {
+		delete(s.touched, id)
+	}
+	s.mu.Unlock()
+	return len(revoked), nil
+}
+
 // Authenticate resolves a raw token. Unknown, revoked and expired tokens all
 // yield middleware.ErrInvalidPAT.
 func (s *Store) Authenticate(_ context.Context, raw string) (middleware.PATIdentity, error) {

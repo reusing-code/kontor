@@ -11,14 +11,15 @@ import "github.com/reusing-code/kontor/backend/internal/middleware"
 //   - RuleDrafts: the three draft mutations.
 //   - RuleLinks: attaching paperless documents and adding a ledger transaction reference.
 //   - RuleDenied: every other mutation (entity CRUD, settings, imports, paperless config, quick add, ...).
-//   - RuleJWTOnly: token management and the password change; /api/v1/auth/* is
-//     public and outside this mux.
+//   - RuleJWTOnly: token management, the password and the email change;
+//     /api/v1/auth/* is public and outside this mux.
 var routeRules = map[string]middleware.Rule{
 	// JWT only
 	"DELETE /api/v1/tokens/{id}":    middleware.RuleJWTOnly,
 	"GET /api/v1/tokens":            middleware.RuleJWTOnly,
 	"POST /api/v1/tokens":           middleware.RuleJWTOnly,
 	"PUT /api/v1/settings/password": middleware.RuleJWTOnly,
+	"PUT /api/v1/settings/email":    middleware.RuleJWTOnly,
 	// spends Enable Banking quota
 	"GET /api/v1/ledger/bank/aspsps": middleware.RuleJWTOnly,
 

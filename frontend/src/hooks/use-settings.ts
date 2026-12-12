@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { setToken } from "@/lib/api"
-import { updateSettings, changePassword, importModuleData, restoreBackup } from "@/lib/settings-repository"
+import { updateSettings, changePassword, changeEmail, importModuleData, restoreBackup } from "@/lib/settings-repository"
+import { useAuth } from "@/hooks/use-auth"
 import { settingsQueryOptions } from "@/hooks/use-modules"
 import { settingsKeys } from "@/lib/query-keys"
 import i18n from "@/i18n"
@@ -24,6 +25,15 @@ export function useChangePassword() {
     mutationFn: ({ currentPassword, newPassword }: { currentPassword: string; newPassword: string }) =>
       changePassword(currentPassword, newPassword),
     onSuccess: ({ token }) => setToken(token),
+  })
+}
+
+export function useChangeEmail() {
+  const { updateUser } = useAuth()
+  return useMutation({
+    mutationFn: ({ currentPassword, newEmail }: { currentPassword: string; newEmail: string }) =>
+      changeEmail(currentPassword, newEmail),
+    onSuccess: (user) => updateUser(user),
   })
 }
 

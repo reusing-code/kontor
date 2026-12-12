@@ -1,5 +1,6 @@
 import type { Settings, SettingsUpdate } from "@/types/settings"
 import type { ModuleId } from "@/types/modules"
+import type { AuthUser } from "@/types/auth"
 import { get, post, put } from "./api"
 
 export interface ImportResult {
@@ -18,6 +19,11 @@ export async function updateSettings(data: SettingsUpdate): Promise<Settings> {
 // The change ends every session; the response carries the token of the new one.
 export async function changePassword(currentPassword: string, newPassword: string): Promise<{ token: string }> {
   return put<{ token: string }>("/settings/password", { currentPassword, newPassword })
+}
+
+// Sessions stay valid; the response is the user with the new address.
+export async function changeEmail(currentPassword: string, newEmail: string): Promise<AuthUser> {
+  return put<AuthUser>("/settings/email", { currentPassword, newEmail })
 }
 
 // Both read the export file in the browser; a file that is no JSON fails

@@ -133,6 +133,9 @@ func (s *Server) buildModules() (*services, error) {
 	}, s.logger)
 	svc.registry = module.NewRegistry(contractsMod, purchasesMod, autoMod, svc.ledger)
 
+	if err := svc.coreStore.NormalizeEmailKeys(context.Background(), s.logger); err != nil {
+		return nil, fmt.Errorf("normalizing email keys: %w", err)
+	}
 	for _, m := range svc.registry.All() {
 		if err := migration.RunModule(engine.DB(), s.logger, m.ID(), m.Migrations()); err != nil {
 			return nil, fmt.Errorf("running %s migrations: %w", m.ID(), err)
@@ -212,6 +215,7 @@ func (s *Server) buildRoutes(svc *services) (http.Handler, []string) {
 	apiMux.HandleFunc("GET /api/v1/settings", coreHandler.GetSettings)
 	apiMux.HandleFunc("PUT /api/v1/settings", coreHandler.UpdateSettings)
 	apiMux.HandleFunc("PUT /api/v1/settings/password", coreHandler.ChangePassword)
+	apiMux.HandleFunc("PUT /api/v1/settings/email", coreHandler.ChangeEmail)
 
 	// Personal access token management
 	patHandler := pat.NewHandler(svc.patStore, s.logger)

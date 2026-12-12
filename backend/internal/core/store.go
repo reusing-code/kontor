@@ -109,13 +109,58 @@ func (s *Store) GetUserByEmail(_ context.Context, email string) (User, error) {
 	return su.toModel(), err
 }
 
-func (s *Store) UpdateUser(_ context.Context, u User) error {
-	return s.e.Update(func(txn *badger.Txn) error {
-		var existing storableUser
-		if err := storage.GetJSON(txn, usrKey(u.ID), &existing); err != nil {
+const userUpdateAttempts = 10
+
+// errNoChange ends an updateUser callback without a write.
+var errNoChange = errors.New("no change")
+
+var errUserIdentityChanged = errors.New("UpdateUserFn must not change the ID or the email, use ChangeEmail")
+
+// updateUser reads the user, applies fn and writes the result in one
+// transaction, rerun on conflicts so fn always sees the latest record.
+func (s *Store) updateUser(ctx context.Context, id string, fn func(txn *badger.Txn, u *User) error) (User, error) {
+	uid, err := uuid.Parse(id)
+	if err != nil {
+		return User{}, storage.ErrNotFound
+	}
+	var out User
+	err = storage.RetryConflicts(ctx, userUpdateAttempts, func() error {
+		return s.e.Update(func(txn *badger.Txn) error {
+			var su storableUser
+			if err := storage.GetJSON(txn, usrKey(uid), &su); err != nil {
+				return err
+			}
+			u := su.toModel()
+			if err := fn(txn, &u); err != nil {
+				if errors.Is(err, errNoChange) {
+					out = u
+					return nil
+				}
+				return err
+			}
+			if err := storage.SetJSON(txn, usrKey(uid), toStorableUser(u)); err != nil {
+				return err
+			}
+			out = u
+			return nil
+		})
+	})
+	return out, err
+}
+
+// UpdateUserFn applies fn to the stored user and writes it back in one
+// transaction, so concurrent updates never overwrite each other's fields.
+// The email cannot change here (see ChangeEmail).
+func (s *Store) UpdateUserFn(ctx context.Context, id string, fn func(*User) error) (User, error) {
+	return s.updateUser(ctx, id, func(_ *badger.Txn, u *User) error {
+		uid, email := u.ID, u.Email
+		if err := fn(u); err != nil {
 			return err
 		}
-		return storage.SetJSON(txn, usrKey(u.ID), toStorableUser(u))
+		if u.ID != uid || u.Email != email {
+			return errUserIdentityChanged
+		}
+		return nil
 	})
 }
 

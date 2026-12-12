@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { screen, waitFor, within } from "@testing-library/react"
 import { SettingsPage } from "@/routes/settings"
+import { AuthProvider } from "@/hooks/use-auth"
 import { apiError, mockApi } from "@/test/api-mock"
 import { renderWithProviders } from "@/test/render"
 import { errorToasts } from "@/test/toasts"
@@ -28,7 +29,7 @@ function setup({ warnings = [], restoreError }: { warnings?: string[]; restoreEr
     "POST /modules/contracts/import": changeSettings,
     "POST /modules/auto/import": changeSettings,
   })
-  return { api, ...renderWithProviders(<SettingsPage />) }
+  return { api, ...renderWithProviders(<AuthProvider><SettingsPage /></AuthProvider>) }
 }
 
 async function renewalDaysInput() {

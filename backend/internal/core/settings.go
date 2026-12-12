@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 
@@ -150,18 +151,6 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	userID := middleware.GetUserID(r.Context())
-	user, err := h.store.GetUserByID(r.Context(), userID)
-	if err != nil {
-		httputil.StoreError(h.logger, w, err)
-		return
-	}
-
-	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.CurrentPassword)); err != nil {
-		httputil.Error(h.logger, w, http.StatusBadRequest, "current password is incorrect")
-		return
-	}
-
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
 	if err != nil {
 		h.logger.Error("hashing password", "error", err)
@@ -169,9 +158,20 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user.PasswordHash = string(hash)
-	user.TokenVersion++
-	if err := h.store.UpdateUser(r.Context(), user); err != nil {
+	userID := middleware.GetUserID(r.Context())
+	user, err := h.store.UpdateUserFn(r.Context(), userID, func(u *User) error {
+		if bcrypt.CompareHashAndPassword([]byte(u.PasswordHash), []byte(req.CurrentPassword)) != nil {
+			return errIncorrectPassword
+		}
+		u.PasswordHash = string(hash)
+		u.TokenVersion++
+		return nil
+	})
+	if errors.Is(err, errIncorrectPassword) {
+		httputil.Error(h.logger, w, http.StatusBadRequest, errIncorrectPassword.Error())
+		return
+	}
+	if err != nil {
 		httputil.StoreError(h.logger, w, err)
 		return
 	}
@@ -189,4 +189,54 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 
 type changePasswordResponse struct {
 	Token string `json:"token"`
+}
+
+// errIncorrectPassword is a 400, not a 401, so the frontend does not treat it
+// as an expired session.
+var errIncorrectPassword = errors.New("current password is incorrect")
+
+type changeEmailRequest struct {
+	CurrentPassword string `json:"currentPassword"`
+	NewEmail        string `json:"newEmail"`
+}
+
+// ChangeEmail moves the user to a new address. Sessions stay valid: the JWT
+// subject is the user ID.
+func (h *Handler) ChangeEmail(w http.ResponseWriter, r *http.Request) {
+	var req changeEmailRequest
+	if err := httputil.ReadJSON(r, &req); err != nil {
+		httputil.BodyError(h.logger, w, err, "invalid request body")
+		return
+	}
+	if req.CurrentPassword == "" || req.NewEmail == "" {
+		httputil.Error(h.logger, w, http.StatusBadRequest, "currentPassword and newEmail are required")
+		return
+	}
+	email, err := normalizeEmail(req.NewEmail)
+	if err != nil {
+		httputil.Error(h.logger, w, http.StatusBadRequest, "invalid email")
+		return
+	}
+
+	userID := middleware.GetUserID(r.Context())
+	user, err := h.store.GetUserByID(r.Context(), userID)
+	if err != nil {
+		httputil.StoreError(h.logger, w, err)
+		return
+	}
+	if bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.CurrentPassword)) != nil {
+		httputil.Error(h.logger, w, http.StatusBadRequest, errIncorrectPassword.Error())
+		return
+	}
+
+	user, err = h.store.ChangeEmail(r.Context(), userID, email)
+	if errors.Is(err, ErrEmailTaken) {
+		httputil.Error(h.logger, w, http.StatusConflict, "email already registered")
+		return
+	}
+	if err != nil {
+		httputil.StoreError(h.logger, w, err)
+		return
+	}
+	httputil.WriteJSON(h.logger, w, http.StatusOK, user)
 }

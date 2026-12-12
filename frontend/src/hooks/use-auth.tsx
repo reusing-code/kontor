@@ -19,6 +19,8 @@ interface AuthContextValue {
   login: (data: LoginData) => Promise<void>
   register: (data: RegisterData) => Promise<void>
   logout: () => void
+  // Replaces the stored user, e.g. after an email change.
+  updateUser: (user: AuthUser) => void
   isAuthenticated: boolean
 }
 
@@ -44,6 +46,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user)
   }, [])
 
+  const updateUser = useCallback((next: AuthUser) => {
+    localStorage.setItem(USER_KEY, JSON.stringify(next))
+    setUser(next)
+  }, [])
+
   const logout = useCallback(() => {
     clearSession()
     setTokenState(null)
@@ -58,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       register,
       logout,
+      updateUser,
       isAuthenticated: !!token,
     }}>
       {children}
