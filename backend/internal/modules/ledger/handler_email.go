@@ -53,7 +53,7 @@ func (h *Handler) CreateLedgerEmailAccount(w http.ResponseWriter, r *http.Reques
 		IMAPPort:          input.IMAPPort,
 		Username:          input.Username,
 		EncryptedPassword: encryptedPassword,
-		UseTLS:            input.UseTLS,
+		Security:          input.Security,
 		Folder:            input.Folder,
 		DraftsFolder:      input.DraftsFolder,
 		PreClassify:       input.PreClassify,
@@ -115,7 +115,7 @@ func (h *Handler) UpdateLedgerEmailAccount(w http.ResponseWriter, r *http.Reques
 		// Changed connection settings (or a new password) may fix a failed
 		// scan: make the account due on the next scheduler tick.
 		if a.IMAPHost != input.IMAPHost || a.IMAPPort != input.IMAPPort || a.Username != input.Username ||
-			a.UseTLS != input.UseTLS || a.Folder != input.Folder || encryptedPassword != "" {
+			a.Security != input.Security || a.Folder != input.Folder || encryptedPassword != "" {
 			a.LastScanAttemptAt = nil
 			a.ScanResumePending = false
 		}
@@ -123,7 +123,7 @@ func (h *Handler) UpdateLedgerEmailAccount(w http.ResponseWriter, r *http.Reques
 		a.IMAPHost = input.IMAPHost
 		a.IMAPPort = input.IMAPPort
 		a.Username = input.Username
-		a.UseTLS = input.UseTLS
+		a.Security = input.Security
 		a.Folder = input.Folder
 		a.DraftsFolder = input.DraftsFolder
 		input.EmailProcessedActions.apply(a)
@@ -180,6 +180,8 @@ func (h *Handler) TestLedgerEmailAccount(w http.ResponseWriter, r *http.Request)
 	}
 	// The server's text and dial errors are neither returned nor logged.
 	switch err := h.ledgerEmail.TestConnection(account, password); {
+	case h.emailSecurityError(w, err):
+		return
 	case errors.Is(err, ErrIMAPLogin):
 		h.emailFolderError(w, http.StatusBadGateway, "imap_login_failed", "the mail server refused the login")
 		return
@@ -196,6 +198,20 @@ func (h *Handler) TestLedgerEmailAccount(w http.ResponseWriter, r *http.Request)
 
 func (h *Handler) emailFolderError(w http.ResponseWriter, status int, code, msg string) {
 	httputil.WriteJSON(h.logger, w, status, map[string]string{"error": msg, "code": code})
+}
+
+// emailSecurityError answers the failures of the connection's security mode
+// and reports whether err was one.
+func (h *Handler) emailSecurityError(w http.ResponseWriter, err error) bool {
+	switch {
+	case errors.Is(err, ErrIMAPLoginDisabled):
+		h.emailFolderError(w, http.StatusBadGateway, "imap_login_disabled", "the mail server does not allow a login on this connection; use TLS or STARTTLS")
+	case errors.Is(err, ErrIMAPStartTLSUnavailable):
+		h.emailFolderError(w, http.StatusBadGateway, "imap_starttls_unavailable", "the mail server does not offer STARTTLS")
+	default:
+		return false
+	}
+	return true
 }
 
 // ListLedgerEmailFolders lists the IMAP folders of a connection that may not
@@ -239,9 +255,10 @@ func (h *Handler) ListLedgerEmailFolders(w http.ResponseWriter, r *http.Request)
 		IMAPHost: input.IMAPHost,
 		IMAPPort: input.IMAPPort,
 		Username: input.Username,
-		UseTLS:   input.UseTLS,
+		Security: input.Security,
 	}, password)
 	switch {
+	case h.emailSecurityError(w, err):
 	case errors.Is(err, ErrIMAPLogin):
 		h.emailFolderError(w, http.StatusBadGateway, "imap_login_failed", "the mail server refused the login")
 	case err != nil:

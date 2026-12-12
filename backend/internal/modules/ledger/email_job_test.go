@@ -36,7 +36,7 @@ func newScanJobTest(t *testing.T, server *fakeIMAP, fake llm.Extractor) *scanJob
 	host, port := server.host()
 	now := time.Now().UTC()
 	account := LedgerEmailAccount{
-		ID: uuid.New(), Name: "Mailbox", IMAPHost: host, IMAPPort: port, Username: "u",
+		ID: uuid.New(), Name: "Mailbox", IMAPHost: host, IMAPPort: port, Security: EmailSecurityNone, Username: "u",
 		EncryptedPassword: encrypted, Folder: "Orders", ScanSince: "2026-01-01", CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.CreateLedgerEmailAccount(context.Background(), testUserID, account); err != nil {
@@ -271,7 +271,7 @@ func TestUpdateEmailAccount_ConnectionChangeClearsThePendingResume(t *testing.T)
 	rec := httptest.NewRecorder()
 	x.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/v1/ledger/email-accounts/"+x.account.ID.String(), jsonBody(map[string]any{
 		"name": "Mailbox", "imapHost": x.account.IMAPHost, "imapPort": x.account.IMAPPort, "username": "u",
-		"useTls": false, "scanSince": "2026-01-01", "folder": "Other", "preClassify": false,
+		"security": "none", "scanSince": "2026-01-01", "folder": "Other", "preClassify": false,
 	})))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("update: status = %d, body: %s", rec.Code, rec.Body.String())

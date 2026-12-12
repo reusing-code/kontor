@@ -1,4 +1,5 @@
 import type {
+  EmailSecurity,
   LedgerBatchReviewItem,
   LedgerBatchReviewResult,
   LedgerReviewQueuePage,
@@ -82,7 +83,7 @@ export interface LedgerEmailFoldersRequest {
   imapPort: number
   username: string
   password?: string
-  useTls: boolean
+  security: EmailSecurity
 }
 
 export async function listLedgerEmailFolders(data: LedgerEmailFoldersRequest): Promise<string[]> {

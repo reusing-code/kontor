@@ -104,7 +104,7 @@ func TestEmailAccountInput_PortRange(t *testing.T) {
 func TestIMAPCommand_RefusesLineBreaks(t *testing.T) {
 	server := newFakeIMAP(t)
 	host, port := server.host()
-	client, err := newIMAPClient(host, port, false)
+	client, err := newIMAPClient(host, port, EmailSecurityNone, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestIMAPCommand_RefusesLineBreaks(t *testing.T) {
 
 func TestImportSection_RefusesEmailAccountWithControlCharacters(t *testing.T) {
 	ok := LedgerEmailAccount{ID: uuid.New(), IMAPHost: "h", IMAPPort: 993, Username: "u", Folder: "INBOX"}
-	if !validImportedEmailAccount(ok) {
+	if _, valid := validImportedEmailAccount(exportedEmailAccount{LedgerEmailAccount: ok}); !valid {
 		t.Fatal("valid account refused")
 	}
 	for _, bad := range []func(*LedgerEmailAccount){
@@ -136,10 +136,11 @@ func TestImportSection_RefusesEmailAccountWithControlCharacters(t *testing.T) {
 		func(a *LedgerEmailAccount) { a.IMAPPort = 70000 },
 		func(a *LedgerEmailAccount) { a.Folder = "IN\rBOX" },
 		func(a *LedgerEmailAccount) { a.ProcessedFolder = "Done\n" },
+		func(a *LedgerEmailAccount) { a.Security = "ssl" },
 	} {
 		a := ok
 		bad(&a)
-		if validImportedEmailAccount(a) {
+		if _, valid := validImportedEmailAccount(exportedEmailAccount{LedgerEmailAccount: a}); valid {
 			t.Errorf("account %+v accepted", a)
 		}
 	}
@@ -155,7 +156,7 @@ func testConnection(t *testing.T, host string, port int, password string) *httpt
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	account := LedgerEmailAccount{ID: uuid.New(), Name: "M", IMAPHost: host, IMAPPort: port, Username: "u",
+	account := LedgerEmailAccount{ID: uuid.New(), Name: "M", IMAPHost: host, IMAPPort: port, Security: EmailSecurityNone, Username: "u",
 		EncryptedPassword: encrypted, Folder: "Orders", ScanSince: "2026-01-01", CreatedAt: now, UpdatedAt: now}
 	if err := s.CreateLedgerEmailAccount(context.Background(), testUserID, account); err != nil {
 		t.Fatal(err)

@@ -71,7 +71,7 @@ func folderIMAP(t *testing.T) *fakeIMAP {
 func TestIMAPClientListFolders(t *testing.T) {
 	fake := folderIMAP(t)
 	host, port := fake.host()
-	client, err := newIMAPClient(host, port, false)
+	client, err := newIMAPClient(host, port, EmailSecurityNone, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestEmailServiceListFolders(t *testing.T) {
 	fake.password = "right"
 	host, port := fake.host()
 	svc := NewEmailService(nil, nil, nil, nil)
-	account := LedgerEmailAccount{IMAPHost: host, IMAPPort: port, Username: "u"}
+	account := LedgerEmailAccount{IMAPHost: host, IMAPPort: port, Security: EmailSecurityNone, Username: "u"}
 
 	got, err := svc.ListFolders(account, "right")
 	want := []string{"INBOX", "[Gmail]/Entwürfe", "archive", `Lit"er`, "Orders"}
@@ -139,7 +139,7 @@ func TestListLedgerEmailFoldersHandler(t *testing.T) {
 		return rec.Code, out
 	}
 	conn := func(extra map[string]any) map[string]any {
-		body := map[string]any{"imapHost": host, "imapPort": port, "username": "u", "useTls": false}
+		body := map[string]any{"imapHost": host, "imapPort": port, "username": "u", "security": "none"}
 		for k, v := range extra {
 			body[k] = v
 		}
@@ -181,7 +181,7 @@ func TestListLedgerEmailFoldersHandler(t *testing.T) {
 	// without a password the stored one of the account is used, with the entered connection
 	rec := post("/api/v1/ledger/email-accounts", map[string]any{
 		"name": "Mail", "imapHost": "imap.invalid", "imapPort": 993, "username": "old", "password": "s3cret",
-		"useTls": true, "scanSince": "2026-01-01", "folder": "INBOX",
+		"security": "tls", "scanSince": "2026-01-01", "folder": "INBOX",
 	})
 	var account LedgerEmailAccount
 	if err := json.Unmarshal(rec.Body.Bytes(), &account); err != nil || rec.Code != http.StatusCreated {

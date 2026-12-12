@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"slices"
 	"strconv"
@@ -32,15 +33,27 @@ type imapClient struct {
 	caps        map[string]bool
 }
 
-func newIMAPClient(host string, port int, useTLS bool) (*imapClient, error) {
+// newIMAPClient connects in the given security mode (empty means TLS) and
+// reads the greeting. With EmailSecurityStartTLS the connection is upgraded
+// before anything else is sent; a server without STARTTLS is an
+// ErrIMAPStartTLSUnavailable. base is cloned for the TLS config (nil: the
+// system roots); ServerName and the minimum version are always set here.
+func newIMAPClient(host string, port int, security EmailSecurity, base *tls.Config) (*imapClient, error) {
+	mode, err := normalizeEmailSecurity(security)
+	if err != nil {
+		return nil, err
+	}
+	tlsConfig := &tls.Config{}
+	if base != nil {
+		tlsConfig = base.Clone()
+	}
+	tlsConfig.ServerName = host
+	tlsConfig.MinVersion = tls.VersionTLS12
 	address := net.JoinHostPort(host, strconv.Itoa(port))
 	dialer := &net.Dialer{Timeout: imapDialTimeout}
-	var (
-		conn net.Conn
-		err  error
-	)
-	if useTLS {
-		conn, err = tls.DialWithDialer(dialer, "tcp", address, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12})
+	var conn net.Conn
+	if mode == EmailSecurityTLS {
+		conn, err = tls.DialWithDialer(dialer, "tcp", address, tlsConfig)
 	} else {
 		conn, err = dialer.Dial("tcp", address)
 	}
@@ -57,7 +70,60 @@ func newIMAPClient(host string, port int, useTLS bool) (*imapClient, error) {
 		conn.Close()
 		return nil, fmt.Errorf("unexpected imap greeting: %s", strings.TrimSpace(line))
 	}
+	if value, ok := imapResponseCode(line, "CAPABILITY"); ok {
+		client.caps = parseIMAPCapabilities(value)
+	}
+	if mode == EmailSecurityStartTLS {
+		if err := client.startTLS(line, tlsConfig); err != nil {
+			client.Close()
+			return nil, err
+		}
+	}
 	return client, nil
+}
+
+var (
+	errIMAPPreAuth          = errors.New("imap server sent PREAUTH before STARTTLS")
+	errIMAPSTARTTLSInjected = errors.New("imap server sent data after the STARTTLS answer")
+)
+
+// startTLS upgrades the plain connection (RFC 3501 6.2.1). Whatever the
+// server said before is not trusted afterwards: the reader, the writer and
+// the capabilities are replaced.
+func (c *imapClient) startTLS(greeting string, tlsConfig *tls.Config) error {
+	if fields := strings.Fields(greeting); len(fields) > 1 && strings.EqualFold(fields[1], "PREAUTH") {
+		return errIMAPPreAuth
+	}
+	caps, err := c.Capabilities()
+	if err != nil {
+		return err
+	}
+	if !caps["STARTTLS"] {
+		return ErrIMAPStartTLSUnavailable
+	}
+	if _, err := c.command("STARTTLS"); err != nil {
+		if errors.Is(err, errIMAPCommandFailed) {
+			return fmt.Errorf("%w: %w", ErrIMAPStartTLSUnavailable, err)
+		}
+		return fmt.Errorf("starting tls: %w", err)
+	}
+	// bytes read past the tagged OK were sent before the handshake and could
+	// be answers injected by someone on the path
+	if c.r.Buffered() > 0 {
+		return errIMAPSTARTTLSInjected
+	}
+	tlsConn := tls.Client(c.conn, tlsConfig)
+	if err := tlsConn.SetDeadline(time.Now().Add(imapDialTimeout)); err != nil {
+		return fmt.Errorf("starting tls: %w", err)
+	}
+	if err := tlsConn.Handshake(); err != nil {
+		return fmt.Errorf("starting tls: %w", err)
+	}
+	c.conn = tlsConn
+	c.r = bufio.NewReader(tlsConn)
+	c.w = bufio.NewWriter(tlsConn)
+	c.caps = nil
+	return nil
 }
 
 func (c *imapClient) Close() error {
@@ -67,11 +133,25 @@ func (c *imapClient) Close() error {
 	return c.conn.Close()
 }
 
+// Login sends LOGIN unless the server announces LOGINDISABLED
+// (ErrIMAPLoginDisabled). The capabilities change with the login, so the
+// cache is cleared.
 func (c *imapClient) Login(username string, password string) error {
-	_, err := c.command(fmt.Sprintf("LOGIN %s %s", imapQuote(username), imapQuote(password)))
+	command := fmt.Sprintf("LOGIN %s %s", imapQuote(username), imapQuote(password))
+	if !imapCommandSafe(command) {
+		return errIMAPUnsafeCommand
+	}
+	caps, err := c.Capabilities()
 	if err != nil {
 		return fmt.Errorf("logging in to imap: %w", err)
 	}
+	if caps["LOGINDISABLED"] {
+		return ErrIMAPLoginDisabled
+	}
+	if _, err := c.command(command); err != nil {
+		return fmt.Errorf("logging in to imap: %w", err)
+	}
+	c.caps = nil
 	return nil
 }
 
@@ -120,7 +200,9 @@ func imapResponseCode(line, name string) (string, bool) {
 	return strings.TrimSpace(value), true
 }
 
-// Capabilities asks the server once per connection; call it after Login.
+// Capabilities returns the capabilities of the connection's current state.
+// They are cached until STARTTLS or LOGIN changes that state; the greeting's
+// CAPABILITY code fills the cache for the state before the login.
 func (c *imapClient) Capabilities() (map[string]bool, error) {
 	if c.caps != nil {
 		return c.caps, nil
@@ -135,12 +217,18 @@ func (c *imapClient) Capabilities() (map[string]bool, error) {
 		if len(fields) < 2 || fields[0] != "*" || !strings.EqualFold(fields[1], "CAPABILITY") {
 			continue
 		}
-		for _, name := range fields[2:] {
-			caps[strings.ToUpper(name)] = true
-		}
+		maps.Copy(caps, parseIMAPCapabilities(strings.Join(fields[2:], " ")))
 	}
 	c.caps = caps
 	return caps, nil
+}
+
+func parseIMAPCapabilities(list string) map[string]bool {
+	caps := map[string]bool{}
+	for _, name := range strings.Fields(list) {
+		caps[strings.ToUpper(name)] = true
+	}
+	return caps
 }
 
 // errIMAPNotExpunged reports a message that was flagged \Deleted but is
@@ -298,8 +386,12 @@ func (c *imapClient) fetchLiteral(uid uint32, section string) ([]byte, error) {
 // which would let a value start a command of its own.
 var errIMAPUnsafeCommand = errors.New("imap command contains a control character")
 
+func imapCommandSafe(command string) bool {
+	return !strings.ContainsAny(command, "\r\n\x00")
+}
+
 func (c *imapClient) command(command string) ([]string, error) {
-	if strings.ContainsAny(command, "\r\n\x00") {
+	if !imapCommandSafe(command) {
 		return nil, errIMAPUnsafeCommand
 	}
 	tag := c.nextTag()

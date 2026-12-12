@@ -710,7 +710,7 @@ func TestLedgerEmailAccount_EncryptedPasswordSurvivesPersistence(t *testing.T) {
 		IMAPPort:          993,
 		Username:          "user@example.com",
 		EncryptedPassword: "encrypted-secret",
-		UseTLS:            true,
+		Security:          EmailSecurityTLS,
 		ScanSince:         "2026-01-01",
 		CreatedAt:         now,
 		UpdatedAt:         now,

@@ -3,8 +3,15 @@ package ledger
 import (
 	"bufio"
 	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"fmt"
 	"maps"
+	"math/big"
 	"net"
 	"os"
 	"slices"
@@ -12,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // fakeIMAP serves fixture messages over plain TCP. uid n is the n-th fixture
@@ -44,6 +52,85 @@ type fakeIMAP struct {
 	refuse       map[string]bool
 	deleted      map[string]map[uint32]bool
 	commands     []string
+
+	// preAuthCaps is the CAPABILITY answer before LOGIN (after STARTTLS
+	// without STARTTLS and LOGINDISABLED), greetingCaps sends it in the
+	// greeting as well, preAuth greets with PREAUTH. starttls (a certificate
+	// from newFakeIMAPTLS) makes STARTTLS work; afterSTARTTLS is written in
+	// the same write as its OK. loginsTLS records per LOGIN whether it came
+	// over TLS.
+	preAuthCaps   string
+	greetingCaps  bool
+	preAuth       bool
+	starttls      *tls.Config
+	afterSTARTTLS string
+	loginsTLS     []bool
+}
+
+// fakeIMAPSession is the state of one connection.
+type fakeIMAPSession struct {
+	selected string
+	loggedIn bool
+	tls      bool
+	// upgrade asks the serve loop to start TLS after the answer.
+	upgrade bool
+}
+
+// fakeIMAPCert is a self-signed certificate for 127.0.0.1 and a client
+// config that trusts it.
+func fakeIMAPCert(t *testing.T) (server, client *tls.Config) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "fake imap"},
+		IPAddresses:           []net.IP{net.ParseIP("127.0.0.1")},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(time.Hour),
+		KeyUsage:              x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		BasicConstraintsValid: true,
+		IsCA:                  true,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(cert)
+	server = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}, MinVersion: tls.VersionTLS12}
+	return server, &tls.Config{RootCAs: pool}
+}
+
+// newFakeIMAPTLS is a fake that offers STARTTLS and refuses LOGIN in clear
+// text, with the client config that trusts its certificate.
+func newFakeIMAPTLS(t *testing.T, fixtures ...string) (*fakeIMAP, *tls.Config) {
+	t.Helper()
+	f := newFakeIMAP(t, fixtures...)
+	server, client := fakeIMAPCert(t)
+	f.configure(func(f *fakeIMAP) {
+		f.starttls = server
+		f.preAuthCaps = "IMAP4rev1 STARTTLS LOGINDISABLED"
+	})
+	return f, client
+}
+
+// preAuthCapabilities is the CAPABILITY answer before LOGIN. Callers hold f.mu.
+func (f *fakeIMAP) preAuthCapabilities(onTLS bool) string {
+	if !onTLS {
+		return f.preAuthCaps
+	}
+	kept := slices.DeleteFunc(strings.Fields(f.preAuthCaps), func(c string) bool {
+		return strings.EqualFold(c, "STARTTLS") || strings.EqualFold(c, "LOGINDISABLED")
+	})
+	return strings.Join(kept, " ")
 }
 
 func newFakeIMAP(t *testing.T, fixtures ...string) *fakeIMAP {
@@ -53,7 +140,7 @@ func newFakeIMAP(t *testing.T, fixtures ...string) *fakeIMAP {
 		t.Fatalf("listen: %v", err)
 	}
 	f := &fakeIMAP{ln: ln, messages: map[uint32][]byte{}, rejectHeader: map[uint32]bool{}, rejectBody: map[uint32]bool{}, dropOnHeader: map[uint32]bool{},
-		capabilities: "IMAP4rev1 UIDPLUS MOVE", uidValidity: 1, refuse: map[string]bool{}, deleted: map[string]map[uint32]bool{}}
+		capabilities: "IMAP4rev1 UIDPLUS MOVE", preAuthCaps: "IMAP4rev1", uidValidity: 1, refuse: map[string]bool{}, deleted: map[string]map[uint32]bool{}}
 	for i, name := range fixtures {
 		raw, err := os.ReadFile(fixturePath(name))
 		if err != nil {
@@ -121,6 +208,13 @@ func (f *fakeIMAP) sent(prefix string) []string {
 	return out
 }
 
+// configure changes the fake's settings under its lock.
+func (f *fakeIMAP) configure(fn func(*fakeIMAP)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	fn(f)
+}
+
 func (f *fakeIMAP) setRefuse(prefix string, on bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -153,25 +247,43 @@ func fakeLastQuoted(command string) string {
 }
 
 func (f *fakeIMAP) serve(conn net.Conn) {
-	defer conn.Close()
+	defer func() { conn.Close() }()
 	r := bufio.NewReader(conn)
 	write := func(format string, args ...any) { _, _ = fmt.Fprintf(conn, format, args...) }
-	write("* OK ready\r\n")
-	selected := ""
+	f.mu.Lock()
+	greeting := "* OK ready\r\n"
+	switch {
+	case f.preAuth:
+		greeting = "* PREAUTH ready\r\n"
+	case f.greetingCaps:
+		greeting = "* OK [CAPABILITY " + f.preAuthCaps + "] ready\r\n"
+	}
+	cert := f.starttls
+	f.mu.Unlock()
+	write("%s", greeting)
+	session := &fakeIMAPSession{}
 	for {
 		line, err := r.ReadString('\n')
 		if err != nil {
 			return
 		}
 		tag, command, _ := strings.Cut(strings.TrimSpace(line), " ")
-		if f.handle(conn, write, tag, command, &selected) {
+		if f.handle(conn, write, tag, command, session) {
 			return
+		}
+		if session.upgrade {
+			tlsConn := tls.Server(conn, cert)
+			if err := tlsConn.Handshake(); err != nil {
+				return
+			}
+			conn, r = tlsConn, bufio.NewReader(tlsConn)
+			session.upgrade, session.tls = false, true
 		}
 	}
 }
 
 // handle answers one command and reports whether the connection ends.
-func (f *fakeIMAP) handle(conn net.Conn, write func(string, ...any), tag, command string, selected *string) bool {
+func (f *fakeIMAP) handle(conn net.Conn, write func(string, ...any), tag, command string, session *fakeIMAPSession) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !strings.HasPrefix(command, "LOGIN") {
@@ -183,17 +295,32 @@ func (f *fakeIMAP) handle(conn net.Conn, write func(string, ...any), tag, comman
 			return false
 		}
 	}
+	selected := &session.selected
 	name, messages := f.box(*selected)
 	switch {
 	case strings.HasPrefix(command, "LOGIN"):
 		f.logins = append(f.logins, command)
+		f.loginsTLS = append(f.loginsTLS, session.tls)
 		if f.password != "" && !strings.HasSuffix(command, ` "`+f.password+`"`) {
 			write("%s NO [AUTHENTICATIONFAILED] Invalid credentials\r\n", tag)
 			return false
 		}
+		session.loggedIn = true
 		write("%s OK done\r\n", tag)
+	case strings.HasPrefix(command, "STARTTLS"):
+		if f.starttls == nil || session.tls {
+			write("%s BAD unknown\r\n", tag)
+			return false
+		}
+		// one write, so an injected line arrives together with the OK
+		_, _ = conn.Write([]byte(tag + " OK begin TLS\r\n" + f.afterSTARTTLS))
+		session.upgrade = true
 	case strings.HasPrefix(command, "CAPABILITY"):
-		write("* CAPABILITY %s\r\n%s OK done\r\n", f.capabilities, tag)
+		caps := f.capabilities
+		if !session.loggedIn {
+			caps = f.preAuthCapabilities(session.tls)
+		}
+		write("* CAPABILITY %s\r\n%s OK done\r\n", caps, tag)
 	case strings.HasPrefix(command, "SELECT"):
 		*selected = fakeLastQuoted(command)
 		write("* OK [UIDVALIDITY %d] UIDs valid\r\n%s OK [READ-WRITE] done\r\n", f.uidValidity, tag)

@@ -24,7 +24,7 @@ func actionIMAP(t *testing.T, capabilities string) (*fakeIMAP, *imapClient) {
 	fake.addFolder("Done")
 	fake.addFolder("Trash")
 	host, port := fake.host()
-	client, err := newIMAPClient(host, port, false)
+	client, err := newIMAPClient(host, port, EmailSecurityNone, nil)
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}
@@ -42,7 +42,7 @@ func TestIMAPSelectFolder_ReadsUIDValidity(t *testing.T) {
 	fake := newFakeIMAP(t)
 	fake.uidValidity = 4711
 	host, port := fake.host()
-	client, err := newIMAPClient(host, port, false)
+	client, err := newIMAPClient(host, port, EmailSecurityNone, nil)
 	if err != nil {
 		t.Fatalf("connect: %v", err)
 	}

@@ -450,6 +450,15 @@
       "accountName": "Kontoname",
       "imapHost": "IMAP-Host",
       "imapPort": "IMAP-Port",
+      "security": {
+        "label": "Verschlüsselung",
+        "tls": "TLS (Port 993)",
+        "starttls": "STARTTLS (Port 143)",
+        "none": "Keine (unverschlüsselt)",
+        "noneWarning": "Ohne Verschlüsselung gehen das Passwort und alle E-Mails im Klartext über das Netzwerk. Nutze das nur für einen Mailserver oder eine Bridge im eigenen Netzwerk.",
+        "unencrypted": "Unverschlüsselt",
+        "unencryptedHint": "Dieses Konto verbindet sich ohne Verschlüsselung: Passwort und E-Mails gehen im Klartext über das Netzwerk."
+      },
       "username": "Benutzername",
       "password": "Passwort",
       "passwordOptional": "Passwort (leer lassen zum Beibehalten)",
@@ -496,7 +505,9 @@
       "foldersNoMatch": "Kein Ordner passt. Ein Name, den die Liste nicht zeigt, kann trotzdem gespeichert werden.",
       "foldersErrors": {
         "imap_login_failed": "Der Mailserver hat die Anmeldung abgelehnt. Prüfe Benutzername und Passwort oder gib den Ordnernamen von Hand ein.",
-        "imap_unavailable": "Die Ordner konnten nicht vom Mailserver geladen werden. Prüfe Host, Port und TLS oder gib den Ordnernamen von Hand ein.",
+        "imap_login_disabled": "Der Mailserver erlaubt auf dieser Verbindung keine Anmeldung. Wähle TLS oder STARTTLS oder gib den Ordnernamen von Hand ein.",
+        "imap_starttls_unavailable": "Der Mailserver bietet kein STARTTLS an. Wähle TLS oder prüfe den Port oder gib den Ordnernamen von Hand ein.",
+        "imap_unavailable": "Die Ordner konnten nicht vom Mailserver geladen werden. Prüfe Host, Port und Verschlüsselung oder gib den Ordnernamen von Hand ein.",
         "password_missing": "Gib das Passwort ein, um die Ordner zu laden.",
         "generic": "Die Ordner konnten nicht geladen werden. Gib den Ordnernamen von Hand ein."
       },

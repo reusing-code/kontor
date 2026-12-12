@@ -14,13 +14,13 @@ import (
 const sectionSchemaVersion = 0
 
 type exportSection struct {
-	SchemaVersion uint64               `json:"schemaVersion"`
-	Accounts      []LedgerAccount      `json:"accounts"`
-	Categories    []LedgerCategory     `json:"categories"`
-	Imports       []LedgerImportBatch  `json:"imports"`
-	Transactions  []LedgerTransaction  `json:"transactions"`
-	EmailAccounts []LedgerEmailAccount `json:"emailAccounts"`
-	EmailOrders   []LedgerEmailOrder   `json:"emailOrders"`
+	SchemaVersion uint64                 `json:"schemaVersion"`
+	Accounts      []LedgerAccount        `json:"accounts"`
+	Categories    []LedgerCategory       `json:"categories"`
+	Imports       []LedgerImportBatch    `json:"imports"`
+	Transactions  []LedgerTransaction    `json:"transactions"`
+	EmailAccounts []exportedEmailAccount `json:"emailAccounts"`
+	EmailOrders   []LedgerEmailOrder     `json:"emailOrders"`
 	// Balances is optional: exports from before balances existed have none.
 	Balances []LedgerBalanceSnapshot `json:"balances,omitempty"`
 }
@@ -60,8 +60,13 @@ func (m *Module) ExportSection(ctx context.Context, userID string) (json.RawMess
 	if section.Transactions, err = m.store.ListAllLedgerTransactions(ctx, userID); err != nil {
 		return nil, err
 	}
-	if section.EmailAccounts, err = m.store.ListLedgerEmailAccounts(ctx, userID); err != nil {
+	emailAccounts, err := m.store.ListLedgerEmailAccounts(ctx, userID)
+	if err != nil {
 		return nil, err
+	}
+	section.EmailAccounts = make([]exportedEmailAccount, 0, len(emailAccounts))
+	for _, account := range emailAccounts {
+		section.EmailAccounts = append(section.EmailAccounts, exportedEmailAccount{LedgerEmailAccount: account})
 	}
 	if section.EmailOrders, err = m.store.ListLedgerEmailOrders(ctx, userID); err != nil {
 		return nil, err
@@ -80,10 +85,13 @@ func (m *Module) ImportSection(ctx context.Context, userID string, data json.Raw
 	if section.SchemaVersion != sectionSchemaVersion {
 		return fmt.Errorf("%w: ledger section has schema version %d, this version supports %d", module.ErrInvalidSection, section.SchemaVersion, sectionSchemaVersion)
 	}
-	for _, account := range section.EmailAccounts {
-		if !validImportedEmailAccount(account) {
+	emailAccounts := make([]LedgerEmailAccount, 0, len(section.EmailAccounts))
+	for _, exported := range section.EmailAccounts {
+		account, ok := validImportedEmailAccount(exported)
+		if !ok {
 			return fmt.Errorf("%w: ledger section has an email account with invalid connection settings", module.ErrInvalidSection)
 		}
+		emailAccounts = append(emailAccounts, account)
 	}
 
 	if err := m.replaceCategories(ctx, userID, section.Categories, res); err != nil {
@@ -151,13 +159,13 @@ func (m *Module) ImportSection(ctx context.Context, userID string, data json.Raw
 		return err
 	}
 
-	for _, account := range section.EmailAccounts {
+	for _, account := range emailAccounts {
 		if err := m.store.CreateLedgerEmailAccount(ctx, userID, account); err != nil {
 			return err
 		}
 	}
-	res.Add("ledgerEmailAccounts", len(section.EmailAccounts))
-	if len(section.EmailAccounts) > 0 {
+	res.Add("ledgerEmailAccounts", len(emailAccounts))
+	if len(emailAccounts) > 0 {
 		res.Warnf("email account passwords are not part of exports and must be re-entered")
 	}
 	for _, order := range section.EmailOrders {

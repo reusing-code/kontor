@@ -270,7 +270,7 @@ func newIMAPSchedulerTest(t *testing.T, server *fakeIMAP, fake llm.Extractor) *i
 	host, port := server.host()
 	past := time.Now().UTC().Add(-72 * time.Hour)
 	account := LedgerEmailAccount{
-		ID: uuid.New(), Name: "Mailbox", IMAPHost: host, IMAPPort: port, UseTLS: false, Username: "u",
+		ID: uuid.New(), Name: "Mailbox", IMAPHost: host, IMAPPort: port, Security: EmailSecurityNone, Username: "u",
 		EncryptedPassword: encrypted, Folder: "Orders", ScanSince: "2026-01-01", LastScanAt: &past, CreatedAt: past, UpdatedAt: past,
 	}
 	if err := s.CreateLedgerEmailAccount(context.Background(), testUserID, account); err != nil {

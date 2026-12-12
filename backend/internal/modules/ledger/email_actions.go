@@ -344,7 +344,7 @@ func (a *emailActions) kick(ctx context.Context, userID string, accountID uuid.U
 		a.logger.Error("decrypting email account password", "userID", userID, "accountID", accountID, "error", err)
 		return
 	}
-	client, err := openMailbox(account, password, account.DraftsFolder)
+	client, err := openMailbox(account, password, account.DraftsFolder, nil)
 	if err != nil {
 		a.logger.Warn("mailbox actions: mailbox failed", "userID", userID, "accountID", accountID)
 		return

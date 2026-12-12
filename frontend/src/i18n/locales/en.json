@@ -450,6 +450,15 @@
       "accountName": "Account label",
       "imapHost": "IMAP host",
       "imapPort": "IMAP port",
+      "security": {
+        "label": "Encryption",
+        "tls": "TLS (port 993)",
+        "starttls": "STARTTLS (port 143)",
+        "none": "None (unencrypted)",
+        "noneWarning": "Without encryption the password and every email go over the network in clear text. Only use this for a mail server or bridge on your own network.",
+        "unencrypted": "Unencrypted",
+        "unencryptedHint": "This account connects without encryption: the password and the emails go over the network in clear text."
+      },
       "username": "Username",
       "password": "Password",
       "passwordOptional": "Password (leave empty to keep)",
@@ -496,7 +505,9 @@
       "foldersNoMatch": "No folder matches. A name the list does not show can still be saved.",
       "foldersErrors": {
         "imap_login_failed": "The mail server refused the login. Check username and password, or enter the folder name by hand.",
-        "imap_unavailable": "The folders could not be loaded from the mail server. Check host, port and TLS, or enter the folder name by hand.",
+        "imap_login_disabled": "The mail server does not allow a login on this connection. Choose TLS or STARTTLS, or enter the folder name by hand.",
+        "imap_starttls_unavailable": "The mail server does not offer STARTTLS. Choose TLS or check the port, or enter the folder name by hand.",
+        "imap_unavailable": "The folders could not be loaded from the mail server. Check host, port and encryption, or enter the folder name by hand.",
         "password_missing": "Enter the password to load the folders.",
         "generic": "The folders could not be loaded. Enter the folder name by hand."
       },

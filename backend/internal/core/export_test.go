@@ -218,7 +218,7 @@ func seedAllModules(t *testing.T, h *exportHarness) seededData {
 
 	d.emailAccount = ledger.LedgerEmailAccount{
 		ID: uuid.New(), Name: "Mailbox", IMAPHost: "imap.example.com", IMAPPort: 993,
-		Username: "user", EncryptedPassword: "super-secret-ciphertext", UseTLS: true,
+		Username: "user", EncryptedPassword: "super-secret-ciphertext", Security: ledger.EmailSecurityTLS,
 		Folder: "Orders", PreClassify: true, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := h.ledger.Store().CreateLedgerEmailAccount(ctx, exportTestUser, d.emailAccount); err != nil {

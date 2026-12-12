@@ -1,6 +1,6 @@
 import { ApiError } from "@/lib/api"
 
-const errorCodes = ["imap_login_failed", "imap_unavailable", "password_missing"] as const
+const errorCodes = ["imap_login_failed", "imap_login_disabled", "imap_starttls_unavailable", "imap_unavailable", "password_missing"] as const
 
 export function folderErrorKey(error: unknown) {
   const code = error instanceof ApiError ? errorCodes.find((c) => c === error.code) : undefined

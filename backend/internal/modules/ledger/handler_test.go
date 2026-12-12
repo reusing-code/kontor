@@ -770,7 +770,7 @@ func TestEmailAccountHandlers_Folder(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/ledger/email-accounts", jsonBody(map[string]any{
 			"name": "Mail", "imapHost": "imap.example.com", "imapPort": 993, "username": "u", "password": "p",
-			"useTls": true, "scanSince": "2026-01-01", "folder": folder, "preClassify": preClassify,
+			"security": "tls", "scanSince": "2026-01-01", "folder": folder, "preClassify": preClassify,
 		}))
 		mux.ServeHTTP(rec, req)
 		return rec
@@ -795,7 +795,7 @@ func TestEmailAccountHandlers_Folder(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodPut, "/api/v1/ledger/email-accounts/"+created.ID.String(), jsonBody(map[string]any{
 			"name": "Mail", "imapHost": "imap.example.com", "imapPort": 993, "username": "u",
-			"useTls": true, "scanSince": "2026-01-01", "folder": folder, "preClassify": preClassify,
+			"security": "tls", "scanSince": "2026-01-01", "folder": folder, "preClassify": preClassify,
 		}))
 		mux.ServeHTTP(rec, req)
 		return rec
@@ -822,7 +822,7 @@ func TestEmailAccountHandlers_DraftsFolder(t *testing.T) {
 	body := func(draftsFolder string) map[string]any {
 		return map[string]any{
 			"name": "Mail", "imapHost": "imap.example.com", "imapPort": 993, "username": "u", "password": "p",
-			"useTls": true, "scanSince": "2026-01-01", "folder": "Orders", "draftsFolder": draftsFolder,
+			"security": "tls", "scanSince": "2026-01-01", "folder": "Orders", "draftsFolder": draftsFolder,
 		}
 	}
 	send := func(method, path, draftsFolder string) (*httptest.ResponseRecorder, LedgerEmailAccount) {
@@ -855,7 +855,7 @@ func TestEmailAccountHandlers_ProcessedActions(t *testing.T) {
 	send := func(method, path string, actions map[string]any) (*httptest.ResponseRecorder, LedgerEmailAccount) {
 		body := map[string]any{
 			"name": "Mail", "imapHost": "imap.example.com", "imapPort": 993, "username": "u", "password": "p",
-			"useTls": true, "scanSince": "2026-01-01", "folder": "Orders", "draftsFolder": "Kontor",
+			"security": "tls", "scanSince": "2026-01-01", "folder": "Orders", "draftsFolder": "Kontor",
 		}
 		for k, v := range actions {
 			body[k] = v
@@ -909,7 +909,7 @@ func TestUpdateEmailAccount_ConnectionChangesClearTheScanAttempt(t *testing.T) {
 	attempt := time.Now().UTC().Add(-time.Hour)
 	now := time.Now().UTC()
 	account := LedgerEmailAccount{
-		ID: uuid.New(), Name: "Mail", IMAPHost: "imap.example.com", IMAPPort: 993, Username: "u", UseTLS: true,
+		ID: uuid.New(), Name: "Mail", IMAPHost: "imap.example.com", IMAPPort: 993, Username: "u", Security: EmailSecurityTLS,
 		EncryptedPassword: "x", Folder: "Orders", ScanSince: "2026-01-01", LastScanAttemptAt: &attempt, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.CreateLedgerEmailAccount(context.Background(), testUserID, account); err != nil {
@@ -917,7 +917,7 @@ func TestUpdateEmailAccount_ConnectionChangesClearTheScanAttempt(t *testing.T) {
 	}
 	put := func(mutate func(map[string]any)) {
 		body := map[string]any{
-			"name": "Mail", "imapHost": "imap.example.com", "imapPort": 993, "username": "u", "useTls": true,
+			"name": "Mail", "imapHost": "imap.example.com", "imapPort": 993, "username": "u", "security": "tls",
 			"scanSince": "2026-01-01", "folder": "Orders", "preClassify": false,
 		}
 		mutate(body)
@@ -949,7 +949,7 @@ func TestUpdateEmailAccount_ConnectionChangesClearTheScanAttempt(t *testing.T) {
 		"host":     func(b map[string]any) { b["imapHost"] = "imap2.example.com" },
 		"port":     func(b map[string]any) { b["imapPort"] = 143 },
 		"username": func(b map[string]any) { b["username"] = "other" },
-		"tls":      func(b map[string]any) { b["useTls"] = false },
+		"security": func(b map[string]any) { b["security"] = "starttls" },
 		"password": func(b map[string]any) { b["password"] = "new-secret" },
 	} {
 		restore()

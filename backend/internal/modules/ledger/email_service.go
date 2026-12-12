@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -33,6 +34,12 @@ var (
 	ErrIMAP                 = errors.New("imap")
 	ErrIMAPLogin            = errors.New("imap login failed")
 	ErrIMAPFolder           = errors.New("imap folder could not be selected")
+	// ErrIMAPLoginDisabled: the server announced LOGINDISABLED, so LOGIN was
+	// not sent.
+	ErrIMAPLoginDisabled = errors.New("imap login is disabled on this connection")
+	// ErrIMAPStartTLSUnavailable: the server does not announce STARTTLS or
+	// refused it; nothing is sent in clear text then.
+	ErrIMAPStartTLSUnavailable = errors.New("imap server does not offer starttls")
 )
 
 func imapError(err error) error {
@@ -62,6 +69,9 @@ type EmailService struct {
 	maxExtractionFailures int
 	// actions moves or deletes processed messages in the mailbox.
 	actions *emailActions
+	// tlsConfig is the base TLS config of the connections (tests set
+	// RootCAs); nil uses the system roots.
+	tlsConfig *tls.Config
 }
 
 // NewEmailService accepts nil rates (no currency conversion) and a nil logger.
@@ -156,7 +166,7 @@ func (s *EmailService) scanMailbox(ctx context.Context, userID string, account L
 
 func (s *EmailService) scanFolder(ctx context.Context, userID string, account LedgerEmailAccount, password string) (LedgerEmailScanResult, error) {
 	result := newScanResult()
-	client, err := openMailbox(account, password, account.Folder)
+	client, err := openMailbox(account, password, account.Folder, s.tlsConfig)
 	if err != nil {
 		return result, err
 	}
@@ -219,8 +229,6 @@ func (s *EmailService) scanSelected(ctx context.Context, client *imapClient, use
 	return s.processMessages(ctx, userID, account, msgs, account.PreClassify, result)
 }
 
-// openMailbox connects, logs in and selects the folder. The caller logs out
-// and closes the client.
 // accountPassword decrypts the stored IMAP password of the account;
 // ErrEmailPasswordMissing when none is stored.
 func accountPassword(account LedgerEmailAccount, key []byte) (string, error) {
@@ -230,8 +238,10 @@ func accountPassword(account LedgerEmailAccount, key []byte) (string, error) {
 	return cryptoutil.DecryptString(account.EncryptedPassword, key)
 }
 
-func openMailbox(account LedgerEmailAccount, password, folder string) (*imapClient, error) {
-	client, err := newIMAPClient(account.IMAPHost, account.IMAPPort, account.UseTLS)
+// openMailbox connects, logs in and selects the folder. The caller logs out
+// and closes the client. A nil tlsConfig uses the system roots.
+func openMailbox(account LedgerEmailAccount, password, folder string, tlsConfig *tls.Config) (*imapClient, error) {
+	client, err := newIMAPClient(account.IMAPHost, account.IMAPPort, account.Security, tlsConfig)
 	if err != nil {
 		return nil, imapError(err)
 	}
@@ -321,7 +331,7 @@ func listMessages(ctx context.Context, client *imapClient, uids []uint32, h head
 // TestConnection logs in and selects the account's folders. A refused login
 // is ErrIMAPLogin, a refused SELECT ErrIMAPFolder, everything else ErrIMAP.
 func (s *EmailService) TestConnection(account LedgerEmailAccount, password string) error {
-	client, err := newIMAPClient(account.IMAPHost, account.IMAPPort, account.UseTLS)
+	client, err := newIMAPClient(account.IMAPHost, account.IMAPPort, account.Security, s.tlsConfig)
 	if err != nil {
 		return imapError(err)
 	}
@@ -350,7 +360,7 @@ func (s *EmailService) TestConnection(account LedgerEmailAccount, password strin
 // ListFolders returns the account's selectable IMAP folders, INBOX first.
 // A refused login is ErrIMAPLogin, everything else that fails is ErrIMAP.
 func (s *EmailService) ListFolders(account LedgerEmailAccount, password string) ([]string, error) {
-	client, err := newIMAPClient(account.IMAPHost, account.IMAPPort, account.UseTLS)
+	client, err := newIMAPClient(account.IMAPHost, account.IMAPPort, account.Security, s.tlsConfig)
 	if err != nil {
 		return nil, imapError(err)
 	}

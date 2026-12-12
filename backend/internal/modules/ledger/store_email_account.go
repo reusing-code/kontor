@@ -15,23 +15,26 @@ import (
 )
 
 func loadLedgerEmailAccount(txn *badger.Txn, userID string, id uuid.UUID) (LedgerEmailAccount, error) {
-	stored, err := storage.Get[storableLedgerEmailAccount](txn, ledEmailAccKey(userID, id))
-	return LedgerEmailAccount(stored), err
+	stored, err := storage.Get[storedLedgerEmailAccount](txn, ledEmailAccKey(userID, id))
+	if err != nil {
+		return LedgerEmailAccount{}, err
+	}
+	return stored.account(), nil
 }
 
 func storeLedgerEmailAccount(txn *badger.Txn, userID string, account LedgerEmailAccount) error {
-	return storage.SetJSON(txn, ledEmailAccKey(userID, account.ID), storableLedgerEmailAccount(account))
+	return storage.SetJSON(txn, ledEmailAccKey(userID, account.ID), storableEmailAccount(account))
 }
 
 func (s *Store) ListLedgerEmailAccounts(_ context.Context, userID string) ([]LedgerEmailAccount, error) {
 	items := []LedgerEmailAccount{}
 	err := s.e.View(func(txn *badger.Txn) error {
-		stored, err := storage.List[storableLedgerEmailAccount](txn, ledEmailAccPrefix(userID))
+		stored, err := storage.List[storedLedgerEmailAccount](txn, ledEmailAccPrefix(userID))
 		if err != nil {
 			return err
 		}
 		for _, a := range stored {
-			items = append(items, LedgerEmailAccount(a))
+			items = append(items, a.account())
 		}
 		return nil
 	})

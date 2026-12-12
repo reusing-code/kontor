@@ -3,7 +3,7 @@ import { useForm, useWatch, type Resolver } from "react-hook-form"
 import { standardSchemaResolver } from "@hookform/resolvers/standard-schema"
 import { useTranslation } from "react-i18next"
 import type { LedgerEmailAccount, LedgerEmailAccountInput } from "@/modules/ledger/types"
-import { ledgerEmailAccountInputSchema } from "@/modules/ledger/types"
+import { defaultImapPort, emailSecurityModes, ledgerEmailAccountInputSchema } from "@/modules/ledger/types"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -22,6 +22,7 @@ import {
   FormMessage,
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { useCapabilities } from "@/hooks/use-capabilities"
 import { useLedgerEmailFolders } from "@/modules/ledger/hooks/use-ledger-email"
@@ -45,10 +46,11 @@ export function LedgerEmailAccountDialog({ open, onOpenChange, account, onSubmit
     defaultValues: {
       name: account?.name ?? "",
       imapHost: account?.imapHost ?? "imap.gmail.com",
-      imapPort: account?.imapPort ?? 993,
+      // empty for a new account: the server uses the default port of the mode
+      imapPort: account?.imapPort ?? 0,
       username: account?.username ?? "",
       password: "",
-      useTls: account?.useTls ?? true,
+      security: account?.security ?? "tls",
       folder: account ? account.folder : "INBOX",
       draftsFolder: account?.draftsFolder ?? "",
       processedAction: account?.processedAction ?? "keep",
@@ -83,20 +85,20 @@ export function LedgerEmailAccountDialog({ open, onOpenChange, account, onSubmit
     }
     onSubmit(data)
   }
-  const [draftsFolder, processedAction, processedFolder, draftsProcessedAction, draftsProcessedFolder] = useWatch({
+  const [security, draftsFolder, processedAction, processedFolder, draftsProcessedAction, draftsProcessedFolder] = useWatch({
     control: form.control,
-    name: ["draftsFolder", "processedAction", "processedFolder", "draftsProcessedAction", "draftsProcessedFolder"],
+    name: ["security", "draftsFolder", "processedAction", "processedFolder", "draftsProcessedAction", "draftsProcessedFolder"],
   })
   const setField = (name: "processedAction" | "processedFolder" | "draftsProcessedAction" | "draftsProcessedFolder") =>
     (value: string) => form.setValue(name, value as never, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })
   const folders = useLedgerEmailFolders()
   const loadFolders = () => {
-    const { imapHost, imapPort, username, password, useTls } = form.getValues()
+    const { imapHost, imapPort, username, password, security } = form.getValues()
     folders.mutate({
       imapHost,
       imapPort,
       username,
-      useTls,
+      security,
       ...(password ? { password } : {}),
       ...(account ? { accountId: account.id } : {}),
     })
@@ -124,10 +126,36 @@ export function LedgerEmailAccountDialog({ open, onOpenChange, account, onSubmit
                 <FormMessage />
               </FormItem>
             )} />
+            <FormField control={form.control} name="security" render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t("ledger.email.security.label")}</FormLabel>
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <FormControl>
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                  </FormControl>
+                  <SelectContent>
+                    {emailSecurityModes.map((mode) => (
+                      <SelectItem key={mode} value={mode}>{t(`ledger.email.security.${mode}`)}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {field.value === "none" ? (
+                  <p role="alert" className="text-sm text-amber-600 dark:text-amber-400">{t("ledger.email.security.noneWarning")}</p>
+                ) : null}
+                <FormMessage />
+              </FormItem>
+            )} />
             <FormField control={form.control} name="imapPort" render={({ field }) => (
               <FormItem>
                 <FormLabel>{t("ledger.email.imapPort")}</FormLabel>
-                <FormControl><Input type="number" value={field.value} onChange={(event) => field.onChange(Number(event.target.value))} /></FormControl>
+                <FormControl>
+                  <Input
+                    type="number"
+                    placeholder={String(defaultImapPort(security))}
+                    value={field.value || ""}
+                    onChange={(event) => field.onChange(Number(event.target.value))}
+                  />
+                </FormControl>
                 <FormMessage />
               </FormItem>
             )} />

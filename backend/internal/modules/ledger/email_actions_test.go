@@ -64,7 +64,7 @@ func newOrderActionTest(t *testing.T, action string, mails ...string) *orderActi
 	host, port := fake.host()
 	now := time.Now().UTC()
 	account := LedgerEmailAccount{
-		ID: uuid.New(), Name: "Mailbox", IMAPHost: host, IMAPPort: port, Username: "u",
+		ID: uuid.New(), Name: "Mailbox", IMAPHost: host, IMAPPort: port, Security: EmailSecurityNone, Username: "u",
 		Folder: "Orders", ScanSince: "2026-01-01", ProcessedAction: action, CreatedAt: now, UpdatedAt: now,
 	}
 	if action == EmailActionMove {
@@ -303,7 +303,7 @@ func (d *drainTest) queue(t *testing.T, key string, uid, uidValidity uint32) {
 
 func (d *drainTest) drain(t *testing.T) []string {
 	t.Helper()
-	client, err := openMailbox(d.account, "pw", d.account.Folder)
+	client, err := openMailbox(d.account, "pw", d.account.Folder, nil)
 	if err != nil {
 		t.Fatalf("openMailbox: %v", err)
 	}

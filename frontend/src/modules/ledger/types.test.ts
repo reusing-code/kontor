@@ -49,8 +49,8 @@ describe("ledgerEmailAccountInputSchema", () => {
   it("takes a minimal account with the defaults", () => {
     expect(ledgerEmailAccountInputSchema.parse(minimal)).toEqual({
       ...minimal,
-      imapPort: 993,
-      useTls: true,
+      imapPort: 0,
+      security: "tls",
       draftsFolder: "",
       processedAction: "keep",
       processedFolder: "",
@@ -63,8 +63,10 @@ describe("ledgerEmailAccountInputSchema", () => {
   it.each([
     ["name", { name: "" }],
     ["imapHost", { imapHost: "" }],
-    ["imapPort", { imapPort: 0 }],
+    ["imapPort", { imapPort: -1 }],
+    ["imapPort", { imapPort: 65536 }],
     ["imapPort", { imapPort: 99.5 }],
+    ["security", { security: "ssl" }],
     ["username", { username: "" }],
     ["folder", { folder: "   " }],
     ["scanSince", { scanSince: "" }],

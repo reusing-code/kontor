@@ -15,7 +15,7 @@ const account = {
   imapHost: "imap.example.com",
   imapPort: 993,
   username: "me@example.com",
-  useTls: true,
+  security: "tls",
   folder: "Orders",
   preClassify: false,
   scanSince: "2026-01-01",
@@ -56,7 +56,7 @@ describe("LedgerEmailAccountDialog folder list", () => {
       imapHost: "imap.example.com",
       imapPort: 993,
       username: "me@example.com",
-      useTls: true,
+      security: "tls",
     })
     expect(within(folderList()).getByRole("button", { name: "Orders" })).toHaveAttribute("aria-pressed", "true")
 
@@ -74,10 +74,10 @@ describe("LedgerEmailAccountDialog folder list", () => {
     await waitFor(() => expect(listed()).toEqual(folders))
     expect(api.callsTo("POST", "/ledger/email-accounts/folders")[0].body).toEqual({
       imapHost: "imap.gmail.com",
-      imapPort: 993,
+      imapPort: 0,
       username: "me@example.com",
       password: "s3cret",
-      useTls: true,
+      security: "tls",
     })
 
     await user.clear(folderInput())
@@ -90,6 +90,8 @@ describe("LedgerEmailAccountDialog folder list", () => {
 
   it.each([
     ["imap_login_failed", /refused the login/],
+    ["imap_login_disabled", /does not allow a login on this connection/],
+    ["imap_starttls_unavailable", /does not offer STARTTLS/],
     ["imap_unavailable", /could not be loaded from the mail server/],
     ["password_missing", /Enter the password to load the folders/],
     [undefined, /could not be loaded\. Enter the folder name by hand/],
@@ -263,5 +265,72 @@ describe("LedgerEmailAccountDialog action for processed emails", () => {
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete processed emails" }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ draftsProcessedAction: "delete", draftsProcessedFolder: "" })
+  })
+})
+
+describe("LedgerEmailAccountDialog security", () => {
+  const securitySelect = () => screen.getByRole("combobox", { name: "Encryption" })
+  const portInput = () => screen.getByRole<HTMLInputElement>("spinbutton", { name: "IMAP port" })
+  const warning = /password and every email go over the network in clear text/
+
+  async function createAccount(user: { type: (el: Element, text: string) => Promise<void> }) {
+    const dialog = screen.getByRole("dialog")
+    await user.type(within(dialog).getByLabelText("Account label"), "Mail")
+    await user.type(within(dialog).getByLabelText("Username"), "me@example.com")
+    await user.type(within(dialog).getByLabelText("Password"), "s3cret")
+  }
+
+  it("defaults to TLS for a new account and sends the mode", async () => {
+    const { user, onSubmit } = renderDialog({})
+    expect(securitySelect()).toHaveTextContent("TLS (port 993)")
+    expect(portInput()).toHaveValue(null)
+    expect(portInput()).toHaveAttribute("placeholder", "993")
+    expect(screen.queryByText(warning)).not.toBeInTheDocument()
+    await createAccount(user)
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ security: "tls", imapPort: 0 })
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("useTls")
+  })
+
+  it("sends STARTTLS with its port placeholder and warns only for no encryption", async () => {
+    const { user, onSubmit } = renderDialog({})
+    await user.click(securitySelect())
+    await user.click(await screen.findByRole("option", { name: "STARTTLS (port 143)" }))
+    expect(portInput()).toHaveAttribute("placeholder", "143")
+    expect(screen.queryByText(warning)).not.toBeInTheDocument()
+
+    await user.click(securitySelect())
+    await user.click(await screen.findByRole("option", { name: "None (unencrypted)" }))
+    expect(screen.getByRole("alert")).toHaveTextContent(warning)
+    expect(portInput()).toHaveAttribute("placeholder", "143")
+    await createAccount(user)
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ security: "none" })
+  })
+
+  it("preselects the stored mode when editing and keeps it", async () => {
+    const { user, onSubmit } = renderDialog({}, { ...account, security: "none", imapPort: 143 })
+    expect(securitySelect()).toHaveTextContent("None (unencrypted)")
+    expect(portInput()).toHaveValue(143)
+    expect(screen.getByRole("alert")).toHaveTextContent(warning)
+    await user.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ security: "none", imapPort: 143 })
+  })
+
+  it("lists the folders with the chosen mode", async () => {
+    const { user, api } = renderDialog({ [foldersRoute]: { folders } }, { ...account, security: "starttls", imapPort: 143 })
+    expect(securitySelect()).toHaveTextContent("STARTTLS (port 143)")
+    await user.click(screen.getByRole("button", { name: "Load folders" }))
+    await waitFor(() => expect(listed()).toEqual(folders))
+    expect(api.callsTo("POST", "/ledger/email-accounts/folders")[0].body).toMatchObject({ security: "starttls", imapPort: 143 })
+
+    await user.click(securitySelect())
+    await user.click(await screen.findByRole("option", { name: "TLS (port 993)" }))
+    await user.click(screen.getByRole("button", { name: "Load folders" }))
+    await waitFor(() => expect(api.callsTo("POST", "/ledger/email-accounts/folders")).toHaveLength(2))
+    expect(api.callsTo("POST", "/ledger/email-accounts/folders")[1].body).toMatchObject({ security: "tls" })
   })
 })

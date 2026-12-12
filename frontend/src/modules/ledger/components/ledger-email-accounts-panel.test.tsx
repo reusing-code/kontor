@@ -11,7 +11,7 @@ const account = {
   imapHost: "imap.example.com",
   imapPort: 993,
   username: "me@example.com",
-  useTls: true,
+  security: "tls",
   folder: "Orders",
   preClassify: false,
   scanSince: "2026-01-01",
@@ -19,10 +19,10 @@ const account = {
   updatedAt: "2026-01-01T00:00:00Z",
 }
 
-function renderPanel(draftsFolder: string | undefined, run: unknown) {
+function renderPanel(draftsFolder: string | undefined, run: unknown, accounts: object[] = [{ ...account, draftsFolder }]) {
   const api = mockApi({
     "GET /capabilities": { llm: true, llmVision: false, bankImport: false },
-    "GET /ledger/email-accounts": [{ ...account, draftsFolder }],
+    "GET /ledger/email-accounts": accounts,
     [`GET /ledger/email-accounts/${account.id}/scan`]: { state: "idle", emailsScanned: 0, ordersNew: 0, ordersLinked: 0, skipped: 0, warnings: [] },
     "POST /ledger/email-drafts/run": run,
   })
@@ -83,5 +83,16 @@ describe("LedgerEmailAccountsPanel delete", () => {
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
     expect(api.callsTo("DELETE", deletePath)).toHaveLength(0)
+  })
+})
+
+describe("LedgerEmailAccountsPanel security", () => {
+  it("marks only an unencrypted account", async () => {
+    renderPanel(undefined, {}, [
+      { ...account, security: "none" },
+      { ...account, id: "8e1b2f7f-7b6a-4c4b-8d1c-1e6d9a1a4b22", name: "Other", security: "starttls" },
+    ])
+    expect(await screen.findByText("Other")).toBeInTheDocument()
+    expect(screen.getAllByText("Unencrypted")).toHaveLength(1)
   })
 })

@@ -71,7 +71,7 @@ func newEmailDraftTest(t *testing.T, mails ...string) *emailDraftTest {
 	host, port := imap.host()
 	now := time.Now().UTC()
 	account := LedgerEmailAccount{
-		ID: uuid.New(), Name: "Mailbox", IMAPHost: host, IMAPPort: port, Username: "u", EncryptedPassword: password,
+		ID: uuid.New(), Name: "Mailbox", IMAPHost: host, IMAPPort: port, Security: EmailSecurityNone, Username: "u", EncryptedPassword: password,
 		Folder: "Orders", DraftsFolder: draftTestFolder, ScanSince: "2026-01-01", CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.CreateLedgerEmailAccount(context.Background(), testUserID, account); err != nil {

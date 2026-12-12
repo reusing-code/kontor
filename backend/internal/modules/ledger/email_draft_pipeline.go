@@ -209,7 +209,7 @@ func (p *EmailDraftPipeline) runAccount(ctx context.Context, run *emailDraftRun,
 		run.warn(account, "could not decrypt the stored password")
 		return nil
 	}
-	client, err := openMailbox(account, password, account.DraftsFolder)
+	client, err := openMailbox(account, password, account.DraftsFolder, nil)
 	if err != nil {
 		return err
 	}

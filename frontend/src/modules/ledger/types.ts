@@ -39,13 +39,24 @@ export const emailProcessedActions = ["keep", "move", "delete"] as const
 export const emailProcessedActionSchema = z.enum(emailProcessedActions)
 export type EmailProcessedAction = (typeof emailProcessedActions)[number]
 
+// how the IMAP connection is encrypted: implicit TLS, a STARTTLS upgrade, or
+// none (clear text, only on explicit choice)
+export const emailSecurityModes = ["tls", "starttls", "none"] as const
+export const emailSecuritySchema = z.enum(emailSecurityModes)
+export type EmailSecurity = (typeof emailSecurityModes)[number]
+
+// the port the server uses for an empty port field
+export function defaultImapPort(security: EmailSecurity): number {
+  return security === "tls" ? 993 : 143
+}
+
 export interface LedgerEmailAccount {
   id: string
   name: string
   imapHost: string
   imapPort: number
   username: string
-  useTls: boolean
+  security: EmailSecurity
   folder: string
   draftsFolder?: string
   // what happens in the mailbox to processed emails of folder / draftsFolder
@@ -65,11 +76,12 @@ export interface LedgerEmailAccount {
 export const ledgerEmailAccountInputSchema = z.object({
   name: z.string().min(1),
   imapHost: z.string().min(1),
-  imapPort: z.number().int().positive().default(993),
+  // 0: the default port of the security mode
+  imapPort: z.number().int().min(0).max(65535).default(0),
   username: z.string().min(1),
   // empty when editing: the stored password is kept
   password: z.string().optional(),
-  useTls: z.boolean().default(true),
+  security: emailSecuritySchema.default("tls"),
   folder: z.string().trim().min(1),
   // optional second folder whose emails are proposed in the draft inbox
   draftsFolder: z.string().trim().default(""),

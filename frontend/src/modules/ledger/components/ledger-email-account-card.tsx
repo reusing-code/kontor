@@ -10,6 +10,7 @@ import {
   useUploadLedgerEmailMessages,
 } from "@/modules/ledger/hooks/use-ledger-email"
 import type { LedgerEmailAccount } from "@/modules/ledger/types"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog"
@@ -69,7 +70,12 @@ export function LedgerEmailAccountCard({ account, llmOff, onEdit }: LedgerEmailA
   return (
     <div className="rounded-lg border p-4 space-y-3">
       <div>
-        <div className="font-medium">{account.name}</div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium">{account.name}</span>
+          {account.security === "none" ? (
+            <Badge variant="destructive" title={t("ledger.email.security.unencryptedHint")}>{t("ledger.email.security.unencrypted")}</Badge>
+          ) : null}
+        </div>
         <div className="text-sm text-muted-foreground">{account.username} • {account.imapHost}:{account.imapPort}{account.folder ? ` • ${account.folder}` : ""}</div>
         {account.folder ? null : <div className="text-sm text-amber-600 dark:text-amber-400">{t("ledger.email.folderMissing")}</div>}
         {account.draftsFolder ? <div className="text-sm text-muted-foreground">{t("ledger.email.draftsFolderShown", { folder: account.draftsFolder })}</div> : null}

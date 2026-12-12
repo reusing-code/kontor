@@ -116,7 +116,7 @@ Migrations are per module: each module supplies its own `Migrations()` list, app
 | `/ledger/transactions/$transactionId` | Ledger transaction detail with category change, split into parts, notes, references, transfer linking, and creating a purchase, vehicle cost, contract or vehicle from the transaction (linked right away) |
 | `/ledger/bank-connections` | Bank connections (Enable Banking): connect, map, change or unmap accounts, sync now, re-authorize, disconnect; only with the `bankImport` capability |
 | `/ledger/bank-connections/result` | Result page of the bank consent (`?bank=connected` or `?bank=failed&reason=<fixed code>`; the callback redirects here) |
-| `/ledger/email-accounts` | Ledger email account management, incl. the optional folder for the Kontor inbox, the action for processed emails (keep, move, delete) and the "Check Kontor inbox folders" button |
+| `/ledger/email-accounts` | Ledger email account management, incl. the encryption (TLS, STARTTLS, or none with a warning in the dialog and an "Unencrypted" badge on the account), the optional folder for the Kontor inbox, the action for processed emails (keep, move, delete) and the "Check Kontor inbox folders" button |
 | `/ledger/email-orders` | Parsed email orders and matching status |
 
 Module routes live in `frontend/src/modules/{id}/routes/` and are registered through the module registry; core routes (`/`, `/login`, `/settings`, `/inbox`) stay in `frontend/src/routes/`. All routes use `rootRoute` as parent with full paths (flat structure). Module routes carry a `beforeLoad` guard that redirects to `/` when the module is disabled.
