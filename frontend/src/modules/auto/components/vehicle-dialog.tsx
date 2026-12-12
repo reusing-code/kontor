@@ -66,7 +66,7 @@ export function VehicleDialog({ open, onOpenChange, vehicle, onSubmit, initialVa
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
             {vehicle ? t("vehicle.edit") : t("vehicle.create")}

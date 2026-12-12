@@ -51,7 +51,7 @@ function ItemPickerDialog({ open, items, onOpenChange, onContinue }: {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("ledger.createFromTransaction.pickItemsTitle")}</DialogTitle>
           <DialogDescription>{t("ledger.createFromTransaction.pickItemsHint")}</DialogDescription>
