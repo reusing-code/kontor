@@ -48,6 +48,9 @@ type Config struct {
 	// Interval between paperless pipeline passes (tagged documents to drafts). 0 disables.
 	PaperlessPipelineInterval time.Duration `env:"PAPERLESS_PIPELINE_INTERVAL" envDefault:"15m"`
 
+	// Age after which accepted and rejected drafts are deleted. 0 keeps them.
+	DraftsRetention time.Duration `env:"DRAFTS_RETENTION" envDefault:"2160h"`
+
 	// Periodic Badger snapshots are written here; empty disables backups.
 	BackupDir      string        `env:"BACKUP_DIR"`
 	BackupInterval time.Duration `env:"BACKUP_INTERVAL" envDefault:"24h"`
@@ -114,6 +117,9 @@ func Load() (Config, error) {
 	}
 	if cfg.LedgerEmailMaxExtractionFailures < 1 {
 		return cfg, errors.New("LEDGER_EMAIL_MAX_EXTRACTION_FAILURES must be at least 1")
+	}
+	if cfg.DraftsRetention < 0 {
+		return cfg, errors.New("DRAFTS_RETENTION must not be negative")
 	}
 	if cfg.FXRatesEnabled() && !isHTTPURL(cfg.FXRatesURL) {
 		return cfg, errors.New(`FX_RATES_URL must be an absolute http(s) URL or "off"`)

@@ -43,12 +43,6 @@ export interface DraftUpdateInput {
   input: Record<string, unknown>
 }
 
-export interface DraftAcceptInput {
-  entityType: DraftEntityType
-  entityId: string
-  entityUrl: string
-}
-
 export interface DraftDecisionResponse {
   draft: Draft
   warnings: string[]

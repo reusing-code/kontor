@@ -189,6 +189,63 @@ func (s *Store) Update(_ context.Context, userID string, id uuid.UUID, fn func(*
 	return d, err
 }
 
+// pruneChunk is the number of deletes per badger transaction in PruneDecided.
+const pruneChunk = 500
+
+// PruneDecided deletes the user's accepted and rejected drafts decided before
+// cutoff (by DecidedAt, or UpdatedAt for a draft without one) and returns how
+// many it deleted. Pending drafts and the source keys are never touched; the
+// source key of a decided draft is already gone. A decided draft never
+// changes again, so the keys found by the scan are deleted without a second
+// look, in chunks of pruneChunk per transaction.
+func (s *Store) PruneDecided(ctx context.Context, userID string, cutoff time.Time) (int, error) {
+	var keys [][]byte
+	err := s.e.View(func(txn *badger.Txn) error {
+		return storage.IteratePrefix(txn, itemPrefix(userID), func(key, val []byte) error {
+			var d struct {
+				Status    string     `json:"status"`
+				UpdatedAt time.Time  `json:"updatedAt"`
+				DecidedAt *time.Time `json:"decidedAt"`
+			}
+			if err := json.Unmarshal(val, &d); err != nil {
+				return err
+			}
+			if d.Status != StatusAccepted && d.Status != StatusRejected {
+				return nil
+			}
+			decided := d.UpdatedAt
+			if d.DecidedAt != nil {
+				decided = *d.DecidedAt
+			}
+			if decided.Before(cutoff) {
+				keys = append(keys, key)
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return 0, err
+	}
+	pruned := 0
+	for chunk := range slices.Chunk(keys, pruneChunk) {
+		if err := ctx.Err(); err != nil {
+			return pruned, err
+		}
+		if err := s.e.Update(func(txn *badger.Txn) error {
+			for _, key := range chunk {
+				if err := txn.Delete(key); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			return pruned, err
+		}
+		pruned += len(chunk)
+	}
+	return pruned, nil
+}
+
 // Decide moves a pending draft to accepted or rejected and frees its source.
 func (s *Store) Decide(_ context.Context, userID string, id uuid.UUID, status string, result *Result) (Draft, error) {
 	if status != StatusAccepted && status != StatusRejected {

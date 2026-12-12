@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { screen, waitFor, within } from "@testing-library/react"
 import { InboxPage } from "@/routes/inbox"
-import { apiError, mockApi } from "@/test/api-mock"
-import { acceptCases, draft, ids, inboxRoutes } from "@/test/inbox-fixtures"
+import { apiError, mockApi, type ApiCall } from "@/test/api-mock"
+import { acceptCases, draft, ids, inboxRoutes, type AcceptCase } from "@/test/inbox-fixtures"
 import { renderWithProviders } from "@/test/render"
 import { errorToasts } from "@/test/toasts"
 import type { Draft } from "@/types/drafts"
@@ -19,8 +19,23 @@ async function findAccept(d: Draft) {
   return within(card(d)).getByRole("button", { name: "Accept…" })
 }
 
+// What single accept saves into the draft: the dialog data as the input,
+// except a ledger category's parent, which goes into parentId.
+function saved(c: AcceptCase) {
+  if (c.type !== "ledger_category") return { targetType: c.type, parentId: c.parentId ?? "", input: c.created }
+  const { parentId, ...input } = c.created
+  return { targetType: c.type, parentId, input }
+}
+
+// The calls that change something, in order.
+function writes(api: ReturnType<typeof mockApi>) {
+  return api.calls.filter((call) => call.method !== "GET").map((call) => `${call.method} ${call.path}`)
+}
+
+const moduleCreates = acceptCases.map((c) => `POST ${c.createPath}`)
+
 describe("InboxPage accept", () => {
-  it.each(acceptCases)("opens the $type dialog prefilled, creates the entry and accepts the draft", async (c) => {
+  it.each(acceptCases)("opens the $type dialog prefilled, saves it into the draft and accepts it through the batch", async (c) => {
     const d = draft(c.type, c.input, { parentId: c.parentId })
     const api = mockApi(inboxRoutes({ drafts: [d] }))
     const { user } = renderWithProviders(<InboxPage />)
@@ -39,33 +54,28 @@ describe("InboxPage accept", () => {
 
     await user.click(within(dialog).getByRole("button", { name: "Save" }))
 
-    await waitFor(() => expect(api.callsTo("POST", `/drafts/${d.id}/accept`)).toHaveLength(1))
+    await waitFor(() => expect(api.callsTo("POST", "/drafts/accept-batch")).toHaveLength(1))
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-    const creates = api.callsTo("POST", c.createPath)
-    expect(creates).toHaveLength(1)
-    expect(creates[0].body).toMatchObject(c.created)
-    expect(creates[0].body).not.toHaveProperty("unknownField")
-    expect(api.callsTo("POST", `/drafts/${d.id}/accept`)[0].body).toEqual({
-      entityType: c.type,
-      entityId: ids.created,
-      entityUrl: window.location.origin + c.entityPath,
-    })
-    // The create must come first: the draft is only accepted with an existing entity.
-    const order = api.calls.filter((call) => call.method === "POST").map((call) => call.path)
-    expect(order).toEqual([c.createPath, `/drafts/${d.id}/accept`])
+    // the draft is saved first, then accepted; no module endpoint creates anything
+    expect(writes(api)).toEqual([`PUT /drafts/${d.id}`, "POST /drafts/accept-batch"])
+    const put = api.callsTo("PUT", `/drafts/${d.id}`)[0].body as { input: Record<string, unknown> }
+    expect(put).toMatchObject(saved(c))
+    expect(put.input).not.toHaveProperty("unknownField")
+    expect(put.input).not.toHaveProperty("parentId")
+    expect(api.callsTo("POST", "/drafts/accept-batch")[0].body).toEqual({ ids: [d.id], baseUrl: window.location.origin })
 
     await waitFor(() => expect(screen.queryByText(d.source.title!)).not.toBeInTheDocument())
     expect(await screen.findByText("Draft accepted and document linked")).toBeInTheDocument()
     expect(await screen.findByText("No drafts waiting for review.")).toBeInTheDocument()
+    expect(errorToasts()).toEqual([])
   })
 
-  it.each(acceptCases)("keeps the $type dialog open with the typed input while the create fails", async (c) => {
+  it.each(acceptCases)("keeps the $type dialog open while the request fails and sends the same draft again", async (c) => {
     const d = draft(c.type, c.input, { parentId: c.parentId })
+    const api = mockApi(inboxRoutes({ drafts: [d] }))
+    const accepted = api.routes["POST /drafts/accept-batch"] as (call: ApiCall) => unknown
     let attempts = 0
-    const api = mockApi({
-      ...inboxRoutes({ drafts: [d] }),
-      [`POST ${c.createPath}`]: () => (++attempts === 1 ? apiError(400, "name taken") : { id: ids.created }),
-    })
+    api.routes["POST /drafts/accept-batch"] = (call: ApiCall) => (++attempts === 1 ? apiError(500, "internal error") : accepted(call))
     const { user } = renderWithProviders(<InboxPage />)
 
     const accept = await findAccept(d)
@@ -77,31 +87,37 @@ describe("InboxPage accept", () => {
     const typed = `${c.shown[0]} typed`
     await user.click(within(dialog).getByRole("button", { name: "Save" }))
 
-    await waitFor(() => expect(errorToasts()).toEqual(["name taken"]))
+    await waitFor(() => expect(errorToasts()).toEqual(["The draft could not be accepted: internal error"]))
     expect(screen.getByRole("dialog", { name: c.dialogTitle })).toBe(dialog)
     expect(within(dialog).getByDisplayValue(typed)).toBeInTheDocument()
-    expect(api.callsTo("POST", `/drafts/${d.id}/accept`)).toHaveLength(0)
 
     const save = within(dialog).getByRole("button", { name: "Save" })
     await waitFor(() => expect(save).toBeEnabled())
     await user.click(save)
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-    const creates = api.callsTo("POST", c.createPath)
-    expect(creates).toHaveLength(2)
-    expect(Object.values(creates[1].body as Record<string, unknown>)).toContain(typed)
-    expect(api.callsTo("POST", `/drafts/${d.id}/accept`)).toHaveLength(1)
+    const batches = api.callsTo("POST", "/drafts/accept-batch").map((call) => call.body)
+    expect(batches).toEqual([
+      { ids: [d.id], baseUrl: window.location.origin },
+      { ids: [d.id], baseUrl: window.location.origin },
+    ])
+    const puts = api.callsTo("PUT", `/drafts/${d.id}`)
+    expect(puts).toHaveLength(2)
+    expect(Object.values((puts[1].body as { input: Record<string, unknown> }).input)).toContain(typed)
+    expect(writes(api).filter((w) => moduleCreates.includes(w))).toEqual([])
     expect(await screen.findByText("Draft accepted and document linked")).toBeInTheDocument()
-    expect(errorToasts()).toEqual(["name taken"])
+    expect(errorToasts()).toEqual(["The draft could not be accepted: internal error"])
   })
 
-  it.each(acceptCases)("disables Save of the $type dialog while the create runs", async (c) => {
+  it.each(acceptCases)("disables Save of the $type dialog while the accept runs", async (c) => {
     const d = draft(c.type, c.input, { parentId: c.parentId })
-    let finish: (body: unknown) => void = () => {}
-    const api = mockApi({
-      ...inboxRoutes({ drafts: [d] }),
-      [`POST ${c.createPath}`]: () => new Promise((resolve) => { finish = resolve }),
-    })
+    let finish: () => void = () => {}
+    const api = mockApi(inboxRoutes({ drafts: [d] }))
+    const accepted = api.routes["POST /drafts/accept-batch"] as (call: ApiCall) => unknown
+    api.routes["POST /drafts/accept-batch"] = (call: ApiCall) =>
+      new Promise((resolve) => {
+        finish = () => resolve(accepted(call))
+      })
     const { user } = renderWithProviders(<InboxPage />)
 
     const accept = await findAccept(d)
@@ -113,46 +129,66 @@ describe("InboxPage accept", () => {
 
     await waitFor(() => expect(save).toBeDisabled())
     await user.click(save)
-    expect(api.callsTo("POST", c.createPath)).toHaveLength(1)
+    await waitFor(() => expect(api.callsTo("POST", "/drafts/accept-batch")).toHaveLength(1))
 
-    finish({ id: ids.created })
+    finish()
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-    expect(api.callsTo("POST", c.createPath)).toHaveLength(1)
-    expect(api.callsTo("POST", `/drafts/${d.id}/accept`)).toHaveLength(1)
+    expect(writes(api)).toEqual([`PUT /drafts/${d.id}`, "POST /drafts/accept-batch"])
   })
 
-  it("does not accept the draft when creating the entry fails", async () => {
+  it("does not accept the draft when saving it fails", async () => {
     const d = draft("vehicle", { name: "Family car" })
-    const api = mockApi({ ...inboxRoutes({ drafts: [d] }), "POST /vehicles": apiError(400, "name taken") })
+    const api = mockApi({ ...inboxRoutes({ drafts: [d] }), [`PUT /drafts/${d.id}`]: apiError(400, "input must be a JSON object") })
     const { user } = renderWithProviders(<InboxPage />)
 
     await user.click(await findAccept(d))
     const dialog = await screen.findByRole("dialog", { name: "Add Vehicle" })
     await user.click(within(dialog).getByRole("button", { name: "Save" }))
 
-    await waitFor(() => expect(errorToasts()).toEqual(["name taken"]))
-    expect(api.callsTo("POST", `/drafts/${d.id}/accept`)).toHaveLength(0)
+    await waitFor(() => expect(errorToasts()).toEqual(["The draft could not be accepted: input must be a JSON object"]))
+    expect(writes(api)).toEqual([`PUT /drafts/${d.id}`])
+    expect(screen.getByRole("dialog", { name: "Add Vehicle" })).toBe(dialog)
     expect(screen.getByText(d.source.title!)).toBeInTheDocument()
   })
 
-  it("says once that the entry exists when accepting the draft fails", async () => {
+  it("shows a failed draft of the batch with one toast and closes the dialog", async () => {
+    const d = draft("ledger_account", { name: "Giro", bank: "ING", iban: "DE89370400440532013000", currency: "EUR" })
+    mockApi(inboxRoutes({ drafts: [d], batchFailures: { [d.id]: { code: "conflict", error: "an account with this IBAN exists" } } }))
+    const { user } = renderWithProviders(<InboxPage />)
+
+    await user.click(await findAccept(d))
+    const dialog = await screen.findByRole("dialog", { name: "Create account" })
+    await user.click(within(dialog).getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+    await waitFor(() => expect(errorToasts()).toEqual(["The entry already exists: an account with this IBAN exists"]))
+    expect(screen.queryByText("Draft accepted and document linked")).not.toBeInTheDocument()
+    expect(screen.getByText(d.source.title!)).toBeInTheDocument()
+    // no second toast from the global mutation error handler
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(errorToasts()).toEqual(["The entry already exists: an account with this IBAN exists"])
+  })
+
+  it("accepts a draft whose earlier accept went through but whose answer was lost", async () => {
     const d = draft("vehicle", { name: "Family car" })
-    mockApi({ ...inboxRoutes({ drafts: [d] }), [`POST /drafts/${d.id}/accept`]: apiError(409, "already decided") })
+    const api = mockApi({
+      ...inboxRoutes({ drafts: [d] }),
+      [`PUT /drafts/${d.id}`]: apiError(409, "conflict: draft is not pending"),
+      "POST /drafts/accept-batch": { results: [{ id: d.id, status: "already_accepted", entityType: "vehicle", entityId: ids.created }] },
+    })
     const { user } = renderWithProviders(<InboxPage />)
 
     await user.click(await findAccept(d))
     const dialog = await screen.findByRole("dialog", { name: "Add Vehicle" })
     await user.click(within(dialog).getByRole("button", { name: "Save" }))
 
-    await waitFor(() =>
-      expect(errorToasts()).toEqual(["The entry was created, but the draft could not be accepted: already decided"]),
-    )
-    // the entity exists, so its create dialog does not stay open
+    expect(await screen.findByText("Draft accepted and document linked")).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-    expect(screen.getByText(d.source.title!)).toBeInTheDocument()
+    expect(writes(api)).toEqual([`PUT /drafts/${d.id}`, "POST /drafts/accept-batch"])
+    expect(errorToasts()).toEqual([])
   })
 
-  it("closes the dialog without creating anything on cancel", async () => {
+  it("closes the dialog without sending anything on cancel", async () => {
     const d = draft("ledger_account", { name: "Giro" })
     const api = mockApi(inboxRoutes({ drafts: [d] }))
     const { user } = renderWithProviders(<InboxPage />)
@@ -162,7 +198,7 @@ describe("InboxPage accept", () => {
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }))
 
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
-    expect(api.calls.filter((call) => call.method === "POST")).toHaveLength(0)
+    expect(writes(api)).toEqual([])
     expect(screen.getByText(d.source.title!)).toBeInTheDocument()
   })
 })
@@ -220,12 +256,38 @@ describe("InboxPage accept availability", () => {
     const hints: [Draft, string][] = [
       [unclassified, "Choose what this document is, or reject it."],
       [noCategory, "Choose a category to accept the draft."],
-      [unknownVehicle, "Choose a vehicle to accept the draft."],
+      [unknownVehicle, "The vehicle of this draft was deleted. Pick another one."],
       [emptyModule, "Create a category in this module first."],
     ]
     for (const [d, hint] of hints) {
       await within(card(d)).findByText(hint)
       expect(within(card(d)).getByRole("button", { name: "Accept…" })).toBeDisabled()
+    }
+  })
+
+  it("says that the parent of a draft was deleted and blocks Accept and the selection", async () => {
+    const gone = "55555555-5555-4555-8555-555555555555"
+    const deletedCategory = draft("contract", { name: "Fiber 500" }, { parentId: gone })
+    const deletedVehicle = draft("cost", { type: "fuel" }, { parentId: gone })
+    const deletedLedgerParent = draft("ledger_category", { name: "Groceries" }, { parentId: gone })
+    const existingLedgerParent = draft("ledger_category", { name: "Rent" }, {
+      id: "draft-ledger-ok", parentId: ids.ledgerCategory, source: { kind: "mcp", ref: "ref-ok", title: "Ledger ok" },
+    })
+    mockApi(inboxRoutes({ drafts: [deletedCategory, deletedVehicle, deletedLedgerParent, existingLedgerParent] }))
+    renderWithProviders(<InboxPage />)
+
+    const ok = await findAccept(existingLedgerParent)
+    await waitFor(() => expect(ok).toBeEnabled())
+    expect(within(card(existingLedgerParent)).getByRole("checkbox")).toBeEnabled()
+    const hints: [Draft, string][] = [
+      [deletedCategory, "The category of this draft was deleted. Pick another one."],
+      [deletedVehicle, "The vehicle of this draft was deleted. Pick another one."],
+      [deletedLedgerParent, "The parent category of this draft was deleted. Pick another one or none."],
+    ]
+    for (const [d, hint] of hints) {
+      await within(card(d)).findByText(hint)
+      expect(within(card(d)).getByRole("button", { name: "Accept…" })).toBeDisabled()
+      expect(within(card(d)).getByRole("checkbox")).toBeDisabled()
     }
   })
 })

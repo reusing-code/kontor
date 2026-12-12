@@ -234,6 +234,38 @@ func TestLoadLedgerEmailMaxExtractionFailures(t *testing.T) {
 	}
 }
 
+func TestLoadDraftsRetention(t *testing.T) {
+	tests := []struct {
+		name, value string
+		want        time.Duration
+		wantErr     bool
+	}{
+		{name: "default", want: 90 * 24 * time.Hour},
+		{name: "custom", value: "720h", want: 30 * 24 * time.Hour},
+		{name: "zero keeps everything", value: "0", want: 0},
+		{name: "negative", value: "-1h", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("JWT_SECRET", testJWTSecret)
+			t.Setenv("DRAFTS_RETENTION", tt.value)
+			if tt.value == "" {
+				os.Unsetenv("DRAFTS_RETENTION")
+			}
+			cfg, err := Load()
+			if tt.wantErr {
+				if err == nil || !strings.Contains(err.Error(), "DRAFTS_RETENTION") {
+					t.Fatalf("Load() error = %v, want DRAFTS_RETENTION error", err)
+				}
+				return
+			}
+			if err != nil || cfg.DraftsRetention != tt.want {
+				t.Fatalf("retention = %v, err = %v, want %v", cfg.DraftsRetention, err, tt.want)
+			}
+		})
+	}
+}
+
 func TestLoadEnableBanking(t *testing.T) {
 	const key = "0123456789abcdef0123456789abcdef"
 	vars := []string{"ENABLE_BANKING_APP_ID", "ENABLE_BANKING_KEY_PATH", "ENABLE_BANKING_API_URL", "ENABLE_BANKING_SYNC_INTERVAL", "ENCRYPTION_KEY", "EMAIL_ENCRYPTION_KEY"}

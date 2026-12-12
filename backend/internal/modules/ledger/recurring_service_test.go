@@ -178,6 +178,51 @@ func TestRecurringRun_RejectedIsNotProposedAgain(t *testing.T) {
 	}
 }
 
+// pruneAllDecided deletes every decided draft, as the drafts retention does
+// once they are old enough.
+func (f *recurringFixture) pruneAllDecided(t *testing.T) {
+	t.Helper()
+	if n, err := f.drafts.PruneDecided(t.Context(), testUserID, time.Now().Add(time.Hour)); err != nil || n != 1 {
+		t.Fatalf("PruneDecided = %d, %v; want 1", n, err)
+	}
+	if _, total, err := f.drafts.Counts(t.Context(), testUserID); err != nil || total != 0 {
+		t.Fatalf("drafts after pruning = %d, %v", total, err)
+	}
+}
+
+// The rejected record (recur/{ref}) dedupes, not the decided draft, so the
+// group stays rejected after the draft was pruned.
+func TestRecurringRun_RejectedAndPrunedIsNotProposedAgain(t *testing.T) {
+	f := newRecurringFixture(t)
+	f.monthlyPayments(t, "Netflix", 0, 4, 999)
+	f.run(t)
+	if rec := f.decide(t, f.pending(t)[0], "reject", nil); rec.Code != http.StatusOK {
+		t.Fatalf("reject: %d %s", rec.Code, rec.Body)
+	}
+	f.pruneAllDecided(t)
+
+	f.monthlyPayments(t, "Netflix", -1, 1, 999)
+	if res := f.run(t); res != (RecurringRunResult{Groups: 1, Skipped: 1}) || len(f.pending(t)) != 0 {
+		t.Fatalf("run after pruning = %+v, pending = %d", res, len(f.pending(t)))
+	}
+}
+
+// An accepted group's payments link the contract, so detection drops them
+// whether or not the accepted draft still exists.
+func TestRecurringRun_AcceptedAndPrunedIsNotProposedAgain(t *testing.T) {
+	f := newRecurringFixture(t)
+	f.monthlyPayments(t, "Netflix", 0, 4, 999)
+	f.run(t)
+	if rec := f.decide(t, f.pending(t)[0], "accept", acceptBody(f.addContract(t))); rec.Code != http.StatusOK {
+		t.Fatalf("accept: %d %s", rec.Code, rec.Body)
+	}
+	f.pruneAllDecided(t)
+
+	if res := f.run(t); res != (RecurringRunResult{}) || len(f.pending(t)) != 0 {
+		t.Fatalf("run after pruning = %+v, pending = %d", res, len(f.pending(t)))
+	}
+}
+
 func TestRecurringRun_RejectHookWithoutRecord(t *testing.T) {
 	f := newRecurringFixture(t)
 	hooks := RecurringDraftHooks{store: f.s.Store, logger: slog.New(slog.DiscardHandler)}

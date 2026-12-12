@@ -364,3 +364,61 @@ func TestDraftBatchAcceptRepeatAfterHookFailureReusesEntity(t *testing.T) {
 		}
 	}
 }
+
+// The inbox's single accept saves the dialog data into the draft and accepts
+// it through the batch path: the entity gets the edited values, and a repeat
+// finds the draft accepted instead of creating a second entity.
+func TestDraftSingleAcceptThroughUpdateAndBatch(t *testing.T) {
+	a := newTestApp(t)
+	u := newBatchUser(t, a, "single@example.com")
+	firstCat := u.firstID(t, "/api/v1/modules/purchases/categories")
+	otherCat := u.create(t, "/api/v1/modules/purchases/categories", `{"name":"Workshop"}`)
+	ledgerParent := u.create(t, "/api/v1/ledger/categories", `{"name":"Living","matchWords":[]}`)
+
+	purchase := u.draft(t, drafts.TargetPurchase, firstCat, `{"itemName":"Drill","price":10}`)
+	ledgerCat := u.draft(t, drafts.TargetLedgerCategory, "", `{"name":"Rent"}`)
+	edits := []struct {
+		draft drafts.Draft
+		body  string
+	}{
+		{purchase, `{"targetType":"purchase","parentId":"` + otherCat + `","input":{"itemName":"Cordless drill","price":129.5,"purchaseDate":"2026-05-01"}}`},
+		{ledgerCat, `{"targetType":"ledger_category","parentId":"` + ledgerParent + `","input":{"name":"Rent","matchWords":["Miete"]}}`},
+	}
+	for _, e := range edits {
+		if status, resp := a.request(t, "PUT", "/api/v1/drafts/"+e.draft.ID.String(), u.jwt, e.body); status != http.StatusOK {
+			t.Fatalf("PUT draft = %d %s", status, resp)
+		}
+	}
+
+	first := u.accept(t, purchase, ledgerCat)
+	for i, r := range first {
+		if r.Status != drafts.BatchAccepted {
+			t.Fatalf("result %d = %+v", i, r)
+		}
+	}
+	status, body := a.request(t, "GET", "/api/v1/purchases/"+first[0].EntityID, u.jwt, "")
+	for _, want := range []string{`"itemName":"Cordless drill"`, `"price":129.5`, `"purchaseDate":"2026-05-01"`, `"categoryId":"` + otherCat + `"`} {
+		if status != http.StatusOK || !strings.Contains(body, want) {
+			t.Errorf("purchase = %d %s, want %s", status, body, want)
+		}
+	}
+	status, body = a.request(t, "GET", "/api/v1/ledger/categories/"+first[1].EntityID, u.jwt, "")
+	for _, want := range []string{`"parentId":"` + ledgerParent + `"`, `"matchWords":["Miete"]`} {
+		if status != http.StatusOK || !strings.Contains(body, want) {
+			t.Errorf("ledger category = %d %s, want %s", status, body, want)
+		}
+	}
+
+	again := u.accept(t, purchase, ledgerCat)
+	for i, r := range again {
+		if r.Status != drafts.BatchAlreadyAccepted || r.EntityID != first[i].EntityID {
+			t.Errorf("repeat %d = %+v, want already_accepted with %s", i, r, first[i].EntityID)
+		}
+	}
+	if n := u.count(t, "/api/v1/categories/"+otherCat+"/purchases"); n != 1 {
+		t.Errorf("purchases in the category = %d, want 1", n)
+	}
+	if n := u.count(t, "/api/v1/categories/"+firstCat+"/purchases"); n != 0 {
+		t.Errorf("purchases in the old category = %d, want 0", n)
+	}
+}

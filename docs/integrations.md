@@ -16,7 +16,7 @@ Set `ENCRYPTION_KEY` on the server, then connect your paperless-ngx URL and API 
 
 With an LLM configured, enable the draft pipeline in Settings and tag a document `kontor-inbox` in paperless. Kontor reads its OCR text and proposes a purchase, contract, or vehicle cost. Accepting creates the entry, links the document, and replaces the inbox tag with `kontor`; rejecting removes the inbox tag. Both tag names are configurable. The server checks every `PAPERLESS_PIPELINE_INTERVAL` (default `15m`; `0` disables polling).
 
-In the inbox, review one draft in a prefilled form or select several to accept as they are. A draft that fails validation stays pending with its reason; retrying a batch doesn’t duplicate entries.
+In the inbox, review one draft in a prefilled form or select several to accept as they are. A draft that fails validation stays pending with its reason; retrying an accept doesn’t duplicate entries. Accepted and rejected drafts are deleted after 90 days (`DRAFTS_RETENTION`).
 
 ## Optional language model
 

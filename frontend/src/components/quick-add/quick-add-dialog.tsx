@@ -28,6 +28,12 @@ const hintKeys: Record<TargetProblem, string> = {
   noVehicles: "drafts.hintNoVehicles",
   pickCategory: "quickAdd.hintPickCategory",
   pickVehicle: "quickAdd.hintPickVehicle",
+  // the proposed category or vehicle was deleted meanwhile
+  parentMissing: "quickAdd.hintPickCategory",
+}
+
+function hintFor(problem: TargetProblem, type: DraftTargetType): string {
+  return problem === "parentMissing" && type === "cost" ? hintKeys.pickVehicle : hintKeys[problem]
 }
 
 interface QuickAddDialogProps {
@@ -227,7 +233,7 @@ export function QuickAddDialog({
               />
             </div>
             <p className="text-xs text-muted-foreground">
-              {problem ? t(hintKeys[problem]) : t("quickAdd.hintCheck")}
+              {problem ? t(hintFor(problem, proposal.targetType)) : t("quickAdd.hintCheck")}
             </p>
           </div>
         )}

@@ -151,14 +151,29 @@ export function entityPath(type: DraftEntityType, entityId: string, parentId: st
   }
 }
 
-export function entityUrl(type: DraftEntityType, entityId: string, parentId: string): string {
-  return window.location.origin + entityPath(type, entityId, parentId)
+// submittedEntry is what a create dialog submitted, as the content of a
+// draft: the dialog data is the module create input, except that the ledger
+// category dialog's parent goes into parentId, where the draft creator reads
+// it.
+export function submittedEntry(entry: PrefillEntry, data: Record<string, unknown>): PrefillEntry {
+  if (entry.type !== "ledger_category") return { ...entry, input: data }
+  const { parentId, ...input } = data
+  return { type: entry.type, parentId: typeof parentId === "string" ? parentId : "", input }
 }
 
-export type TargetProblem = "pickType" | "moduleDisabled" | "noCategories" | "noVehicles" | "pickCategory" | "pickVehicle"
+export type TargetProblem =
+  | "pickType"
+  | "moduleDisabled"
+  | "noCategories"
+  | "noVehicles"
+  | "pickCategory"
+  | "pickVehicle"
+  | "parentMissing"
 
 // targetProblem tells what is missing before an entry of this type can be
-// created in parentId, or null when nothing is.
+// created in parentId, or null when nothing is. parentMissing means the
+// draft's parent is not among the options any more, i.e. it was deleted;
+// for a ledger category, whose parent is optional, too.
 export function targetProblem(
   target: DraftTargetType,
   parentId: string | undefined,
@@ -167,9 +182,11 @@ export function targetProblem(
 ): TargetProblem | null {
   if (target === "none") return "pickType"
   if (!enabledTypes.includes(target)) return "moduleDisabled"
-  if (!parentRequired(target)) return null
   const options = parentOptions[target]
+  const known = options.some((o) => o.id === parentId)
+  if (!parentRequired(target)) return parentKind(target) !== "none" && parentId && !known ? "parentMissing" : null
   if (options.length === 0) return target === "cost" ? "noVehicles" : "noCategories"
-  if (!options.some((o) => o.id === parentId)) return target === "cost" ? "pickVehicle" : "pickCategory"
+  if (parentId && !known) return "parentMissing"
+  if (!known) return target === "cost" ? "pickVehicle" : "pickCategory"
   return null
 }

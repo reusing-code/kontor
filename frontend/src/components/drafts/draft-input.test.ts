@@ -3,11 +3,11 @@ import {
   convertInput,
   draftEntityTypes,
   entityPath,
-  entityUrl,
   initialValues,
   isClassifiedType,
   parentKind,
   parentRequired,
+  submittedEntry,
   targetProblem,
   type DraftOption,
 } from "@/components/drafts/draft-input"
@@ -127,8 +127,31 @@ describe("targetProblem", () => {
     expect(targetProblem("contract", undefined, enabled, options())).toBe("noCategories")
     expect(targetProblem("cost", undefined, enabled, options())).toBe("noVehicles")
     expect(targetProblem("purchase", undefined, enabled, options({ purchase: [category] }))).toBe("pickCategory")
-    expect(targetProblem("contract", "gone", enabled, options({ contract: [category] }))).toBe("pickCategory")
-    expect(targetProblem("cost", "gone", enabled, options({ cost: [vehicle] }))).toBe("pickVehicle")
+    expect(targetProblem("contract", "", enabled, options({ contract: [category] }))).toBe("pickCategory")
+    expect(targetProblem("cost", undefined, enabled, options({ cost: [vehicle] }))).toBe("pickVehicle")
+  })
+
+  it("reports a deleted category, vehicle or ledger parent as parentMissing", () => {
+    const ledgerParent = { id: "led-1", label: "Living" }
+    expect(targetProblem("purchase", "gone", enabled, options({ purchase: [category] }))).toBe("parentMissing")
+    expect(targetProblem("contract", "gone", enabled, options({ contract: [category] }))).toBe("parentMissing")
+    expect(targetProblem("cost", "gone", enabled, options({ cost: [vehicle] }))).toBe("parentMissing")
+    expect(targetProblem("ledger_category", "gone", enabled, options({ ledger_category: [ledgerParent] }))).toBe("parentMissing")
+    // the last ledger category is gone too
+    expect(targetProblem("ledger_category", "gone", enabled, options())).toBe("parentMissing")
+  })
+
+  it("accepts an existing parent, and a ledger category without one", () => {
+    const ledgerParent = { id: "led-1", label: "Living" }
+    expect(targetProblem("contract", category.id, enabled, options({ contract: [category] }))).toBeNull()
+    expect(targetProblem("ledger_category", ledgerParent.id, enabled, options({ ledger_category: [ledgerParent] }))).toBeNull()
+    expect(targetProblem("ledger_category", undefined, enabled, options({ ledger_category: [ledgerParent] }))).toBeNull()
+    expect(targetProblem("ledger_category", "", enabled, options())).toBeNull()
+  })
+
+  it("keeps asking to create a category or vehicle first when there is none to pick", () => {
+    expect(targetProblem("purchase", "gone", enabled, options())).toBe("noCategories")
+    expect(targetProblem("cost", "gone", enabled, options())).toBe("noVehicles")
   })
 
   it("is fine with a listed parent", () => {
@@ -136,15 +159,34 @@ describe("targetProblem", () => {
     expect(targetProblem("cost", vehicle.id, enabled, options({ cost: [vehicle] }))).toBeNull()
   })
 
-  it("does not check the parent of types without a required one", () => {
-    for (const type of ["vehicle", "contract_category", "purchase_category", "ledger_category", "ledger_account"] as const) {
+  it("does not check the parent of types without one", () => {
+    for (const type of ["vehicle", "contract_category", "purchase_category", "ledger_account"] as const) {
       expect(targetProblem(type, "anything", enabled, options())).toBeNull()
       expect(targetProblem(type, undefined, enabled, options())).toBeNull()
     }
   })
 })
 
-describe("entityPath and entityUrl", () => {
+describe("submittedEntry", () => {
+  it("uses the dialog data as the draft input", () => {
+    const entry = { type: "purchase" as const, parentId: category.id, input: { itemName: "Lamp", unknownField: 1 } }
+    expect(submittedEntry(entry, { itemName: "Desk lamp", price: 20 })).toEqual({
+      type: "purchase", parentId: category.id, input: { itemName: "Desk lamp", price: 20 },
+    })
+  })
+
+  it("moves the parent of a ledger category from the input to parentId", () => {
+    const entry = { type: "ledger_category" as const, parentId: "old", input: { name: "Food" } }
+    expect(submittedEntry(entry, { name: "Food", parentId: "led-1", matchWords: ["aldi"] })).toEqual({
+      type: "ledger_category", parentId: "led-1", input: { name: "Food", matchWords: ["aldi"] },
+    })
+    expect(submittedEntry(entry, { name: "Food", parentId: undefined, matchWords: [] })).toEqual({
+      type: "ledger_category", parentId: "", input: { name: "Food", matchWords: [] },
+    })
+  })
+})
+
+describe("entityPath", () => {
   it.each([
     ["purchase", "/purchases/e1"],
     ["contract", "/contracts/e1"],
@@ -156,6 +198,5 @@ describe("entityPath and entityUrl", () => {
     ["ledger_account", "/ledger/accounts/e1"],
   ] as const)("a %s opens at %s", (type, path) => {
     expect(entityPath(type, "e1", "p1")).toBe(path)
-    expect(entityUrl(type, "e1", "p1")).toBe(`${window.location.origin}${path}`)
   })
 })

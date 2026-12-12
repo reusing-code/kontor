@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -89,6 +90,7 @@ func TestBackgroundServicesStopWithTheirContext(t *testing.T) {
 		c.BackupKeep = 1
 		c.LedgerEmailScanInterval = time.Hour
 		c.PaperlessPipelineInterval = time.Hour
+		c.DraftsRetention = time.Hour
 	})
 	ctx, cancel := context.WithCancel(t.Context())
 	a.start(ctx)
@@ -96,6 +98,26 @@ func TestBackgroundServicesStopWithTheirContext(t *testing.T) {
 	cancel()
 	if !waitTimeout(a.background, 5*time.Second) {
 		t.Fatal("background services did not stop")
+	}
+}
+
+// The drafts retention runs on the shared WaitGroup: waiting for it returns
+// only after the loop logged its stop.
+func TestDraftsRetentionStopsAndIsWaitedFor(t *testing.T) {
+	logs := &syncBuffer{}
+	logger := slog.New(slog.NewTextHandler(logs, nil))
+	a := newTestAppWithLogger(t, logger, func(c *config.Config) { c.DraftsRetention = time.Hour })
+	ctx, cancel := context.WithCancel(t.Context())
+	a.start(ctx)
+	if !strings.Contains(logs.String(), "drafts retention started") {
+		t.Fatalf("retention not started; logs:\n%s", logs)
+	}
+	cancel()
+	if !waitTimeout(a.background, 5*time.Second) {
+		t.Fatal("background services did not stop")
+	}
+	if !strings.Contains(logs.String(), "drafts retention stopped") {
+		t.Errorf("wait returned before the retention loop stopped; logs:\n%s", logs)
 	}
 }
 

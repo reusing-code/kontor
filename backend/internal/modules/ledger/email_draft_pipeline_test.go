@@ -248,6 +248,50 @@ func TestEmailDrafts_EndToEnd(t *testing.T) {
 	}
 }
 
+// The idx/dseen marker dedupes a decided message, not the decided draft, so
+// a message whose draft was accepted or rejected and then pruned by the
+// drafts retention is not proposed again.
+func TestEmailDrafts_DecidedAndPrunedIsNotProposedAgain(t *testing.T) {
+	env := newEmailDraftTest(t, contractMail, plainMail("other", "Newsletter"))
+	logger := slog.New(slog.DiscardHandler)
+	handler := drafts.NewHandler(env.drafts, logger)
+	handler.RegisterSource(drafts.SourceEmail, EmailDraftHooks{store: env.store, logger: logger})
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/drafts/{id}/accept", handler.Accept)
+	mux.HandleFunc("POST /api/v1/drafts/{id}/reject", handler.Reject)
+	post := func(path string, body any) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, path, jsonBody(body))
+		mux.ServeHTTP(rec, req.WithContext(middleware.SetUserID(req.Context(), testUserID)))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("POST %s = %d %s", path, rec.Code, rec.Body.String())
+		}
+	}
+
+	env.llm.Push(noneClassification(), llmtest.JSON(contractClassification()))
+	if res := env.run(t); res.Created != 2 {
+		t.Fatalf("first run = %+v", res)
+	}
+	for _, d := range env.pending(t) {
+		if d.TargetType == drafts.TargetContract {
+			entityID := uuid.NewString()
+			post("/api/v1/drafts/"+d.ID.String()+"/accept", map[string]string{
+				"entityType": "contract", "entityId": entityID, "entityUrl": "https://kontor.example/contracts/" + entityID,
+			})
+		} else {
+			post("/api/v1/drafts/"+d.ID.String()+"/reject", nil)
+		}
+	}
+	if n, err := env.drafts.PruneDecided(context.Background(), testUserID, time.Now().Add(time.Hour)); err != nil || n != 2 {
+		t.Fatalf("PruneDecided = %d, %v; want 2", n, err)
+	}
+
+	if res := env.run(t); res.Created != 0 || res.Skipped != 2 || len(env.pending(t)) != 0 || len(env.llm.Requests()) != 2 {
+		t.Fatalf("run after pruning = %+v, pending = %d, requests = %d", res, len(env.pending(t)), len(env.llm.Requests()))
+	}
+}
+
 func TestEmailDrafts_Preconditions(t *testing.T) {
 	env := newEmailDraftTest(t, plainMail("a", "A"))
 

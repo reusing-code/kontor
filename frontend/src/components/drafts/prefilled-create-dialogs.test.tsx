@@ -15,13 +15,18 @@ interface StubProps {
 }
 
 // Every render of a stubbed dialog, by dialog name, and what the last submit returned.
-const renders = vi.hoisted(() => ({ list: [] as { name: string; props: StubProps }[], submitted: undefined as unknown }))
+const renders = vi.hoisted(() => ({
+  list: [] as { name: string; props: StubProps }[],
+  submitted: undefined as unknown,
+  // more fields the stubbed dialogs submit
+  extra: {} as Record<string, unknown>,
+}))
 
 function stub(name: string) {
   return (props: StubProps) => {
     renders.list.push({ name, props })
     return props.open ? (
-      <button data-testid="open-dialog" onClick={() => (renders.submitted = props.onSubmit({ submittedBy: name }))}>
+      <button data-testid="open-dialog" onClick={() => (renders.submitted = props.onSubmit({ submittedBy: name, ...renders.extra }))}>
         {name}
       </button>
     ) : null
@@ -64,6 +69,7 @@ const ledgerTypes: PrefillEntry["type"][] = ["ledger_category", "ledger_account"
 beforeEach(() => {
   renders.list = []
   renders.submitted = undefined
+  renders.extra = {}
 })
 
 describe("PrefilledCreateDialogs", () => {
@@ -115,6 +121,41 @@ describe("PrefilledCreateDialogs", () => {
     expect(api.calls.filter((call) => call.method === "POST")).toEqual([
       { method: "POST", path: c.createPath, body: { submittedBy: dialogFor[c.type] } },
     ])
+  })
+
+  it.each(acceptCases)("hands the submitted $type data to onCreate as draft content", async (c) => {
+    const api = mockApi(serverRoutes())
+    const entry: PrefillEntry = { type: c.type, parentId: c.parentId ?? "", input: c.input }
+    type OnCreate = (entry: PrefillEntry, create: () => Promise<{ id: string }>, submitted: PrefillEntry) => Promise<unknown>
+    const onCreate = vi.fn<OnCreate>(() => Promise.resolve())
+    const { user } = renderWithProviders(<PrefilledCreateDialogs entry={entry} onClose={() => {}} onCreate={onCreate} />)
+
+    await user.click(screen.getByTestId("open-dialog"))
+
+    // the ledger category dialog submitted no parent, so the draft has none
+    expect(onCreate.mock.calls[0][2]).toEqual({
+      type: c.type,
+      parentId: c.type === "ledger_category" ? "" : entry.parentId,
+      input: { submittedBy: dialogFor[c.type] },
+    })
+    expect(api.calls.filter((call) => call.method !== "GET")).toEqual([])
+  })
+
+  it("moves the parent the ledger category dialog submitted into the draft's parentId", async () => {
+    mockApi(serverRoutes())
+    renders.extra = { parentId: ids.ledgerCategory, matchWords: ["rewe"] }
+    const entry: PrefillEntry = { type: "ledger_category", parentId: "", input: { name: "Groceries" } }
+    type OnCreate = (entry: PrefillEntry, create: () => Promise<{ id: string }>, submitted: PrefillEntry) => Promise<unknown>
+    const onCreate = vi.fn<OnCreate>(() => Promise.resolve())
+    const { user } = renderWithProviders(<PrefilledCreateDialogs entry={entry} onClose={() => {}} onCreate={onCreate} />)
+
+    await user.click(screen.getByTestId("open-dialog"))
+
+    expect(onCreate.mock.calls[0][2]).toEqual({
+      type: "ledger_category",
+      parentId: ids.ledgerCategory,
+      input: { submittedBy: "LedgerCategoryDialog", matchWords: ["rewe"] },
+    })
   })
 
   // The module dialogs close themselves once their onSubmit resolves; the

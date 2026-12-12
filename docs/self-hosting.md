@@ -14,6 +14,7 @@ The backend reads environment variables; [backend/.env.example](../backend/.env.
 | `TRUST_PROXY` | `false` | Read client IPs from `X-Real-IP` or `X-Forwarded-For`. Enable only behind a reverse proxy that sets those headers. |
 | `ENCRYPTION_KEY` | Unset | 32-byte key (raw or Base64) for stored mail passwords, paperless tokens, and bank sessions. |
 | `PUBLIC_URL` | Unset | External origin for paperless back-links and bank consent redirects. |
+| `DRAFTS_RETENTION` | `2160h` | How long accepted and rejected inbox drafts are kept after the decision (Go duration, 90 days by default); `0` keeps them. A daily job deletes older ones; this never brings a draft back into the inbox. |
 
 Kontor allows IMAP and paperless hosts on private networks, including loopback. Keep registration closed unless you trust users to make connections from the server to those hosts. Changing a password ends that user's other login sessions; personal access tokens stay valid.
 

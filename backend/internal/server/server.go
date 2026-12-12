@@ -53,8 +53,8 @@ func New(cfg config.Config, logger *slog.Logger, engine *storage.Engine) *Server
 type app struct {
 	handler  http.Handler
 	patterns []string
-	// start launches the background services (backups, pipeline, module jobs)
-	// on background; they end with ctx.
+	// start launches the background services (backups, pipeline, drafts
+	// retention, module jobs) on background; they end with ctx.
 	start func(ctx context.Context)
 	// background counts every goroutine that may still write to the
 	// database: schedulers, jobs they or requests start, the welcome mail.
@@ -85,6 +85,7 @@ type services struct {
 	paperless        *paperless.Service
 	paperlessHandler *paperless.Handler
 	pipeline         *paperless.Pipeline
+	retention        *drafts.Retention
 	classifier       *extraction.Classifier
 	patStore         *pat.Store
 }
@@ -175,6 +176,7 @@ func (s *Server) buildModules() (*services, error) {
 	}
 	svc.pipeline = paperless.NewPipeline(svc.paperless, svc.drafts, svc.classifier,
 		userIDs(svc.coreStore), s.cfg.PaperlessPipelineInterval, s.logger)
+	svc.retention = drafts.NewRetention(svc.drafts, userIDs(svc.coreStore), s.cfg.DraftsRetention, s.logger)
 	svc.patStore = pat.NewStore(engine, s.logger)
 	return svc, nil
 }
@@ -277,7 +279,8 @@ func (s *Server) buildRoutes(svc *services) (http.Handler, []string) {
 }
 
 // buildBackground returns the start of the background services: backups,
-// the paperless pipeline and the module jobs, all on svc.background.
+// the paperless pipeline, the drafts retention and the module jobs, all on
+// svc.background.
 func (s *Server) buildBackground(svc *services) func(ctx context.Context) {
 	return func(ctx context.Context) {
 		if s.cfg.BackupDir != "" {
@@ -288,6 +291,7 @@ func (s *Server) buildBackground(svc *services) func(ctx context.Context) {
 			})
 		}
 		svc.pipeline.Start(ctx, svc.background)
+		svc.retention.Start(ctx, svc.background)
 		for _, m := range svc.registry.All() {
 			m.StartBackground(ctx, svc.background)
 		}

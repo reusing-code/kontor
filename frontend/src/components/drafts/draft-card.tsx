@@ -7,16 +7,23 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { PaperlessThumbnail } from "@/components/paperless/paperless-thumbnail"
-import { targetProblem, type DraftOption, type TargetProblem } from "@/components/drafts/draft-input"
+import { parentKind, targetProblem, type DraftOption, type ParentKind, type TargetProblem } from "@/components/drafts/draft-input"
 import { TargetPicker } from "@/components/drafts/target-picker"
 
-const hintKeys: Record<TargetProblem, string> = {
+const hintKeys: Record<Exclude<TargetProblem, "parentMissing">, string> = {
   pickType: "drafts.hintPickType",
   moduleDisabled: "drafts.hintModuleDisabled",
   noCategories: "drafts.hintNoCategories",
   noVehicles: "drafts.hintNoVehicles",
   pickCategory: "drafts.hintPickCategory",
   pickVehicle: "drafts.hintPickVehicle",
+}
+
+const parentMissingKeys: Record<ParentKind, string> = {
+  category: "drafts.hintCategoryMissing",
+  vehicle: "drafts.hintVehicleMissing",
+  ledgerCategory: "drafts.hintParentCategoryMissing",
+  none: "drafts.hintCategoryMissing",
 }
 
 interface DraftCardProps {
@@ -118,7 +125,7 @@ export function DraftCard({
   }
 
   const problem = targetProblem(target, draft.parentId, enabledTypes, parentOptions)
-  const hint = problem && t(hintKeys[problem])
+  const hint = problem && t(problem === "parentMissing" ? parentMissingKeys[parentKind(target)] : hintKeys[problem])
 
   const title = draft.source.title || `#${draft.source.ref}`
 

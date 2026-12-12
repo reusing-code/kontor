@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dgraph-io/badger/v4"
+	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/reusing-code/kontor/backend/internal/drafts"
@@ -350,6 +351,46 @@ func TestCreateDraft(t *testing.T) {
 	}
 	if other, _ := f.drafts.List(t.Context(), "someone-else", ""); len(other) != 0 {
 		t.Fatal("drafts leaked across users")
+	}
+}
+
+// The key dedupes only while the draft is pending: after a decision, and
+// after the decided draft was pruned by the drafts retention, the same key
+// gets a new draft.
+func TestCreateDraftKeyAfterDecisionAndPruning(t *testing.T) {
+	f := newFixture(t)
+	c := Call{UserID: testUser, TokenID: "t"}
+	req := DraftRequest{Target: drafts.TargetNone, Input: json.RawMessage(`{}`), Title: "Invoice", Key: "file-1"}
+
+	first, err := f.reg.CreateDraft(t.Context(), c, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstID := uuid.MustParse(first.DraftID)
+	if _, err := f.drafts.Decide(t.Context(), testUser, firstID, drafts.StatusRejected, nil); err != nil {
+		t.Fatal(err)
+	}
+	second, err := f.reg.CreateDraft(t.Context(), c, req)
+	if err != nil || second.DraftID == first.DraftID {
+		t.Fatalf("after the decision = %+v, %v; want a new draft", second, err)
+	}
+	if _, err := f.drafts.Decide(t.Context(), testUser, uuid.MustParse(second.DraftID), drafts.StatusRejected, nil); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := f.drafts.PruneDecided(t.Context(), testUser, time.Now().Add(time.Hour)); err != nil || n != 2 {
+		t.Fatalf("PruneDecided = %d, %v; want 2", n, err)
+	}
+
+	third, err := f.reg.CreateDraft(t.Context(), c, req)
+	if err != nil || third.DraftID == first.DraftID || third.DraftID == second.DraftID {
+		t.Fatalf("after pruning = %+v, %v; want a new draft", third, err)
+	}
+	var te *ToolError
+	if _, err := f.reg.CreateDraft(t.Context(), c, req); !errors.As(err, &te) || te.Code != CodeAlreadyPending {
+		t.Fatalf("repeat while pending: err = %v", err)
+	}
+	if list, _ := f.drafts.List(t.Context(), testUser, ""); len(list) != 1 || list[0].ID.String() != third.DraftID {
+		t.Fatalf("drafts = %+v, want only the new one", list)
 	}
 }
 

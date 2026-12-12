@@ -35,9 +35,8 @@ export interface AcceptCase {
   // Values the opened form shows.
   shown: string[]
   createPath: string
-  // Fields the create request must carry.
+  // Fields the create request (and the input saved into the draft) must carry.
   created: Record<string, unknown>
-  entityPath: string
 }
 
 const noise = { unknownField: "dropped", comments: "" }
@@ -52,7 +51,6 @@ export const acceptCases: AcceptCase[] = [
     shown: ["Standing desk", "Deskhaus", "499.9", "2026-04-02"],
     createPath: `/categories/${ids.purchaseCategory}/purchases`,
     created: { itemName: "Standing desk", dealer: "Deskhaus", price: 499.9, purchaseDate: "2026-04-02" },
-    entityPath: `/purchases/${ids.created}`,
   },
   {
     type: "contract",
@@ -63,7 +61,6 @@ export const acceptCases: AcceptCase[] = [
     shown: ["Fiber 500", "NetCo", "39.99", "2026-01-01"],
     createPath: `/categories/${ids.contractCategory}/contracts`,
     created: { name: "Fiber 500", company: "NetCo", price: 39.99, billingInterval: "yearly", startDate: "2026-01-01" },
-    entityPath: `/contracts/${ids.created}`,
   },
   {
     type: "cost",
@@ -74,7 +71,6 @@ export const acceptCases: AcceptCase[] = [
     shown: ["Shell", "61.5", "2026-03-03", "42000"],
     createPath: `/vehicles/${ids.vehicle}/costs`,
     created: { type: "fuel", vendor: "Shell", amount: 61.5, date: "2026-03-03", mileage: 42000 },
-    entityPath: `/auto/vehicles/${ids.vehicle}`,
   },
   {
     type: "vehicle",
@@ -84,7 +80,6 @@ export const acceptCases: AcceptCase[] = [
     shown: ["Family car", "VW", "Golf VII", "B-XY 123", "2019"],
     createPath: "/vehicles",
     created: { name: "Family car", make: "VW", model: "Golf VII", licensePlate: "B-XY 123", year: 2019 },
-    entityPath: `/auto/vehicles/${ids.created}`,
   },
   {
     type: "contract_category",
@@ -94,7 +89,6 @@ export const acceptCases: AcceptCase[] = [
     shown: ["Insurance"],
     createPath: "/modules/contracts/categories",
     created: { name: "Insurance" },
-    entityPath: `/contracts/categories/${ids.created}`,
   },
   {
     type: "purchase_category",
@@ -104,7 +98,6 @@ export const acceptCases: AcceptCase[] = [
     shown: ["Furniture"],
     createPath: "/modules/purchases/categories",
     created: { name: "Furniture" },
-    entityPath: `/purchases/categories/${ids.created}`,
   },
   {
     type: "ledger_category",
@@ -115,7 +108,6 @@ export const acceptCases: AcceptCase[] = [
     shown: ["Groceries", "rewe, edeka"],
     createPath: "/ledger/categories",
     created: { name: "Groceries", parentId: ids.ledgerCategory, matchWords: ["rewe", "edeka"] },
-    entityPath: "/ledger/categories",
   },
   {
     type: "ledger_account",
@@ -125,7 +117,6 @@ export const acceptCases: AcceptCase[] = [
     shown: ["Giro", "ING", "DE89370400440532013000", "EUR"],
     createPath: "/ledger/accounts",
     created: { name: "Giro", bank: "ING", iban: "DE89370400440532013000", currency: "EUR" },
-    entityPath: `/ledger/accounts/${ids.created}`,
   },
 ]
 
@@ -139,7 +130,8 @@ interface InboxServerOptions {
   batchFailures?: Record<string, Pick<DraftBatchResult, "code" | "error">>
 }
 
-// The endpoints the inbox page reads, plus create and decision endpoints.
+// The endpoints the inbox page reads, plus create, draft update and decision
+// endpoints.
 export function inboxRoutes({
   drafts,
   enabledModules = allModules,
@@ -154,6 +146,12 @@ export function inboxRoutes({
     return { draft: decided, warnings: [] }
   }
   const created = () => ({ id: ids.created })
+  const update = (call: ApiCall) => {
+    const id = call.path.split("/")[2]
+    const body = call.body as Pick<Draft, "targetType" | "parentId" | "input">
+    pending = pending.map((d) => (d.id === id ? { ...d, ...body } : d))
+    return pending.find((d) => d.id === id)
+  }
   const acceptBatch = (call: ApiCall) => {
     const requested = (call.body as { ids: string[] }).ids
     const results = requested.map((id): DraftBatchResult => {
@@ -175,6 +173,12 @@ export function inboxRoutes({
     "GET /ledger/categories": [{ id: ids.ledgerCategory, name: "Household", matchWords: [], createdAt: stamp, updatedAt: stamp }],
     ...Object.fromEntries(acceptCases.map((c) => [`POST ${c.createPath}`, created])),
     "POST /drafts/accept-batch": acceptBatch,
-    ...Object.fromEntries(drafts.flatMap((d) => [[`POST /drafts/${d.id}/accept`, decide], [`POST /drafts/${d.id}/reject`, decide]])),
+    ...Object.fromEntries(
+      drafts.flatMap((d) => [
+        [`PUT /drafts/${d.id}`, update],
+        [`POST /drafts/${d.id}/accept`, decide],
+        [`POST /drafts/${d.id}/reject`, decide],
+      ]),
+    ),
   }
 }

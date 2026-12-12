@@ -1,7 +1,6 @@
 import { get, post, put } from "@/lib/api"
 import type {
   Draft,
-  DraftAcceptInput,
   DraftBatchResponse,
   DraftBatchResult,
   DraftDecisionResponse,
@@ -20,10 +19,6 @@ export async function getDraftSummary(): Promise<DraftSummary> {
 
 export async function updateDraft(id: string, input: DraftUpdateInput): Promise<Draft> {
   return put<Draft>(`/drafts/${id}`, input)
-}
-
-export async function acceptDraft(id: string, input: DraftAcceptInput): Promise<DraftDecisionResponse> {
-  return post<DraftDecisionResponse>(`/drafts/${id}/accept`, input)
 }
 
 export async function rejectDraft(id: string): Promise<DraftDecisionResponse> {

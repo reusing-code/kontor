@@ -167,10 +167,10 @@ Internal transfers are protected from accidental category assignment. To recateg
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/drafts` | List drafts (`?status=pending` default, `accepted`, `rejected`, `all`) |
+| GET | `/drafts` | List drafts (`?status=pending` default, `accepted`, `rejected`, `all`; accepted and rejected drafts are deleted `DRAFTS_RETENTION` after the decision, 90 days by default) |
 | GET | `/drafts/summary` | Number of pending and of all drafts (`{pending, total}`) |
 | GET/PUT | `/drafts/{id}` | Get / edit a pending draft (type, target, input) |
-| POST | `/drafts/{id}/accept` | Accept a draft after creating its entity (links the source) |
+| POST | `/drafts/{id}/accept` | Accept a draft after creating its entity yourself (links the source); the web UI saves the draft with `PUT` and uses `accept-batch` instead |
 | POST | `/drafts/accept-batch` | Create the entries of up to 100 drafts and accept them (`{ids, baseUrl}` → one result per draft: `accepted`, `already_accepted` or `failed` with `code` and `error`; failed drafts stay pending; login only, no access token) |
 | POST | `/drafts/{id}/reject` | Reject a draft |
 | POST | `/quick-add` | Classify a typed note (JSON) or an uploaded PDF or image (`multipart/form-data`: `file`, optional `text`, `targetType`) into a proposed purchase, contract or vehicle cost (nothing stored) |

@@ -26,7 +26,6 @@ import {
   convertInput,
   draftEntityTypes,
   draftTargetModule,
-  entityUrl,
   parentRequired,
   targetProblem,
   type PrefillEntry,
@@ -93,9 +92,13 @@ export function InboxPage() {
     })
   }
 
+  function failureMessage(failure: DraftBatchResult): string {
+    return t(`drafts.bulk.errors.${failure.code ?? "internal_error"}`, { message: failure.error ?? "" })
+  }
+
   function failureText(draft: Draft): string | undefined {
     const failure = bulkFailures[draft.id]
-    return failure && t(`drafts.bulk.errors.${failure.code ?? "internal_error"}`, { message: failure.error ?? "" })
+    return failure && failureMessage(failure)
   }
 
   async function runBulkAccept() {
@@ -166,24 +169,23 @@ export function InboxPage() {
     }
   }
 
-  // The entity is created through the module's regular endpoint first; only
-  // then is the draft accepted, which links the source document. A failed
-  // create rejects, so the create dialog stays open; a failed accept does not,
-  // since the entity exists.
-  async function finishAccept(draft: Draft, { type, parentId }: PrefillEntry, create: () => Promise<{ id: string }>) {
+  // The dialog's data is saved into the draft, which is then accepted through
+  // the batch path: the backend creates the entity with the ID derived from
+  // the draft, so a retry never creates a second one. A failed request
+  // rejects (the mutation's error toast reports it), so the create dialog
+  // stays open; a failed draft is toasted here and closes it, the draft keeps
+  // the saved data.
+  async function finishAccept(draft: Draft, { type, parentId, input }: PrefillEntry) {
     setBusyId(draft.id)
+    clearFailure(draft.id)
     try {
-      const entityId = (await create()).id
-      try {
-        const res = await acceptDraft.mutateAsync({
-          id: draft.id,
-          input: { entityType: type, entityId, entityUrl: entityUrl(type, entityId, parentId) },
-        })
-        toast.success(t(acceptedKeys[draft.source.kind] ?? "drafts.accepted"))
-        res.warnings.forEach((w) => toast.warning(w))
-      } catch {
-        // the mutation's error toast reports it
+      const result = await acceptDraft.mutateAsync({ id: draft.id, content: { targetType: type, parentId, input } })
+      if (result.status === "failed") {
+        toast.error(failureMessage(result))
+        return
       }
+      toast.success(t(acceptedKeys[draft.source.kind] ?? "drafts.accepted"))
+      result.warnings?.forEach((w) => toast.warning(w))
     } finally {
       setBusyId(null)
     }
@@ -264,7 +266,7 @@ export function InboxPage() {
       <PrefilledCreateDialogs
         entry={acceptEntry}
         onClose={() => setAccepting(null)}
-        onCreate={(entry, create) => (accepting ? finishAccept(accepting, entry, create) : Promise.resolve())}
+        onCreate={(_entry, _create, submitted) => (accepting ? finishAccept(accepting, submitted) : Promise.resolve())}
       />
     </div>
   )
