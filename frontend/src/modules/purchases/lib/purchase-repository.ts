@@ -1,5 +1,6 @@
 import type { Purchase, PurchaseFormData, PurchaseSummary } from "@/modules/purchases/types"
-import { del, get, post, put } from "@/lib/api"
+import { del, get, post, postForm, put } from "@/lib/api"
+import { itemImportForm, type ItemImportResult } from "@/lib/item-import"
 
 export async function getAllPurchases(): Promise<Purchase[]> {
   return get<Purchase[]>("/purchases")
@@ -21,10 +22,18 @@ export async function updatePurchase(id: string, data: PurchaseFormData): Promis
   return put<Purchase>(`/purchases/${id}`, data)
 }
 
+export async function movePurchase(id: string, categoryId: string): Promise<Purchase> {
+  return put<Purchase>(`/purchases/${id}/category`, { categoryId })
+}
+
 export async function deletePurchase(id: string): Promise<void> {
   return del(`/purchases/${id}`)
 }
 
 export async function getPurchaseSummary(): Promise<PurchaseSummary> {
   return get<PurchaseSummary>("/purchases/summary")
+}
+
+export async function importPurchases(file: File): Promise<ItemImportResult> {
+  return postForm<ItemImportResult>("/purchases/import", itemImportForm(file))
 }

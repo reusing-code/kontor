@@ -28,7 +28,7 @@ export function LedgerTransactionDetailsCard({ transaction }: { transaction: Led
   const { data: emailOrders = [] } = useLedgerEmailOrders()
   const updateDetails = useUpdateLedgerTransactionDetails()
 
-  const availableTypes = (["purchase", "contract", "vehicle"] as ReferenceType[]).filter((type) =>
+  const availableTypes = (["purchase", "contract", "vehicle", "cost"] as ReferenceType[]).filter((type) =>
     isEnabled(referenceModuleId({ type, targetId: "" })),
   )
 

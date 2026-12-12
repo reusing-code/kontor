@@ -1,8 +1,9 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
+import { formatDate } from "@/lib/format"
 import { useContracts } from "@/modules/contracts/hooks/use-contracts"
 import { usePurchases } from "@/modules/purchases/hooks/use-purchases"
-import { useVehicles } from "@/modules/auto/hooks/use-vehicles"
+import { useAllCostEntries, useVehicles } from "@/modules/auto/hooks/use-vehicles"
 import { REFERENCE_NAV_KEY, type ReferenceType } from "@/modules/ledger/lib/module-links"
 import type { LedgerTransactionReference } from "@/modules/ledger/types"
 import { Button } from "@/components/ui/button"
@@ -24,7 +25,7 @@ function TargetSelect({ options, value, onChange, placeholder }: {
 }) {
   return (
     <Select value={value || undefined} onValueChange={onChange}>
-      <SelectTrigger className="w-full">
+      <SelectTrigger className="w-full" aria-label={placeholder}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>
@@ -57,6 +58,22 @@ function VehicleTargetSelect(props: TargetSelectProps) {
   return <TargetSelect options={vehicles.map((vehicle) => ({ id: vehicle.id, label: vehicle.name }))} {...props} />
 }
 
+// The cost entries of all vehicles, newest first, as "date · description or
+// type · vehicle".
+function CostTargetSelect(props: TargetSelectProps) {
+  const { t } = useTranslation()
+  const { data: costs = [] } = useAllCostEntries()
+  const { data: vehicles = [] } = useVehicles()
+  const vehicleNames = new Map(vehicles.map((vehicle) => [vehicle.id, vehicle.name]))
+  const options = costs.map((cost) => ({
+    id: cost.id,
+    label: [formatDate(cost.date), cost.description || t(`costTypes.${cost.type}`), vehicleNames.get(cost.vehicleId)]
+      .filter(Boolean)
+      .join(" · "),
+  }))
+  return <TargetSelect options={options} {...props} />
+}
+
 export function LedgerTransactionReferencePicker({ availableTypes, onAdd }: {
   availableTypes: ReferenceType[]
   onAdd: (reference: LedgerTransactionReference) => void
@@ -85,7 +102,7 @@ export function LedgerTransactionReferencePicker({ availableTypes, onAdd }: {
         value={effectiveReferenceType}
         onValueChange={(value) => { setReferenceType(value as ReferenceType); setReferenceTargetId("") }}
       >
-        <SelectTrigger className="w-full">
+        <SelectTrigger className="w-full" aria-label={t("ledger.referenceType")}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -102,6 +119,9 @@ export function LedgerTransactionReferencePicker({ availableTypes, onAdd }: {
       )}
       {effectiveReferenceType === "vehicle" && (
         <VehicleTargetSelect value={referenceTargetId} onChange={setReferenceTargetId} placeholder={t("ledger.selectReferenceTarget")} />
+      )}
+      {effectiveReferenceType === "cost" && (
+        <CostTargetSelect value={referenceTargetId} onChange={setReferenceTargetId} placeholder={t("ledger.selectReferenceTarget")} />
       )}
       <Button type="button" variant="outline" onClick={handleAddReference}>{t("ledger.addReference")}</Button>
     </div>

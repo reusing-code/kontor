@@ -1,10 +1,12 @@
 package purchases
 
 import (
+	"errors"
 	"net/http"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/reusing-code/kontor/backend/internal/categories"
 	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/middleware"
 )
@@ -95,6 +97,30 @@ func (h *Handler) UpdatePurchase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httputil.WriteJSON(h.logger, w, http.StatusOK, existing)
+}
+
+// MovePurchase moves a purchase into another category of the module (PUT
+// /purchases/{id}/category); the same category is a no-op.
+func (h *Handler) MovePurchase(w http.ResponseWriter, r *http.Request) {
+	id, ok := httputil.PathUUID(h.logger, w, r, "id", "invalid id")
+	if !ok {
+		return
+	}
+	input, ok := httputil.Decode[categories.MoveInput](h.logger, w, r)
+	if !ok {
+		return
+	}
+
+	moved, err := h.store.MoveToCategory(r.Context(), middleware.GetUserID(r.Context()), id, input.CategoryID)
+	if errors.Is(err, categories.ErrUnknownCategory) {
+		httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err != nil {
+		httputil.StoreError(h.logger, w, err)
+		return
+	}
+	httputil.WriteJSON(h.logger, w, http.StatusOK, moved)
 }
 
 func (h *Handler) DeletePurchase(w http.ResponseWriter, r *http.Request) {

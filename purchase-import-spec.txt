@@ -1,0 +1,109 @@
+Purchase Import JSON Specification
+====================================
+
+This document describes the JSON format accepted by the purchase import
+endpoint (POST /api/v1/purchases/import). It is intended for AI agent
+consumption—e.g., an agent that extracts purchases from invoices or order
+confirmations and produces this JSON.
+
+Format
+------
+The file must contain a JSON array of objects. Each object represents one
+purchase to import.
+
+Fields
+------
+  category (string, REQUIRED)
+    Name of the category this purchase belongs to.
+    IMPORTANT: Always use the English category name. The application stores
+    categories in English and translates them in the UI. Using a translated
+    name (e.g. German) may create a duplicate category.
+
+    Predefined categories (use these exact names when applicable):
+      - PC Hardware     (or shorthand: "pcHardware")
+      - Entertainment   (or shorthand: "entertainment")
+      - Kitchen         (or shorthand: "kitchen")
+      - Tools           (or shorthand: "tools")
+      - Household       (or shorthand: "household")
+
+    If a category with this name does not yet exist, it will be created
+    automatically. Matching is case-insensitive. Common translations
+    (e.g. "Küche" → Kitchen) are also recognized, but using English names
+    is strongly preferred.
+
+  itemName (string, REQUIRED)
+    Name of the purchased item.
+
+  type (string, optional)
+    Kind of item, e.g. "Graphics card" or "Coffee machine".
+
+  brand (string, optional)
+    Manufacturer or brand.
+
+  articleNumber (string, optional)
+    The manufacturer's or dealer's article number.
+
+  dealer (string, optional)
+    Where the item was bought.
+
+  price (number, optional)
+    Price paid in EUR. Use null or omit if unknown. Must not be negative.
+
+  purchaseDate (string, optional)
+    Date of the purchase in ISO 8601 format: YYYY-MM-DD.
+
+  descriptionUrl (string, optional)
+    URL to a product page or description.
+
+  invoiceUrl (string, optional)
+    URL to the invoice in a document management system.
+
+  handbookUrl (string, optional)
+    URL to the manual or handbook.
+
+  consumables (string, optional)
+    Free-text notes about consumables or spare parts (e.g. filter types).
+
+  comments (string, optional)
+    Free-text notes about the purchase.
+
+Limits
+------
+  Names and short fields (itemName, type, brand, articleNumber, dealer): at
+  most 200 characters. URLs: at most 2048 characters. consumables and
+  comments: at most 10000 characters. The whole upload: at most 10 MiB.
+
+Behavior
+--------
+- Valid rows are imported; invalid rows are skipped and reported as errors.
+- The response contains: { "created": N, "errors": [{ "row": N, "error": "..." }] }
+- Row numbers are 1-based.
+- Categories are matched by name (case-insensitive). Known translations of
+  predefined categories (e.g. German) are also matched. If no match is found,
+  a new category is created with the exact name provided, once per import.
+
+Example
+-------
+[
+  {
+    "category": "PC Hardware",
+    "itemName": "Graphics card",
+    "type": "GPU",
+    "brand": "ASUS",
+    "articleNumber": "90YV0J00-M0NA00",
+    "dealer": "Mindfactory",
+    "price": 649.0,
+    "purchaseDate": "2024-11-08",
+    "descriptionUrl": "https://www.asus.com/",
+    "comments": "Three years warranty"
+  },
+  {
+    "category": "Kitchen",
+    "itemName": "Coffee machine",
+    "brand": "Sage",
+    "dealer": "Amazon",
+    "price": 599.99,
+    "purchaseDate": "2023-02-14",
+    "consumables": "Water filter: Sage BES008"
+  }
+]

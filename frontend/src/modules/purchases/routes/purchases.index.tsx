@@ -3,7 +3,7 @@ import { formatMoney } from "@/lib/format"
 import { useTranslation } from "react-i18next"
 import { usePageTitle } from "@/hooks/use-page-title"
 import { toast } from "sonner"
-import { Plus } from "lucide-react"
+import { Plus, Upload } from "lucide-react"
 import { useCategories, useCreateCategory, useUpdateCategory, useDeleteCategory } from "@/hooks/use-categories"
 import { getPurchaseSummary } from "@/modules/purchases/lib/purchase-repository"
 import { purchaseKeys } from "@/modules/purchases/keys"
@@ -13,6 +13,9 @@ import { Button } from "@/components/ui/button"
 import { CategoryCard } from "@/components/category-card"
 import { CategoryDialog } from "@/components/category-dialog"
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog"
+import { ItemImportDialog } from "@/components/item-import-dialog"
+import { useImportPurchases } from "@/modules/purchases/hooks/use-purchases"
+import purchaseImportSpec from "../../../../../purchase-import-spec.txt?raw"
 
 export function PurchasesDashboardPage() {
   const { t } = useTranslation()
@@ -28,8 +31,10 @@ export function PurchasesDashboardPage() {
   const createCategory = useCreateCategory("purchases")
   const updateCategory = useUpdateCategory("purchases")
   const deleteCategory = useDeleteCategory("purchases")
+  const importPurchases = useImportPurchases()
 
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [importOpen, setImportOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(null)
 
@@ -57,10 +62,16 @@ export function PurchasesDashboardPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-bold">{t("nav.purchases")}</h1>
-        <Button onClick={() => setDialogOpen(true)}>
-          <Plus className="mr-2 h-4 w-4" />
-          {t("dashboard.newCategory")}
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setImportOpen(true)}>
+            <Upload className="mr-2 h-4 w-4" />
+            {t("import.button")}
+          </Button>
+          <Button onClick={() => setDialogOpen(true)}>
+            <Plus className="mr-2 h-4 w-4" />
+            {t("dashboard.newCategory")}
+          </Button>
+        </div>
       </div>
 
       {categories.length === 0 ? (
@@ -98,6 +109,14 @@ export function PurchasesDashboardPage() {
         onOpenChange={(open) => { if (!open) setEditingCategory(null) }}
         category={editingCategory}
         onSubmit={handleUpdate}
+      />
+
+      <ItemImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title={t("import.titles.purchases")}
+        specText={purchaseImportSpec}
+        importMutation={importPurchases}
       />
 
       <DeleteConfirmDialog

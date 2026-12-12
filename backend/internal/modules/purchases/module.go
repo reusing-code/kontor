@@ -52,10 +52,12 @@ func (m *Module) RegisterRoutes(r *module.Router) {
 	h := m.handler
 	r.Handle("GET /api/v1/categories/{id}/purchases", h.ListPurchasesByCategory)
 	r.Handle("POST /api/v1/categories/{id}/purchases", h.CreatePurchaseInCategory)
+	r.Handle("POST /api/v1/purchases/import", h.ImportPurchases)
 	r.Handle("GET /api/v1/purchases/summary", h.PurchaseSummary)
 	r.Handle("GET /api/v1/purchases", h.ListPurchases)
 	r.Handle("GET /api/v1/purchases/{id}", h.GetPurchase)
 	r.Handle("PUT /api/v1/purchases/{id}", h.UpdatePurchase)
+	r.Handle("PUT /api/v1/purchases/{id}/category", h.MovePurchase)
 	r.Handle("DELETE /api/v1/purchases/{id}", h.DeletePurchase)
 }
 

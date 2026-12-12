@@ -1,7 +1,9 @@
 package auto
 
 import (
+	"cmp"
 	"context"
+	"slices"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
@@ -72,6 +74,22 @@ func (s *Store) DeleteVehicle(_ context.Context, userID string, id uuid.UUID) er
 
 func (s *Store) ListCostEntries(ctx context.Context, userID string, vehicleID uuid.UUID) ([]CostEntry, error) {
 	return s.costs.ListByParent(ctx, userID, vehicleID)
+}
+
+// ListAllCostEntries returns the cost entries of all vehicles, newest date
+// first with the ID as tie-break; never nil.
+func (s *Store) ListAllCostEntries(ctx context.Context, userID string) ([]CostEntry, error) {
+	entries, err := s.costs.List(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(entries, compareCostEntries)
+	return entries, nil
+}
+
+// compareCostEntries orders cost entries newest date first, then by ID.
+func compareCostEntries(a, b CostEntry) int {
+	return cmp.Or(cmp.Compare(b.Date, a.Date), cmp.Compare(a.ID.String(), b.ID.String()))
 }
 
 func (s *Store) GetCostEntry(ctx context.Context, userID string, id uuid.UUID) (CostEntry, error) {

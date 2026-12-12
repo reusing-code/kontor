@@ -9,6 +9,7 @@ import {
   createContract,
   updateContract,
   deleteContract,
+  moveContract,
   importContracts,
 } from "@/modules/contracts/lib/contract-repository"
 import type { Contract, ContractFormData } from "@/modules/contracts/types"
@@ -23,6 +24,7 @@ export const contractHooks = createCategoryItemHooks<Contract, ContractFormData>
     create: createContract,
     update: updateContract,
     remove: deleteContract,
+    move: moveContract,
   },
 })
 
@@ -33,6 +35,7 @@ export const useCreateContract = contractHooks.useCreateItem
 export const useCreateContractByCategory = contractHooks.useCreateItemByCategory
 export const useUpdateContract = contractHooks.useUpdateItem
 export const useDeleteContract = contractHooks.useDeleteItem
+export const useMoveContract = contractHooks.useMoveItem
 
 export function useUpcomingRenewals(days: number = 365) {
   return useQuery({

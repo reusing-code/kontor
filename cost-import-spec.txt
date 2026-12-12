@@ -1,0 +1,81 @@
+Vehicle Cost Import JSON Specification
+========================================
+
+This document describes the JSON format accepted by the vehicle cost import
+endpoint (POST /api/v1/vehicles/{id}/costs/import). Every row becomes a
+cost entry of the vehicle in the URL. It is intended for AI agent
+consumption—e.g., an agent that extracts fuel receipts, workshop invoices
+or a logbook and produces this JSON.
+
+Format
+------
+The file must contain a JSON array of objects. Each object represents one
+cost entry to import. There is no vehicle field: all rows go to the vehicle
+the import was started for.
+
+Fields
+------
+  type (string, REQUIRED)
+    Kind of cost. Must be one of:
+      - "service"   — maintenance, repairs, inspections
+      - "fuel"      — fuel or charging
+      - "insurance" — insurance premiums
+      - "tax"       — vehicle tax
+      - "tires"     — tires and their storage or fitting
+      - "mileage"   — an odometer reading without cost (mileage required)
+      - "misc"      — anything else (parking, washing, tolls, ...)
+
+  date (string, REQUIRED)
+    Date of the cost in ISO 8601 format: YYYY-MM-DD.
+
+  amount (number, optional)
+    Amount in EUR. Use null or omit if unknown. Must not be negative.
+
+  mileage (number, optional; REQUIRED for type "mileage")
+    Odometer reading in km at that date. Must not be negative.
+
+  description (string, optional)
+    What the cost was for, e.g. "Annual inspection".
+
+  vendor (string, optional)
+    Workshop, gas station or other vendor.
+
+  comments (string, optional)
+    Free-text notes.
+
+Limits
+------
+  vendor: at most 200 characters. description and comments: at most 10000
+  characters. The whole upload: at most 10 MiB.
+
+Behavior
+--------
+- Valid rows are imported; invalid rows are skipped and reported as errors.
+- The response contains: { "created": N, "errors": [{ "row": N, "error": "..." }] }
+- Row numbers are 1-based.
+
+Example
+-------
+[
+  {
+    "type": "fuel",
+    "date": "2024-05-03",
+    "amount": 78.4,
+    "mileage": 48210,
+    "vendor": "Aral",
+    "description": "45.2 l Super E10"
+  },
+  {
+    "type": "service",
+    "date": "2024-04-12",
+    "amount": 389.9,
+    "mileage": 47950,
+    "vendor": "Autohaus Müller",
+    "description": "Annual inspection with oil change"
+  },
+  {
+    "type": "mileage",
+    "date": "2024-06-01",
+    "mileage": 49000
+  }
+]

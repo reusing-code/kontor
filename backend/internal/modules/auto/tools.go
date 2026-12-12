@@ -103,24 +103,10 @@ func (m *Module) RegisterTools(r *mcptool.Registrar) {
 			if in.Type != "" && !validCostTypes[in.Type] {
 				return searchCostsOut{}, mcptool.Errorf(mcptool.CodeInvalidInput, "type must be service, fuel, insurance, tax, tires, mileage or misc")
 			}
-			vehicleIDs, err := m.vehicleScope(ctx, c.UserID, in.VehicleID)
+			entries, err := m.searchedCostEntries(ctx, c.UserID, in.VehicleID)
 			if err != nil {
 				return searchCostsOut{}, err
 			}
-			var entries []CostEntry
-			for _, id := range vehicleIDs {
-				costs, err := m.store.ListCostEntries(ctx, c.UserID, id)
-				if err != nil {
-					return searchCostsOut{}, err
-				}
-				entries = append(entries, costs...)
-			}
-			slices.SortFunc(entries, func(a, b CostEntry) int {
-				if x := strings.Compare(b.Date, a.Date); x != 0 {
-					return x
-				}
-				return strings.Compare(a.ID.String(), b.ID.String())
-			})
 			var items []costItem
 			for _, e := range entries {
 				if in.Type != "" && e.Type != in.Type {
@@ -176,28 +162,25 @@ func (m *Module) RegisterTools(r *mcptool.Registrar) {
 		})
 }
 
-// vehicleScope returns the vehicle IDs to search: the given one (which must
-// exist for the user) or all of them.
-func (m *Module) vehicleScope(ctx context.Context, userID, vehicleID string) ([]uuid.UUID, error) {
-	if vehicleID != "" {
-		id, err := uuid.Parse(vehicleID)
-		if err != nil {
-			return nil, mcptool.Errorf(mcptool.CodeInvalidInput, "vehicleId must be a UUID")
-		}
-		if _, err := m.store.GetVehicle(ctx, userID, id); errors.Is(err, storage.ErrNotFound) {
-			return nil, mcptool.Errorf(mcptool.CodeNotFound, "no vehicle with this id")
-		} else if err != nil {
-			return nil, err
-		}
-		return []uuid.UUID{id}, nil
+// searchedCostEntries returns the cost entries to search, newest first: of
+// the given vehicle (which must exist for the user) or of all vehicles.
+func (m *Module) searchedCostEntries(ctx context.Context, userID, vehicleID string) ([]CostEntry, error) {
+	if vehicleID == "" {
+		return m.store.ListAllCostEntries(ctx, userID)
 	}
-	vehicles, err := m.store.ListVehicles(ctx, userID)
+	id, err := uuid.Parse(vehicleID)
+	if err != nil {
+		return nil, mcptool.Errorf(mcptool.CodeInvalidInput, "vehicleId must be a UUID")
+	}
+	if _, err := m.store.GetVehicle(ctx, userID, id); errors.Is(err, storage.ErrNotFound) {
+		return nil, mcptool.Errorf(mcptool.CodeNotFound, "no vehicle with this id")
+	} else if err != nil {
+		return nil, err
+	}
+	entries, err := m.store.ListCostEntries(ctx, userID, id)
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]uuid.UUID, 0, len(vehicles))
-	for _, v := range vehicles {
-		ids = append(ids, v.ID)
-	}
-	return ids, nil
+	slices.SortFunc(entries, compareCostEntries)
+	return entries, nil
 }

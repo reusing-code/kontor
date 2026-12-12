@@ -9,6 +9,7 @@ export interface CategoryItemRepository<T, F> {
   create: (categoryId: string, data: F) => Promise<T>
   update: (id: string, data: F) => Promise<T>
   remove: (id: string) => Promise<void>
+  move: (id: string, categoryId: string) => Promise<T>
 }
 
 export interface CategoryItemHooks<T, F> {
@@ -22,6 +23,8 @@ export interface CategoryItemHooks<T, F> {
   useCreateItemByCategory: () => UseMutationResult<T, Error, { categoryId: string; data: F }>
   useUpdateItem: () => UseMutationResult<T, Error, { id: string; data: F }>
   useDeleteItem: () => UseMutationResult<void, Error, string>
+  // Moves an item into another category; refreshes both category lists.
+  useMoveItem: () => UseMutationResult<T, Error, { id: string; categoryId: string }>
 }
 
 // createCategoryItemHooks builds the CRUD hooks of a module whose items are
@@ -57,5 +60,7 @@ export function createCategoryItemHooks<T, F>({
       useInvalidatingMutation(({ categoryId, data }: { categoryId: string; data: F }) => repository.create(categoryId, data)),
     useUpdateItem: () => useInvalidatingMutation(({ id, data }: { id: string; data: F }) => repository.update(id, data)),
     useDeleteItem: () => useInvalidatingMutation((id: string) => repository.remove(id)),
+    useMoveItem: () =>
+      useInvalidatingMutation(({ id, categoryId }: { id: string; categoryId: string }) => repository.move(id, categoryId)),
   }
 }

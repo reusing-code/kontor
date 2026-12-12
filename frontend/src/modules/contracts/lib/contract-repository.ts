@@ -1,11 +1,7 @@
 import type { Contract, ContractFormData } from "@/modules/contracts/types"
 import type { Summary } from "@/modules/contracts/types"
 import { del, get, post, postForm, put } from "@/lib/api"
-
-export interface ImportResult {
-  created: number
-  errors: { row: number; error: string }[]
-}
+import { itemImportForm, type ItemImportResult } from "@/lib/item-import"
 
 export async function getAllContracts(): Promise<Contract[]> {
   return get<Contract[]>("/contracts")
@@ -27,6 +23,10 @@ export async function updateContract(id: string, data: ContractFormData): Promis
   return put<Contract>(`/contracts/${id}`, data)
 }
 
+export async function moveContract(id: string, categoryId: string): Promise<Contract> {
+  return put<Contract>(`/contracts/${id}/category`, { categoryId })
+}
+
 export async function deleteContract(id: string): Promise<void> {
   return del(`/contracts/${id}`)
 }
@@ -39,8 +39,6 @@ export async function getSummary(): Promise<Summary> {
   return get<Summary>("/contracts/summary")
 }
 
-export async function importContracts(file: File): Promise<ImportResult> {
-  const form = new FormData()
-  form.append("file", file)
-  return postForm<ImportResult>("/contracts/import", form)
+export async function importContracts(file: File): Promise<ItemImportResult> {
+  return postForm<ItemImportResult>("/contracts/import", itemImportForm(file))
 }

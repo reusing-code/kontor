@@ -5,8 +5,8 @@
 // u/{userId}/mod/{module}/idx/{index}/{parentId}/{id}, and maintains the
 // item's linked transaction IDs together with the ledger side:
 //
-//   - Update keeps the stored links; they only change through AddLink and
-//     RemoveLink, which the link registry calls.
+//   - Update and SetParent keep the stored links; they only change through
+//     AddLink and RemoveLink, which the link registry calls.
 //   - Every delete, including the cascade by parent, strips the ledger
 //     references to the deleted items in the same badger transaction.
 package item
@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
@@ -38,6 +39,9 @@ type Spec[T any] struct {
 	ID func(T) uuid.UUID
 	// Parent returns the item's parent ID; required with Index.
 	Parent func(T) uuid.UUID
+	// SetParent sets the item's parent ID and records now as the item's
+	// change time (e.g. UpdatedAt); optional, needed for Store.SetParent.
+	SetParent func(item *T, parentID uuid.UUID, now time.Time)
 	// Links points at the item's linked transaction IDs.
 	Links func(*T) *[]uuid.UUID
 }
@@ -56,6 +60,9 @@ func New[T any](e *storage.Engine, links *link.Registry, spec Spec[T]) *Store[T]
 	}
 	if (spec.Index == "") != (spec.Parent == nil) {
 		panic("item: Index and Parent go together for " + spec.Module + "/" + spec.Kind)
+	}
+	if spec.SetParent != nil && spec.Index == "" {
+		panic("item: SetParent needs Index for " + spec.Module + "/" + spec.Kind)
 	}
 	s := &Store[T]{e: e, links: links, spec: spec}
 	links.RegisterTarget(spec.RefType, s)
@@ -211,15 +218,56 @@ func (s *Store[T]) Update(_ context.Context, userID string, item T) error {
 		if !s.indexed() {
 			return nil
 		}
-		oldParent, newParent := s.spec.Parent(old), s.spec.Parent(item)
-		if oldParent == newParent {
-			return nil
-		}
-		if err := txn.Delete(s.indexKey(userID, oldParent, id)); err != nil {
+		return s.moveIndex(txn, userID, id, s.spec.Parent(old), s.spec.Parent(item))
+	})
+}
+
+func (s *Store[T]) moveIndex(txn *badger.Txn, userID string, id, oldParent, newParent uuid.UUID) error {
+	if oldParent == newParent {
+		return nil
+	}
+	if err := txn.Delete(s.indexKey(userID, oldParent, id)); err != nil {
+		return err
+	}
+	return txn.Set(s.indexKey(userID, newParent, id), []byte{})
+}
+
+// SetParent moves an item to parentID and returns it. In one transaction it
+// loads the item (storage.ErrNotFound when missing), runs checkParent (whose
+// error is returned unchanged and changes nothing), sets the parent with the
+// current time through the spec's SetParent (which records it, e.g. as
+// UpdatedAt) and moves the index entry; everything else, the links included,
+// stays. The item's current parent is a no-op without the check that writes
+// nothing.
+func (s *Store[T]) SetParent(_ context.Context, userID string, id, parentID uuid.UUID, checkParent func(*badger.Txn) error) (T, error) {
+	var item T
+	if s.spec.SetParent == nil {
+		return item, errors.New("item: no SetParent in the spec of " + s.spec.Module + "/" + s.spec.Kind)
+	}
+	err := s.e.Update(func(txn *badger.Txn) error {
+		var err error
+		item, err = s.get(txn, userID, id)
+		if err != nil {
 			return err
 		}
-		return txn.Set(s.indexKey(userID, newParent, id), []byte{})
+		oldParent := s.spec.Parent(item)
+		if oldParent == parentID {
+			return nil
+		}
+		if err := checkParent(txn); err != nil {
+			return err
+		}
+		s.spec.SetParent(&item, parentID, time.Now().UTC())
+		if err := s.put(txn, userID, item); err != nil {
+			return err
+		}
+		return s.moveIndex(txn, userID, id, oldParent, parentID)
 	})
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return item, nil
 }
 
 // Delete removes an item, its index entry and the ledger references to it.

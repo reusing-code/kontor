@@ -50,7 +50,12 @@
     "namePlaceholder": "e.g. Insurance",
     "created": "Category created.",
     "updated": "Category updated.",
-    "deleted": "Category deleted."
+    "deleted": "Category deleted.",
+    "move": "Move to category",
+    "moveTitle": "Move to another category",
+    "moveDescription": "\"{{name}}\" keeps its links, documents and source email.",
+    "moveTarget": "Category",
+    "moveAction": "Move"
   },
   "contract": {
     "create": "Add Contract",
@@ -67,7 +72,8 @@
     "updated": "Contract updated.",
     "deleted": "Contract deleted.",
     "backToDashboard": "Dashboard",
-    "links": "Links"
+    "links": "Links",
+    "moved": "Contract moved."
   },
   "purchase": {
     "create": "Add Purchase",
@@ -84,7 +90,8 @@
     "links": "Links",
     "purchaseCount_one": "{{count}} purchase",
     "purchaseCount_other": "{{count}} purchases",
-    "totalSpent": "Total: {{amount}}"
+    "totalSpent": "Total: {{amount}}",
+    "moved": "Purchase moved."
   },
   "fields": {
     "name": "Contract Name",
@@ -276,16 +283,22 @@
   },
   "import": {
     "button": "Import",
-    "title": "Import Contracts",
+    "titles": {
+      "contracts": "Import Contracts",
+      "purchases": "Import Purchases",
+      "costs": "Import Costs"
+    },
     "tabFile": "Upload File",
     "tabPaste": "Paste JSON",
     "selectFile": "Select JSON file…",
     "pastePlaceholder": "Paste your JSON array here…",
     "upload": "Upload",
     "uploading": "Uploading…",
-    "success": "{{count}} contract(s) imported successfully.",
+    "success_one": "{{count}} entry imported successfully.",
+    "success_other": "{{count}} entries imported successfully.",
     "partial": "{{created}} imported, {{errors}} error(s).",
-    "createdCount": "{{count}} contract(s) created.",
+    "createdCount_one": "{{count}} entry created.",
+    "createdCount_other": "{{count}} entries created.",
     "errorsTitle": "Errors:",
     "rowError": "Row {{row}}: {{error}}",
     "specTitle": "JSON Format Specification",
@@ -403,6 +416,7 @@
     "note": "Note",
     "links": "Links",
     "crossReferences": "Cross references",
+    "referenceType": "Reference type",
     "selectReferenceTarget": "Select target",
     "addReference": "Add reference",
     "noReferences": "No references linked yet.",

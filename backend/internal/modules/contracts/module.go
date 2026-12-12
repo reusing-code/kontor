@@ -64,6 +64,7 @@ func (m *Module) RegisterRoutes(r *module.Router) {
 	r.Handle("GET /api/v1/contracts", h.ListContracts)
 	r.Handle("GET /api/v1/contracts/{id}", h.GetContract)
 	r.Handle("PUT /api/v1/contracts/{id}", h.UpdateContract)
+	r.Handle("PUT /api/v1/contracts/{id}/category", h.MoveContract)
 	r.Handle("DELETE /api/v1/contracts/{id}", h.DeleteContract)
 	r.Handle("GET /api/v1/contracts/summary", h.Summary)
 }

@@ -1,15 +1,12 @@
 package contracts
 
 import (
-	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/reusing-code/kontor/backend/internal/categories"
 	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/middleware"
 )
@@ -19,110 +16,43 @@ type contractImportEntry struct {
 	ContractInput
 }
 
-// categoryTranslations maps nameKey to known translations (all lowercase).
-// Used during import to match translated category names to existing categories.
-var categoryTranslations = map[string][]string{
-	"categoryNames.insurance":          {"versicherung", "versicherungen"},
-	"categoryNames.banking":            {"banking / portfolios", "bankwesen", "finanzen"},
-	"categoryNames.telecommunications": {"telekommunikation"},
-}
+const maxImportBytes = httputil.MaxItemImportBytes
 
-// maxImportBytes caps the whole multipart request of a batch import.
-const maxImportBytes = 10 << 20
-
-type importResult struct {
-	Created int           `json:"created"`
-	Errors  []importError `json:"errors"`
-}
-
-type importError struct {
-	Row   int    `json:"row"`
-	Error string `json:"error"`
-}
+type (
+	importResult = httputil.ImportResult
+	importError  = httputil.ImportRowError
+)
 
 func (h *Handler) ImportContracts(w http.ResponseWriter, r *http.Request) {
-	userID := middleware.GetUserID(r.Context())
+	ctx := r.Context()
+	userID := middleware.GetUserID(ctx)
 
-	httputil.LimitBody(w, r, maxImportBytes)
-	if err := r.ParseMultipartForm(maxImportBytes); err != nil {
-		httputil.BodyError(h.logger, w, err, "invalid multipart form")
+	entries, ok := httputil.ReadImportRows[contractImportEntry](h.logger, w, r)
+	if !ok {
 		return
 	}
-
-	file, _, err := r.FormFile("file")
-	if err != nil {
-		httputil.Error(h.logger, w, http.StatusBadRequest, "missing file field")
-		return
-	}
-	defer file.Close()
-
-	data, err := io.ReadAll(file)
-	if err != nil {
-		httputil.Error(h.logger, w, http.StatusBadRequest, "failed to read file")
-		return
-	}
-
-	var entries []contractImportEntry
-	if err := json.Unmarshal(data, &entries); err != nil {
-		httputil.Error(h.logger, w, http.StatusBadRequest, "invalid JSON: "+err.Error())
-		return
-	}
-
-	cats, err := h.categories.List(r.Context(), userID, ModuleID)
+	lookup, err := h.categories.NewImportLookup(ctx, userID, ModuleID)
 	if err != nil {
 		httputil.StoreError(h.logger, w, err)
 		return
 	}
-	catByName := make(map[string]uuid.UUID, len(cats))
-	for _, c := range cats {
-		catByName[strings.ToLower(c.Name)] = c.ID
-		if c.NameKey != "" {
-			if suffix, ok := strings.CutPrefix(c.NameKey, "categoryNames."); ok {
-				if _, exists := catByName[suffix]; !exists {
-					catByName[suffix] = c.ID
-				}
-			}
-			if translations, ok := categoryTranslations[c.NameKey]; ok {
-				for _, t := range translations {
-					if _, exists := catByName[t]; !exists {
-						catByName[t] = c.ID
-					}
-				}
-			}
-		}
-	}
 
-	result := importResult{Errors: []importError{}}
-	for i, entry := range entries {
-		row := i + 1
-
+	result := httputil.ImportEach(entries, func(entry contractImportEntry) error {
 		if entry.Category == "" {
-			result.Errors = append(result.Errors, importError{Row: row, Error: "category is required"})
-			continue
+			return errors.New("category is required")
 		}
 		if err := entry.ContractInput.Validate(); err != nil {
-			result.Errors = append(result.Errors, importError{Row: row, Error: err.Error()})
-			continue
+			return err
 		}
-
-		catID, ok := catByName[strings.ToLower(entry.Category)]
-		if !ok {
-			cat := categories.New(uuid.New(), categories.CategoryInput{Name: entry.Category}, time.Now().UTC())
-			if err := h.categories.Create(r.Context(), userID, ModuleID, cat); err != nil {
-				result.Errors = append(result.Errors, importError{Row: row, Error: fmt.Sprintf("failed to create category: %v", err)})
-				continue
-			}
-			catID = cat.ID
-			catByName[strings.ToLower(entry.Category)] = catID
+		now := time.Now().UTC()
+		catID, err := lookup.Resolve(ctx, entry.Category, now)
+		if err != nil {
+			return err
 		}
-
-		con := newContract(uuid.New(), catID, entry.ContractInput, time.Now().UTC())
-		if err := h.store.Create(r.Context(), userID, con); err != nil {
-			result.Errors = append(result.Errors, importError{Row: row, Error: fmt.Sprintf("failed to create contract: %v", err)})
-			continue
+		if err := h.store.Create(ctx, userID, newContract(uuid.New(), catID, entry.ContractInput, now)); err != nil {
+			return fmt.Errorf("failed to create contract: %w", err)
 		}
-		result.Created++
-	}
-
+		return nil
+	})
 	httputil.WriteJSON(h.logger, w, http.StatusOK, result)
 }

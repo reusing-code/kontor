@@ -50,7 +50,12 @@
     "namePlaceholder": "z.B. Versicherung",
     "created": "Kategorie erstellt.",
     "updated": "Kategorie aktualisiert.",
-    "deleted": "Kategorie gelöscht."
+    "deleted": "Kategorie gelöscht.",
+    "move": "In Kategorie verschieben",
+    "moveTitle": "In eine andere Kategorie verschieben",
+    "moveDescription": "Verknüpfungen, Dokumente und Quell-E-Mail von \"{{name}}\" bleiben erhalten.",
+    "moveTarget": "Kategorie",
+    "moveAction": "Verschieben"
   },
   "contract": {
     "create": "Vertrag hinzufügen",
@@ -67,7 +72,8 @@
     "updated": "Vertrag aktualisiert.",
     "deleted": "Vertrag gelöscht.",
     "backToDashboard": "Dashboard",
-    "links": "Links"
+    "links": "Links",
+    "moved": "Vertrag verschoben."
   },
   "purchase": {
     "create": "Anschaffung hinzufügen",
@@ -84,7 +90,8 @@
     "links": "Links",
     "purchaseCount_one": "{{count}} Anschaffung",
     "purchaseCount_other": "{{count}} Anschaffungen",
-    "totalSpent": "Gesamt: {{amount}}"
+    "totalSpent": "Gesamt: {{amount}}",
+    "moved": "Anschaffung verschoben."
   },
   "fields": {
     "name": "Vertragsname",
@@ -276,16 +283,22 @@
   },
   "import": {
     "button": "Importieren",
-    "title": "Verträge importieren",
+    "titles": {
+      "contracts": "Verträge importieren",
+      "purchases": "Anschaffungen importieren",
+      "costs": "Kosten importieren"
+    },
     "tabFile": "Datei hochladen",
     "tabPaste": "JSON einfügen",
     "selectFile": "JSON-Datei auswählen…",
     "pastePlaceholder": "JSON-Array hier einfügen…",
     "upload": "Hochladen",
     "uploading": "Wird hochgeladen…",
-    "success": "{{count}} Vertrag/Verträge erfolgreich importiert.",
+    "success_one": "{{count}} Eintrag erfolgreich importiert.",
+    "success_other": "{{count}} Einträge erfolgreich importiert.",
     "partial": "{{created}} importiert, {{errors}} Fehler.",
-    "createdCount": "{{count}} Vertrag/Verträge erstellt.",
+    "createdCount_one": "{{count}} Eintrag erstellt.",
+    "createdCount_other": "{{count}} Einträge erstellt.",
     "errorsTitle": "Fehler:",
     "rowError": "Zeile {{row}}: {{error}}",
     "specTitle": "JSON-Format-Spezifikation",
@@ -403,6 +416,7 @@
     "note": "Notiz",
     "links": "Links",
     "crossReferences": "Querverweise",
+    "referenceType": "Art der Verknüpfung",
     "selectReferenceTarget": "Ziel auswählen",
     "addReference": "Verweis hinzufügen",
     "noReferences": "Noch keine Verweise verknüpft.",

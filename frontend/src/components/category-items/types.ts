@@ -4,6 +4,7 @@ import type { CategoryKind } from "@/types/category"
 
 export interface CategoryItem {
   id: string
+  categoryId: string
   linkedTransactionIds?: string[]
 }
 

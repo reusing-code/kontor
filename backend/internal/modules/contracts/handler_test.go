@@ -43,6 +43,7 @@ func newTestEnv(t *testing.T) testEnv {
 	mux.HandleFunc("GET /api/v1/contracts", h.ListContracts)
 	mux.HandleFunc("GET /api/v1/contracts/{id}", h.GetContract)
 	mux.HandleFunc("PUT /api/v1/contracts/{id}", h.UpdateContract)
+	mux.HandleFunc("PUT /api/v1/contracts/{id}/category", h.MoveContract)
 	mux.HandleFunc("DELETE /api/v1/contracts/{id}", h.DeleteContract)
 	mux.HandleFunc("GET /api/v1/summary", h.Summary)
 

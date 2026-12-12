@@ -7,7 +7,7 @@ WORKDIR /app
 COPY frontend/package.json frontend/bun.lock* ./
 RUN bun install --frozen-lockfile
 COPY frontend/ .
-COPY contract-import-spec.txt ../
+COPY contract-import-spec.txt purchase-import-spec.txt cost-import-spec.txt ../
 RUN bun run build
 
 FROM golang:${GO_VERSION}-alpine AS backend

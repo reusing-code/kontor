@@ -2,9 +2,8 @@ import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { Upload, Copy, Check, ChevronDown, ChevronRight } from "lucide-react"
-import { useImportContracts } from "@/modules/contracts/hooks/use-contracts"
-import type { ImportResult } from "@/modules/contracts/lib/contract-repository"
-import specText from "../../../../../contract-import-spec.txt?raw"
+import type { UseMutationResult } from "@tanstack/react-query"
+import type { ItemImportResult } from "@/lib/item-import"
 import {
   Dialog,
   DialogContent,
@@ -17,19 +16,26 @@ import { Textarea } from "@/components/ui/textarea"
 
 type InputMode = "file" | "paste"
 
-interface ImportDialogProps {
+interface ItemImportDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  title: string
+  // The import format, shown and copyable for agents producing the JSON.
+  specText: string
+  // Posts the file to the module's import endpoint.
+  importMutation: UseMutationResult<ItemImportResult, Error, File>
 }
 
-export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
+// ItemImportDialog uploads a JSON array (file or pasted) to an item import
+// (contracts, purchases, vehicle costs) and shows what was created and the
+// rows that failed.
+export function ItemImportDialog({ open, onOpenChange, title, specText, importMutation }: ItemImportDialogProps) {
   const { t } = useTranslation()
-  const importMutation = useImportContracts()
   const fileRef = useRef<HTMLInputElement>(null)
   const [mode, setMode] = useState<InputMode>("file")
   const [file, setFile] = useState<File | null>(null)
   const [jsonText, setJsonText] = useState("")
-  const [result, setResult] = useState<ImportResult | null>(null)
+  const [result, setResult] = useState<ItemImportResult | null>(null)
   const [specOpen, setSpecOpen] = useState(false)
   const [copied, setCopied] = useState(false)
 
@@ -83,7 +89,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{t("import.title")}</DialogTitle>
+          <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
 
         {!result ? (

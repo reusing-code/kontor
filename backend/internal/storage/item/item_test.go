@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
@@ -19,6 +20,7 @@ type thing struct {
 	ParentID uuid.UUID   `json:"parentId"`
 	Name     string      `json:"name"`
 	Links    []uuid.UUID `json:"links,omitempty"`
+	Updated  time.Time   `json:"updated"`
 }
 
 func thingSpec(index string) Spec[thing] {
@@ -30,6 +32,7 @@ func thingSpec(index string) Spec[thing] {
 	if index != "" {
 		spec.Index = index
 		spec.Parent = func(t thing) uuid.UUID { return t.ParentID }
+		spec.SetParent = func(t *thing, id uuid.UUID, now time.Time) { t.ParentID, t.Updated = id, now }
 	}
 	return spec
 }
@@ -126,6 +129,7 @@ func TestNew_RegistersTargetAndChecksSpec(t *testing.T) {
 		"no links":         {Module: "m", Kind: "k", RefType: "r", ID: thingSpec("").ID},
 		"index w/o parent": {Module: "m", Kind: "k", RefType: "r", Index: "i", ID: thingSpec("").ID, Links: thingSpec("").Links},
 		"parent w/o index": {Module: "m", Kind: "k", RefType: "r", ID: thingSpec("").ID, Links: thingSpec("").Links, Parent: thingSpec("i").Parent},
+		"setter w/o index": {Module: "m", Kind: "k", RefType: "r", ID: thingSpec("").ID, Links: thingSpec("").Links, SetParent: thingSpec("i").SetParent},
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {
@@ -273,6 +277,71 @@ func TestUpdate_MovesIndex(t *testing.T) {
 	f.ParentID = p2
 	if err := flat.s.Update(ctx, user, f); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSetParent(t *testing.T) {
+	v := newEnv(t, "p_thg")
+	ctx := t.Context()
+	p1, p2 := uuid.New(), uuid.New()
+	txnID := uuid.New()
+	th := v.create(t, p1, "A", txnID)
+	pass := func(*badger.Txn) error { return nil }
+
+	before := time.Now().UTC()
+	moved, err := v.s.SetParent(ctx, user, th.ID, p2, pass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.ParentID != p2 || moved.Name != "A" || !slices.Equal(moved.Links, []uuid.UUID{txnID}) || moved.Updated.Before(before) {
+		t.Errorf("returned %+v", moved)
+	}
+	if stored, _ := v.s.Get(ctx, user, th.ID); !stored.Updated.Equal(moved.Updated) {
+		t.Errorf("stored change time = %v, want %v", stored.Updated, moved.Updated)
+	}
+	if l, _ := v.s.ListByParent(ctx, user, p1); len(l) != 0 {
+		t.Errorf("old parent lists %+v", l)
+	}
+	if l, _ := v.s.ListByParent(ctx, user, p2); len(l) != 1 || l[0].ID != th.ID || !slices.Equal(l[0].Links, []uuid.UUID{txnID}) {
+		t.Errorf("new parent lists %+v", l)
+	}
+
+	checked := false
+	same, err := v.s.SetParent(ctx, user, th.ID, p2, func(*badger.Txn) error { checked = true; return nil })
+	if err != nil || same.ParentID != p2 || checked || !same.Updated.Equal(moved.Updated) {
+		t.Errorf("same parent = %+v, %v, checked %v", same, err, checked)
+	}
+	if stored, _ := v.s.Get(ctx, user, th.ID); !stored.Updated.Equal(moved.Updated) {
+		t.Errorf("no-op changed the change time to %v", stored.Updated)
+	}
+}
+
+func TestSetParent_FailingCheckChangesNothing(t *testing.T) {
+	v := newEnv(t, "p_thg")
+	ctx := t.Context()
+	p1, p2 := uuid.New(), uuid.New()
+	th := v.create(t, p1, "A")
+	errCheck := errors.New("no such parent")
+
+	if _, err := v.s.SetParent(ctx, user, th.ID, p2, func(*badger.Txn) error { return errCheck }); !errors.Is(err, errCheck) {
+		t.Fatalf("SetParent = %v, want the check's error", err)
+	}
+	if got, _ := v.s.Get(ctx, user, th.ID); got.ParentID != p1 || !got.Updated.IsZero() {
+		t.Errorf("after failed move = %+v, want parent %s and no change time", got, p1)
+	}
+	if l, _ := v.s.ListByParent(ctx, user, p1); len(l) != 1 {
+		t.Errorf("old parent lists %+v", l)
+	}
+	if v.hasKey(t, "u/u1/mod/mod/idx/p_thg/"+p2.String()+"/"+th.ID.String()) {
+		t.Error("index entry under the new parent")
+	}
+}
+
+func TestSetParent_UnknownItem(t *testing.T) {
+	v := newEnv(t, "p_thg")
+	pass := func(*badger.Txn) error { return nil }
+	if _, err := v.s.SetParent(t.Context(), user, uuid.New(), uuid.New(), pass); !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("SetParent unknown = %v", err)
 	}
 }
 

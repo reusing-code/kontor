@@ -45,6 +45,8 @@ func (m *Module) RegisterRoutes(r *module.Router) {
 	r.Handle("GET /api/v1/vehicles/{id}/summary", h.VehicleSummary)
 	r.Handle("GET /api/v1/vehicles/{id}/costs", h.ListCostEntries)
 	r.Handle("POST /api/v1/vehicles/{id}/costs", h.CreateCostEntry)
+	r.Handle("POST /api/v1/vehicles/{id}/costs/import", h.ImportCostEntries)
+	r.Handle("GET /api/v1/costs", h.ListAllCostEntries)
 	r.Handle("GET /api/v1/costs/{id}", h.GetCostEntry)
 	r.Handle("PUT /api/v1/costs/{id}", h.UpdateCostEntry)
 	r.Handle("DELETE /api/v1/costs/{id}", h.DeleteCostEntry)

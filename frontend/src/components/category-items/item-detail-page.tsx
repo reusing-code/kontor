@@ -6,6 +6,7 @@ import { usePageTitle } from "@/hooks/use-page-title"
 import { LinkedTransactionsList } from "@/components/linked-transactions-list"
 import { PaperlessDocumentsSection } from "@/components/paperless/paperless-documents-section"
 import { EmailSourceSection } from "@/components/email-source-section"
+import { MoveItemDialog } from "@/components/category-items/move-item-dialog"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
@@ -24,13 +25,15 @@ function detailValue<T>(field: ItemDetailField<T>, item: T): string {
 }
 
 // One item with its fields, paperless documents, source email and linked
-// transactions.
+// transactions; it can be edited and moved to another category.
 export function ItemDetailPage<T extends CategoryItem, F>({ config, itemId }: ItemDetailPageProps<T, F>) {
   const { t } = useTranslation()
   const { entityType, hooks } = config
   const { data: item } = hooks.useItem(itemId)
   const updateItem = hooks.useUpdateItem()
+  const moveItem = hooks.useMoveItem()
   const [editing, setEditing] = useState(false)
+  const [moving, setMoving] = useState(false)
 
   usePageTitle(item ? config.itemName(item) : t(`nav.${config.kind}`), t("app.title"))
 
@@ -42,7 +45,10 @@ export function ItemDetailPage<T extends CategoryItem, F>({ config, itemId }: It
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">{config.itemName(item)}</h1>
-        <Button variant="outline" onClick={() => setEditing(true)}>{t("common.edit")}</Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setMoving(true)}>{t("category.move")}</Button>
+          <Button variant="outline" onClick={() => setEditing(true)}>{t("common.edit")}</Button>
+        </div>
       </div>
 
       <Card>
@@ -83,6 +89,18 @@ export function ItemDetailPage<T extends CategoryItem, F>({ config, itemId }: It
         onSubmit: (data) =>
           updateItem.mutateAsync({ id: item.id, data }, { onSuccess: () => toast.success(t(`${entityType}.updated`)) }),
       })}
+
+      {moving && (
+        <MoveItemDialog
+          open
+          onOpenChange={setMoving}
+          kind={config.kind}
+          itemName={config.itemName(item)}
+          currentCategoryId={item.categoryId}
+          onMove={(categoryId) =>
+            moveItem.mutateAsync({ id: item.id, categoryId }, { onSuccess: () => toast.success(t(`${entityType}.moved`)) })}
+        />
+      )}
     </div>
   )
 }

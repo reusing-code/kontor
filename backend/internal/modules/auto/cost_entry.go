@@ -1,6 +1,7 @@
 package auto
 
 import (
+	"fmt"
 	"net/http"
 	"time"
 
@@ -21,6 +22,46 @@ func (h *Handler) ListCostEntries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httputil.WriteJSON(h.logger, w, http.StatusOK, entries)
+}
+
+// ListAllCostEntries lists the cost entries of all vehicles, newest first.
+func (h *Handler) ListAllCostEntries(w http.ResponseWriter, r *http.Request) {
+	entries, err := h.store.ListAllCostEntries(r.Context(), middleware.GetUserID(r.Context()))
+	if err != nil {
+		httputil.StoreError(h.logger, w, err)
+		return
+	}
+	httputil.WriteJSON(h.logger, w, http.StatusOK, entries)
+}
+
+// ImportCostEntries creates one cost entry of the vehicle per row of the
+// uploaded JSON array (format in cost-import-spec.txt).
+func (h *Handler) ImportCostEntries(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	userID := middleware.GetUserID(ctx)
+	vehicleID, ok := httputil.PathUUID(h.logger, w, r, "id", "invalid vehicle id")
+	if !ok {
+		return
+	}
+	if _, err := h.store.GetVehicle(ctx, userID, vehicleID); err != nil {
+		httputil.StoreError(h.logger, w, err)
+		return
+	}
+
+	entries, ok := httputil.ReadImportRows[CostEntryInput](h.logger, w, r)
+	if !ok {
+		return
+	}
+	result := httputil.ImportEach(entries, func(input CostEntryInput) error {
+		if err := input.Validate(); err != nil {
+			return err
+		}
+		if err := h.store.CreateCostEntry(ctx, userID, newCostEntry(uuid.New(), vehicleID, input, time.Now().UTC())); err != nil {
+			return fmt.Errorf("failed to create cost entry: %w", err)
+		}
+		return nil
+	})
+	httputil.WriteJSON(h.logger, w, http.StatusOK, result)
 }
 
 func (h *Handler) CreateCostEntry(w http.ResponseWriter, r *http.Request) {

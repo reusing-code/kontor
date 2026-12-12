@@ -7,7 +7,9 @@ import {
   deleteVehicle,
   getVehicleSummary,
   getCostEntries,
+  getAllCostEntries,
   getCostEntryById,
+  importCostEntries,
   createCostEntry,
   updateCostEntry,
   deleteCostEntry,
@@ -73,6 +75,15 @@ export function useCostEntries(vehicleId: string) {
   })
 }
 
+// The cost entries of all vehicles, newest first.
+export function useAllCostEntries(enabled = true) {
+  return useQuery({
+    queryKey: vehicleKeys.allCosts(),
+    queryFn: getAllCostEntries,
+    enabled,
+  })
+}
+
 export function useCostEntry(id: string) {
   return useQuery({
     queryKey: vehicleKeys.cost(id),
@@ -88,6 +99,7 @@ export function useCreateCostEntry(vehicleId: string) {
       await Promise.all([
         qc.invalidateQueries({ queryKey: vehicleKeys.costs(vehicleId) }),
         qc.invalidateQueries({ queryKey: vehicleKeys.summary(vehicleId) }),
+        qc.invalidateQueries({ queryKey: vehicleKeys.allCosts() }),
       ])
     },
   })
@@ -101,6 +113,7 @@ export function useCreateCostEntryByVehicle() {
       await Promise.all([
         qc.invalidateQueries({ queryKey: vehicleKeys.costs(entry.vehicleId) }),
         qc.invalidateQueries({ queryKey: vehicleKeys.summary(entry.vehicleId) }),
+        qc.invalidateQueries({ queryKey: vehicleKeys.allCosts() }),
       ])
     },
   })
@@ -114,6 +127,7 @@ export function useUpdateCostEntry(vehicleId: string) {
       await Promise.all([
         qc.invalidateQueries({ queryKey: vehicleKeys.costs(vehicleId) }),
         qc.invalidateQueries({ queryKey: vehicleKeys.summary(vehicleId) }),
+        qc.invalidateQueries({ queryKey: vehicleKeys.allCosts() }),
         qc.invalidateQueries({ queryKey: vehicleKeys.cost(entry.id) }),
       ])
     },
@@ -128,7 +142,22 @@ export function useDeleteCostEntry(vehicleId: string) {
       await Promise.all([
         qc.invalidateQueries({ queryKey: vehicleKeys.costs(vehicleId) }),
         qc.invalidateQueries({ queryKey: vehicleKeys.summary(vehicleId) }),
+        qc.invalidateQueries({ queryKey: vehicleKeys.allCosts() }),
         qc.invalidateQueries({ queryKey: vehicleKeys.cost(id) }),
+      ])
+    },
+  })
+}
+
+export function useImportCostEntries(vehicleId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (file: File) => importCostEntries(vehicleId, file),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: vehicleKeys.costs(vehicleId) }),
+        qc.invalidateQueries({ queryKey: vehicleKeys.summary(vehicleId) }),
+        qc.invalidateQueries({ queryKey: vehicleKeys.allCosts() }),
       ])
     },
   })

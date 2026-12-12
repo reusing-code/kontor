@@ -4,7 +4,7 @@ Paths in the tables are relative to `/api/v1`. The `/auth/*` routes and the bank
 
 Routes of modules a user has disabled return `403` with code `module_disabled`; the data stays in the database and everything returns when the module is re-enabled.
 
-Contracts, purchases, vehicles, vehicle costs and their categories are validated the same way on every path (REST, MCP drafts, accepting drafts, `POST /contracts/import`): names are trimmed and required, dates are `YYYY-MM-DD`, amounts, mileages and months must not be negative (months at most 1200), and text is capped at 200 characters (URLs 2048, comments 10000). A violation is a `400` naming the field. Importing an export file does not apply these rules.
+Contracts, purchases, vehicles, vehicle costs and their categories are validated the same way on every path (REST, MCP drafts, accepting drafts, the per-row checks of the item imports): names are trimmed and required, dates are `YYYY-MM-DD`, amounts, mileages and months must not be negative (months at most 1200), and text is capped at 200 characters (URLs 2048, comments 10000). A violation is a `400` naming the field. Importing an export file does not apply these rules.
 
 The server also exposes `/healthz` (liveness), `/readyz` (readiness) and `/metrics` (Prometheus) at the root. Agent clients use the separate [MCP endpoint](mcp.md).
 
@@ -41,11 +41,14 @@ The server also exposes `/healthz` (liveness), `/readyz` (readiness) and `/metri
 | GET/POST | `/categories/{id}/contracts` | Contracts in category |
 | GET | `/contracts` | List all contracts |
 | GET/PUT/DELETE | `/contracts/{id}` | Contract CRUD |
+| PUT | `/contracts/{id}/category` | Move to another category (`{categoryId}`); returns the contract with a new `updatedAt` and its links, documents and source email unchanged. 404 for an unknown contract, 400 for an unknown category or one of the purchases module; the current category is a no-op that changes nothing |
 | GET | `/contracts/upcoming-renewals` | Renewals by date |
-| POST | `/contracts/import` | Batch JSON import |
+| POST | `/contracts/import` | Batch JSON import (see [item imports](#item-imports), format in `contract-import-spec.txt`) |
 | GET/POST | `/categories/{id}/purchases` | Purchases in category |
 | GET | `/purchases` | List all purchases |
 | GET/PUT/DELETE | `/purchases/{id}` | Purchase CRUD |
+| PUT | `/purchases/{id}/category` | Move to another category, like the contract move |
+| POST | `/purchases/import` | Batch JSON import (see [item imports](#item-imports), format in `purchase-import-spec.txt`) |
 | GET | `/purchases/summary` | Purchase spending stats |
 | GET | `/contracts/summary` | Contract dashboard stats |
 
@@ -57,7 +60,13 @@ The server also exposes `/healthz` (liveness), `/readyz` (readiness) and `/metri
 | GET/PUT/DELETE | `/vehicles/{id}` | Vehicle CRUD |
 | GET | `/vehicles/{id}/summary` | Vehicle cost summary + projection |
 | GET/POST | `/vehicles/{id}/costs` | List / create cost entries |
+| POST | `/vehicles/{id}/costs/import` | Batch JSON import of cost entries into the vehicle (see [item imports](#item-imports), format in `cost-import-spec.txt`); 404 for an unknown vehicle |
+| GET | `/costs` | Cost entries of all vehicles as a plain array, newest date first (ties by ID); `[]` when there are none |
 | GET/PUT/DELETE | `/costs/{id}` | Cost entry CRUD |
+
+### Item imports
+
+The contract, purchase and cost imports take a `multipart/form-data` request with a `file` field holding a JSON array, at most 10 MiB for the whole request (413 `body_too_large` above). A broken form, a missing `file` or invalid JSON is a 400. Each row is validated like the create endpoint and created on its own (the import is not atomic); the answer is `{created, errors: [{row, error}]}` with 1-based row numbers. Contract and purchase rows name their `category`: it is matched case-insensitively by name, by the suffix of a predefined category's name key (`insurance`, `pcHardware`) and by known translations (`Versicherung`), and a missing one is created once per import. Cost rows have no vehicle field; they all go to the vehicle in the path. The imports and the moves are not reachable with a personal access token; `GET /costs` needs the `read` scope.
 
 ## Ledger accounts and imports
 

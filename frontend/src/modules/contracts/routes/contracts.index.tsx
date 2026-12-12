@@ -6,7 +6,7 @@ import { usePageTitle } from "@/hooks/use-page-title"
 import { toast } from "sonner"
 import { Plus, Upload } from "lucide-react"
 import { useCategories, useCreateCategory, useUpdateCategory, useDeleteCategory } from "@/hooks/use-categories"
-import { useDeleteContract, useUpcomingRenewals, useUpdateContract } from "@/modules/contracts/hooks/use-contracts"
+import { useDeleteContract, useImportContracts, useUpcomingRenewals, useUpdateContract } from "@/modules/contracts/hooks/use-contracts"
 import { contractKeys } from "@/modules/contracts/keys"
 import { useSettings } from "@/hooks/use-settings"
 import { getSummary } from "@/modules/contracts/lib/contract-repository"
@@ -19,7 +19,8 @@ import { CategoryDialog } from "@/components/category-dialog"
 import { ContractsTable } from "@/modules/contracts/components/contracts-table"
 import { ContractDialog } from "@/modules/contracts/components/contract-dialog"
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog"
-import { ImportDialog } from "@/modules/contracts/components/import-dialog"
+import { ItemImportDialog } from "@/components/item-import-dialog"
+import contractImportSpec from "../../../../../contract-import-spec.txt?raw"
 import { getRenewalRowClass } from "@/lib/utils"
 
 export function ContractsDashboardPage() {
@@ -50,6 +51,7 @@ export function ContractsDashboardPage() {
   const updateContractMutation = useUpdateContract()
 
   const deleteContractMutation = useDeleteContract()
+  const importContracts = useImportContracts()
 
   function handleCreate(data: CategoryFormData) {
     return createCategory.mutateAsync(data, { onSuccess: () => toast.success(t("category.created")) })
@@ -163,7 +165,13 @@ export function ContractsDashboardPage() {
         onSubmit={handleUpdate}
       />
 
-      <ImportDialog open={importOpen} onOpenChange={setImportOpen} />
+      <ItemImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        title={t("import.titles.contracts")}
+        specText={contractImportSpec}
+        importMutation={importContracts}
+      />
 
       <DeleteConfirmDialog
         open={!!deletingCategory}
