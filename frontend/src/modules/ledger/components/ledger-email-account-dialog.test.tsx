@@ -17,7 +17,6 @@ const account = {
   username: "me@example.com",
   security: "tls",
   folder: "Orders",
-  preClassify: false,
   scanSince: "2026-01-01",
 } as LedgerEmailAccount
 
@@ -131,48 +130,32 @@ describe("LedgerEmailAccountDialog folder list", () => {
   })
 })
 
-describe("LedgerEmailAccountDialog Kontor inbox folder", () => {
+describe("LedgerEmailAccountDialog one folder", () => {
   const withLlm = { "GET /capabilities": { llm: true, llmVision: false, bankImport: false } }
-  const draftsInput = () => screen.findByRole<HTMLInputElement>("textbox", { name: "Folder for the Kontor inbox (optional)" })
 
-  it("is hidden without the LLM and keeps the stored value", async () => {
-    const { user, onSubmit } = renderDialog({}, { ...account, draftsFolder: "Kontor" })
-    expect(screen.queryByRole("textbox", { name: "Folder for the Kontor inbox (optional)" })).not.toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ folder: "Orders", draftsFolder: "Kontor" })
+  it("has no Kontor inbox folder, drafts action or pre-classification, also with the LLM", async () => {
+    renderDialog(withLlm, account)
+    await waitFor(() => expect(screen.getByText(/drafts for the Kontor inbox/)).toBeInTheDocument())
+    expect(screen.getAllByRole("radiogroup")).toHaveLength(1)
+    expect(screen.queryByRole("switch")).not.toBeInTheDocument()
+    expect(screen.queryByText(/Folder for the Kontor inbox/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/sender and subject/i, { selector: "label" })).not.toBeInTheDocument()
   })
 
-  it("refuses the order folder and saves another one picked from the list", async () => {
-    const { user, onSubmit } = renderDialog({ ...withLlm, [foldersRoute]: { folders } }, account)
-    await user.type(await draftsInput(), "Orders")
-    await user.click(screen.getByRole("button", { name: "Save" }))
-    expect(await screen.findByText("Choose a folder other than the one for order emails.")).toBeInTheDocument()
-    expect(onSubmit).not.toHaveBeenCalled()
-
-    await user.click(screen.getByRole("button", { name: "Load folders" }))
-    const list = await screen.findByRole("list", { name: "Folder for the Kontor inbox (optional)" })
-    await user.clear(await draftsInput())
-    await user.click(within(list).getByRole("button", { name: "archive" }))
-    expect(await draftsInput()).toHaveValue("archive")
+  it("does not send the removed fields of an account from an older server", async () => {
+    const legacy = { ...account, draftsFolder: "Kontor", draftsProcessedAction: "delete", preClassify: true } as LedgerEmailAccount
+    const { user, onSubmit } = renderDialog(withLlm, legacy)
     await user.click(screen.getByRole("button", { name: "Save" }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ folder: "Orders", draftsFolder: "archive" })
-  })
-
-  it("can be left empty", async () => {
-    const { user, onSubmit } = renderDialog(withLlm, { ...account, draftsFolder: "Kontor" })
-    await user.clear(await draftsInput())
-    await user.click(screen.getByRole("button", { name: "Save" }))
-    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ draftsFolder: "" })
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    for (const field of ["draftsFolder", "draftsProcessedAction", "draftsProcessedFolder", "preClassify"]) {
+      expect(onSubmit.mock.calls[0][0]).not.toHaveProperty(field)
+    }
   })
 })
 
 describe("LedgerEmailAccountDialog action for processed emails", () => {
-  const withLlm = { "GET /capabilities": { llm: true, llmVision: false, bankImport: false } }
-  const orders = () => screen.getByRole("radiogroup", { name: "Processed order emails" })
-  const drafts = () => screen.findByRole("radiogroup", { name: "Decided emails of the Kontor inbox folder" })
+  const orders = () => screen.getByRole("radiogroup", { name: "Processed emails" })
   const save = (user: { click: (el: Element) => Promise<void> }) => user.click(screen.getByRole("button", { name: "Save" }))
 
   it("keeps emails by default", async () => {
@@ -181,23 +164,23 @@ describe("LedgerEmailAccountDialog action for processed emails", () => {
     await save(user)
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
     expect(onSubmit.mock.calls[0][0]).toMatchObject({
-      processedAction: "keep", processedFolder: "", draftsProcessedAction: "keep", draftsProcessedFolder: "",
+      processedAction: "keep", processedFolder: "",
     })
   })
 
-  it("needs a target folder that Kontor does not read and takes it from the loaded list", async () => {
+  it("refuses the scanned folder as the target and takes one from the loaded list", async () => {
     const { user, onSubmit } = renderDialog({ [foldersRoute]: { folders } }, account)
     await user.click(within(orders()).getByRole("radio", { name: "Move" }))
     await save(user)
     expect(await screen.findByText("Choose the folder the emails are moved to.")).toBeInTheDocument()
 
-    const target = screen.getByRole("textbox", { name: "Target folder: Processed order emails" })
+    const target = screen.getByRole("textbox", { name: "Target folder: Processed emails" })
     await user.type(target, "Orders")
     expect(await screen.findByText("Choose a folder that Kontor does not read.")).toBeInTheDocument()
     expect(onSubmit).not.toHaveBeenCalled()
 
     await user.click(screen.getByRole("button", { name: "Load folders" }))
-    const list = await screen.findByRole("list", { name: "Target folder: Processed order emails" })
+    const list = await screen.findByRole("list", { name: "Target folder: Processed emails" })
     await user.clear(target)
     await user.click(within(list).getByRole("button", { name: "archive" }))
     await save(user)
@@ -207,7 +190,7 @@ describe("LedgerEmailAccountDialog action for processed emails", () => {
 
   it("drops the target folder of another action", async () => {
     const { user, onSubmit } = renderDialog({}, { ...account, processedAction: "move", processedFolder: "Done" })
-    expect(screen.getByRole("textbox", { name: "Target folder: Processed order emails" })).toHaveValue("Done")
+    expect(screen.getByRole("textbox", { name: "Target folder: Processed emails" })).toHaveValue("Done")
     await user.click(within(orders()).getByRole("radio", { name: "Keep" }))
     await save(user)
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
@@ -237,34 +220,6 @@ describe("LedgerEmailAccountDialog action for processed emails", () => {
     await save(user)
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
-  })
-
-  it("offers the action of the Kontor inbox folder only while there is one", async () => {
-    const existing = { ...account, draftsFolder: "Kontor", draftsProcessedAction: "move", draftsProcessedFolder: "Done" } as LedgerEmailAccount
-    const { user, onSubmit } = renderDialog(withLlm, existing)
-    expect(within(await drafts()).getByRole("radio", { name: "Move" })).toBeChecked()
-    expect(screen.getByRole("textbox", { name: "Target folder: Decided emails of the Kontor inbox folder" })).toHaveValue("Done")
-
-    await user.clear(screen.getByRole("textbox", { name: "Folder for the Kontor inbox (optional)" }))
-    expect(screen.queryByRole("radiogroup", { name: "Decided emails of the Kontor inbox folder" })).not.toBeInTheDocument()
-    await save(user)
-    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ draftsFolder: "", draftsProcessedAction: "keep", draftsProcessedFolder: "" })
-  })
-
-  it("asks before the Kontor inbox folder starts deleting and refuses the order folder as its target", async () => {
-    const { user, onSubmit } = renderDialog(withLlm, { ...account, draftsFolder: "Kontor" })
-    await user.click(within(await drafts()).getByRole("radio", { name: "Move" }))
-    await user.type(screen.getByRole("textbox", { name: "Target folder: Decided emails of the Kontor inbox folder" }), "Orders")
-    await save(user)
-    expect(await screen.findByText("Choose a folder that Kontor does not read.")).toBeInTheDocument()
-    expect(onSubmit).not.toHaveBeenCalled()
-
-    await user.click(within(await drafts()).getByRole("radio", { name: "Delete" }))
-    await save(user)
-    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete processed emails" }))
-    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ draftsProcessedAction: "delete", draftsProcessedFolder: "" })
   })
 })
 

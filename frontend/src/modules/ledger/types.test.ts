@@ -51,13 +51,15 @@ describe("ledgerEmailAccountInputSchema", () => {
       ...minimal,
       imapPort: 0,
       security: "tls",
-      draftsFolder: "",
       processedAction: "keep",
       processedFolder: "",
-      draftsProcessedAction: "keep",
-      draftsProcessedFolder: "",
-      preClassify: false,
     })
+  })
+
+  it("drops the removed drafts folder fields", () => {
+    expect(ledgerEmailAccountInputSchema.parse({
+      ...minimal, draftsFolder: "Kontor", draftsProcessedAction: "move", draftsProcessedFolder: "Done", preClassify: true,
+    })).toEqual(ledgerEmailAccountInputSchema.parse(minimal))
   })
 
   it.each([
@@ -75,50 +77,25 @@ describe("ledgerEmailAccountInputSchema", () => {
     expect(issuePaths(ledgerEmailAccountInputSchema, { ...minimal, ...change })).toEqual([path])
   })
 
-  it("refuses the order folder as the drafts folder, also with spaces around it", () => {
-    expect(issues(ledgerEmailAccountInputSchema, { ...minimal, draftsFolder: " Orders " })).toEqual([
-      { path: "draftsFolder", message: "ledger.email.draftsFolderSame" },
-    ])
-    expect(issuePaths(ledgerEmailAccountInputSchema, { ...minimal, draftsFolder: "Kontor" })).toEqual([])
-  })
-
-  it("needs a move target for the order folder that is neither scanned folder", () => {
-    const move = { ...minimal, draftsFolder: "Kontor", processedAction: "move" }
+  it("needs a move target other than the scanned folder", () => {
+    const move = { ...minimal, processedAction: "move" }
     expect(issues(ledgerEmailAccountInputSchema, move)).toEqual([
       { path: "processedFolder", message: "ledger.email.processed.targetRequired" },
     ])
-    for (const processedFolder of ["Orders", "Kontor", " Kontor "]) {
+    for (const processedFolder of ["Orders", " Orders "]) {
       expect(issues(ledgerEmailAccountInputSchema, { ...move, processedFolder })).toEqual([
         { path: "processedFolder", message: "ledger.email.processed.targetSame" },
       ])
     }
+    expect(issues(ledgerEmailAccountInputSchema, { ...move, folder: " Orders ", processedFolder: "Orders" })).toEqual([
+      { path: "processedFolder", message: "ledger.email.processed.targetSame" },
+    ])
     expect(issuePaths(ledgerEmailAccountInputSchema, { ...move, processedFolder: "Archive" })).toEqual([])
-  })
-
-  it("needs a move target for the drafts folder that is neither scanned folder", () => {
-    const move = { ...minimal, draftsFolder: "Kontor", draftsProcessedAction: "move" }
-    expect(issues(ledgerEmailAccountInputSchema, move)).toEqual([
-      { path: "draftsProcessedFolder", message: "ledger.email.processed.targetRequired" },
-    ])
-    expect(issues(ledgerEmailAccountInputSchema, { ...move, draftsProcessedFolder: "Orders" })).toEqual([
-      { path: "draftsProcessedFolder", message: "ledger.email.processed.targetSame" },
-    ])
-    expect(issuePaths(ledgerEmailAccountInputSchema, { ...move, draftsProcessedFolder: "Done" })).toEqual([])
   })
 
   it("ignores the move target while the action is not move", () => {
     for (const processedAction of ["keep", "delete"]) {
       expect(issuePaths(ledgerEmailAccountInputSchema, { ...minimal, processedAction, processedFolder: "Orders" })).toEqual([])
     }
-  })
-
-  it("ignores the drafts action without a drafts folder", () => {
-    expect(issuePaths(ledgerEmailAccountInputSchema, { ...minimal, draftsProcessedAction: "move" })).toEqual([])
-  })
-
-  it("reports both move targets at once", () => {
-    expect(issuePaths(ledgerEmailAccountInputSchema, {
-      ...minimal, draftsFolder: "Kontor", processedAction: "move", draftsProcessedAction: "move", draftsProcessedFolder: "Kontor",
-    })).toEqual(["processedFolder", "draftsProcessedFolder"])
   })
 })

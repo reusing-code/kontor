@@ -23,8 +23,6 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Switch } from "@/components/ui/switch"
-import { useCapabilities } from "@/hooks/use-capabilities"
 import { useLedgerEmailFolders } from "@/modules/ledger/hooks/use-ledger-email"
 import { LedgerEmailFolderList } from "@/modules/ledger/components/ledger-email-folder-list"
 import { LedgerEmailProcessedAction } from "@/modules/ledger/components/ledger-email-processed-action"
@@ -39,7 +37,6 @@ interface LedgerEmailAccountDialogProps {
 
 export function LedgerEmailAccountDialog({ open, onOpenChange, account, onSubmit }: LedgerEmailAccountDialogProps) {
   const { t } = useTranslation()
-  const { llm } = useCapabilities()
   const [today] = useState(() => new Date().toISOString().slice(0, 10))
   const form = useForm<LedgerEmailAccountInput>({
     resolver: standardSchemaResolver(ledgerEmailAccountInputSchema) as Resolver<LedgerEmailAccountInput>,
@@ -52,12 +49,8 @@ export function LedgerEmailAccountDialog({ open, onOpenChange, account, onSubmit
       password: "",
       security: account?.security ?? "tls",
       folder: account ? account.folder : "INBOX",
-      draftsFolder: account?.draftsFolder ?? "",
       processedAction: account?.processedAction ?? "keep",
       processedFolder: account?.processedFolder ?? "",
-      draftsProcessedAction: account?.draftsProcessedAction ?? "keep",
-      draftsProcessedFolder: account?.draftsProcessedFolder ?? "",
-      preClassify: account?.preClassify ?? false,
       scanSince: account?.scanSince ?? today,
     },
   })
@@ -68,28 +61,22 @@ export function LedgerEmailAccountDialog({ open, onOpenChange, account, onSubmit
       form.setError("password", { message: t("ledger.email.passwordRequired") })
       return
     }
-    const draftsAction = values.draftsFolder ? values.draftsProcessedAction : "keep"
     const data: LedgerEmailAccountInput = {
       ...values,
       processedFolder: values.processedAction === "move" ? values.processedFolder : "",
-      draftsProcessedAction: draftsAction,
-      draftsProcessedFolder: draftsAction === "move" ? values.draftsProcessedFolder : "",
       ...(password ? { password } : {}),
     }
-    const startsDeleting =
-      (data.processedAction === "delete" && account?.processedAction !== "delete") ||
-      (data.draftsProcessedAction === "delete" && account?.draftsProcessedAction !== "delete")
-    if (startsDeleting) {
+    if (data.processedAction === "delete" && account?.processedAction !== "delete") {
       setConfirmDelete(data)
       return
     }
     onSubmit(data)
   }
-  const [security, draftsFolder, processedAction, processedFolder, draftsProcessedAction, draftsProcessedFolder] = useWatch({
+  const [security, processedAction, processedFolder] = useWatch({
     control: form.control,
-    name: ["security", "draftsFolder", "processedAction", "processedFolder", "draftsProcessedAction", "draftsProcessedFolder"],
+    name: ["security", "processedAction", "processedFolder"],
   })
-  const setField = (name: "processedAction" | "processedFolder" | "draftsProcessedAction" | "draftsProcessedFolder") =>
+  const setField = (name: "processedAction" | "processedFolder") =>
     (value: string) => form.setValue(name, value as never, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })
   const folders = useLedgerEmailFolders()
   const loadFolders = () => {
@@ -192,25 +179,8 @@ export function LedgerEmailAccountDialog({ open, onOpenChange, account, onSubmit
                 <FormMessage />
               </FormItem>
             )} />
-            {llm ? (
-              <FormField control={form.control} name="draftsFolder" render={({ field, fieldState }) => (
-                <FormItem>
-                  <FormLabel>{t("ledger.email.draftsFolder")}</FormLabel>
-                  <FormControl><Input {...field} value={field.value ?? ""} /></FormControl>
-                  <LedgerEmailFolderList
-                    folders={folders.data}
-                    error={null}
-                    value={field.value ?? ""}
-                    label={t("ledger.email.draftsFolder")}
-                    onSelect={(folder) => form.setValue("draftsFolder", folder, { shouldDirty: true, shouldValidate: true })}
-                  />
-                  <FormDescription>{t("ledger.email.draftsFolderHint")}</FormDescription>
-                  {fieldState.error ? <p role="alert" className="text-sm text-destructive">{t(fieldState.error.message ?? "")}</p> : null}
-                </FormItem>
-              )} />
-            ) : null}
             <LedgerEmailProcessedAction
-              label={t("ledger.email.processed.orders")}
+              label={t("ledger.email.processed.label")}
               action={processedAction}
               onActionChange={setField("processedAction")}
               folder={processedFolder}
@@ -218,30 +188,6 @@ export function LedgerEmailAccountDialog({ open, onOpenChange, account, onSubmit
               folders={folders.data}
               folderError={form.formState.errors.processedFolder?.message}
             />
-            {llm && draftsFolder?.trim() ? (
-              <LedgerEmailProcessedAction
-                label={t("ledger.email.processed.drafts")}
-                action={draftsProcessedAction}
-                onActionChange={setField("draftsProcessedAction")}
-                folder={draftsProcessedFolder}
-                onFolderChange={setField("draftsProcessedFolder")}
-                folders={folders.data}
-                folderError={form.formState.errors.draftsProcessedFolder?.message}
-              />
-            ) : null}
-            {llm ? (
-              <FormField control={form.control} name="preClassify" render={({ field }) => (
-                <FormItem>
-                  <div className="flex items-center justify-between gap-4">
-                    <FormLabel>{t("ledger.email.preClassify")}</FormLabel>
-                    <FormControl>
-                      <Switch checked={field.value} onCheckedChange={field.onChange} />
-                    </FormControl>
-                  </div>
-                  <FormDescription>{t("ledger.email.preClassifyHint")}</FormDescription>
-                </FormItem>
-              )} />
-            ) : null}
             <FormField control={form.control} name="scanSince" render={({ field }) => (
               <FormItem>
                 <FormLabel>{t("ledger.email.scanSince")}</FormLabel>

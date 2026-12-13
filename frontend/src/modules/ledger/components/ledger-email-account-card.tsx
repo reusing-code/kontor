@@ -19,6 +19,8 @@ const MAX_SHOWN_WARNINGS = 5
 
 interface ScanReport {
   ordersNew: number
+  draftsCreated: number
+  routedOut: number
   warnings?: string[]
   incomplete: boolean
   resumes?: boolean
@@ -40,7 +42,11 @@ export function LedgerEmailAccountCard({ account, llmOff, onEdit }: LedgerEmailA
   const uploadInput = useRef<HTMLInputElement>(null)
 
   function reportScan(report: ScanReport) {
-    toast.success(t("ledger.email.scanSuccess", { count: report.ordersNew }))
+    const details = [
+      ...(report.draftsCreated ? [t("ledger.email.scanDrafts", { count: report.draftsCreated })] : []),
+      ...(report.routedOut ? [t("ledger.email.scanRoutedOut", { count: report.routedOut })] : []),
+    ]
+    toast.success(t("ledger.email.scanSuccess", { count: report.ordersNew }), details.length ? { description: details.join(" • ") } : undefined)
     if (report.warnings?.length) {
       const shown = report.warnings.slice(0, MAX_SHOWN_WARNINGS)
       const more = report.warnings.length - shown.length
@@ -62,7 +68,14 @@ export function LedgerEmailAccountCard({ account, llmOff, onEdit }: LedgerEmailA
       toast.error(t("ledger.email.scanFailed", { error: status.error ?? "" }))
       return
     }
-    reportScan({ ordersNew: status.ordersNew, warnings: status.warnings, incomplete: status.state === "partial", resumes: status.resumes })
+    reportScan({
+      ordersNew: status.ordersNew,
+      draftsCreated: status.draftsCreated,
+      routedOut: status.routedOut,
+      warnings: status.warnings,
+      incomplete: status.state === "partial",
+      resumes: status.resumes,
+    })
   })
   const scanning = scan?.state === "running" && scan.trigger !== "upload"
   const busy = scan?.state === "running" || startScan.isPending || upload.isPending
@@ -78,13 +91,15 @@ export function LedgerEmailAccountCard({ account, llmOff, onEdit }: LedgerEmailA
         </div>
         <div className="text-sm text-muted-foreground">{account.username} • {account.imapHost}:{account.imapPort}{account.folder ? ` • ${account.folder}` : ""}</div>
         {account.folder ? null : <div className="text-sm text-amber-600 dark:text-amber-400">{t("ledger.email.folderMissing")}</div>}
-        {account.draftsFolder ? <div className="text-sm text-muted-foreground">{t("ledger.email.draftsFolderShown", { folder: account.draftsFolder })}</div> : null}
-        {processedSummary(account).map(({ key, folder }) => (
-          <div key={key} className="text-sm text-muted-foreground">{t(`ledger.email.processed.${key}`, { folder })}</div>
-        ))}
+        {account.processedAction === "move" || account.processedAction === "delete" ? (
+          <div className="text-sm text-muted-foreground">{t(`ledger.email.processed.shown.${account.processedAction}`, { folder: account.processedFolder })}</div>
+        ) : null}
         <div className="text-xs text-muted-foreground">{t("ledger.email.lastScan")}: {account.lastScanAt ?? "-"}</div>
         {scanning ? (
-          <output className="block text-sm">{t("ledger.email.scanProgress", { scanned: scan.emailsScanned, created: scan.ordersNew })}</output>
+          <output className="block text-sm">
+            {t("ledger.email.scanProgress", { scanned: scan.emailsScanned, created: scan.ordersNew })}
+            {scan.draftsCreated ? ` • ${t("ledger.email.scanDrafts", { count: scan.draftsCreated })}` : ""}
+          </output>
         ) : null}
       </div>
       <div className="flex flex-wrap gap-2">
@@ -119,7 +134,13 @@ export function LedgerEmailAccountCard({ account, llmOff, onEdit }: LedgerEmailA
               return
             }
             upload.mutate({ id: account.id, files }, {
-              onSuccess: (result) => reportScan({ ordersNew: result.ordersNew, warnings: result.warnings, incomplete: Boolean(result.partial || result.skipped) }),
+              onSuccess: (result) => reportScan({
+                ordersNew: result.ordersNew,
+                draftsCreated: result.draftsCreated,
+                routedOut: result.routedOut,
+                warnings: result.warnings,
+                incomplete: Boolean(result.partial || result.skipped),
+              }),
             })
             event.target.value = ""
           }}
@@ -138,15 +159,4 @@ export function LedgerEmailAccountCard({ account, llmOff, onEdit }: LedgerEmailA
       />
     </div>
   )
-}
-
-// processedSummary lists the folders whose processed emails are moved or
-// deleted, as translation keys under ledger.email.processed.
-function processedSummary(account: LedgerEmailAccount): { key: string; folder?: string }[] {
-  const line = (source: "orders" | "drafts", action: string | undefined, folder: string | undefined) =>
-    action === "move" || action === "delete" ? [{ key: `${source}Shown.${action}`, folder }] : []
-  return [
-    ...line("orders", account.processedAction, account.processedFolder),
-    ...(account.draftsFolder ? line("drafts", account.draftsProcessedAction, account.draftsProcessedFolder) : []),
-  ]
 }

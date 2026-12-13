@@ -14,7 +14,6 @@ import {
   linkLedgerEmailOrder,
   listLedgerEmailFolders,
   rejectLedgerEmailOrder,
-  runLedgerEmailDrafts,
   startLedgerEmailScan,
   testLedgerEmailAccount,
   type LedgerEmailFoldersRequest,
@@ -89,6 +88,7 @@ function invalidateAfterEmailScan(qc: QueryClient) {
     qc.invalidateQueries({ queryKey: ledgerKeys.transactions() }),
     qc.invalidateQueries({ queryKey: ledgerKeys.accounts() }),
     qc.invalidateQueries({ queryKey: ledgerKeys.transactionList() }),
+    qc.invalidateQueries({ queryKey: draftKeys.all }),
   ])
 }
 
@@ -134,15 +134,6 @@ export function useUploadLedgerEmailMessages() {
   return useMutation({
     mutationFn: ({ id, files }: { id: string; files: File[] }) => uploadLedgerEmailMessages(id, files),
     onSuccess: () => invalidateAfterEmailScan(qc),
-  })
-}
-
-// Checks the drafts folders of all accounts; new drafts show up in the inbox.
-export function useRunLedgerEmailDrafts() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: () => runLedgerEmailDrafts(),
-    onSuccess: () => qc.invalidateQueries({ queryKey: draftKeys.all }),
   })
 }
 

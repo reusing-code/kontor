@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { screen, waitFor, within } from "@testing-library/react"
-import { apiError, mockApi } from "@/test/api-mock"
+import { mockApi } from "@/test/api-mock"
 import { renderWithProviders } from "@/test/render"
 import { LedgerEmailAccountsPanel } from "@/modules/ledger/components/ledger-email-accounts-panel"
 import { draftKeys } from "@/lib/query-keys"
@@ -13,48 +13,55 @@ const account = {
   username: "me@example.com",
   security: "tls",
   folder: "Orders",
-  preClassify: false,
   scanSince: "2026-01-01",
   createdAt: "2026-01-01T00:00:00Z",
   updatedAt: "2026-01-01T00:00:00Z",
 }
 
-function renderPanel(draftsFolder: string | undefined, run: unknown, accounts: object[] = [{ ...account, draftsFolder }]) {
+const scanPath = `/ledger/email-accounts/${account.id}/scan`
+const idle = { state: "idle", emailsScanned: 0, ordersNew: 0, ordersLinked: 0, skipped: 0, draftsCreated: 0, routedOut: 0, warnings: [] }
+
+function renderPanel(accounts: object[] = [account], scan: unknown = idle) {
   const api = mockApi({
     "GET /capabilities": { llm: true, llmVision: false, bankImport: false },
     "GET /ledger/email-accounts": accounts,
-    [`GET /ledger/email-accounts/${account.id}/scan`]: { state: "idle", emailsScanned: 0, ordersNew: 0, ordersLinked: 0, skipped: 0, warnings: [] },
-    "POST /ledger/email-drafts/run": run,
+    [`GET ${scanPath}`]: scan,
   })
   return { ...renderWithProviders(<LedgerEmailAccountsPanel />), api }
 }
 
-describe("LedgerEmailAccountsPanel Kontor inbox folders", () => {
-  it("offers no check without a folder for the Kontor inbox", async () => {
-    renderPanel(undefined, {})
+describe("LedgerEmailAccountsPanel one folder", () => {
+  it("has no check for Kontor inbox folders, also for an account from an older server", async () => {
+    renderPanel([{ ...account, draftsFolder: "Kontor" }])
     expect(await screen.findByText("Mail")).toBeInTheDocument()
-    expect(screen.queryByRole("button", { name: "Check Kontor inbox folders" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: /Kontor inbox/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Kontor inbox folder/)).not.toBeInTheDocument()
   })
+})
 
-  it("runs the check, reports the result and refreshes the drafts", async () => {
-    const { user, api, queryClient } = renderPanel("Kontor", {
-      found: 3, created: 2, skipped: 0, failed: 1, warnings: ["Mail: could not read the drafts folder"],
-    })
+describe("LedgerEmailAccountsPanel scan counts", () => {
+  it("shows the drafts created while scanning and reports them with the skipped emails at the end", async () => {
+    const running = { ...idle, state: "running", trigger: "manual", emailsScanned: 40, ordersNew: 1, draftsCreated: 2, routedOut: 30 }
+    const { api, queryClient } = renderPanel([account], running)
     queryClient.setQueryData(draftKeys.summary(), { pending: 0, total: 0 })
-    expect(await screen.findByText("Kontor inbox folder: Kontor")).toBeInTheDocument()
+    expect(await screen.findByText(/40 emails read, 1 new orders • 2 drafts for the Kontor inbox/)).toBeInTheDocument()
 
-    await user.click(screen.getByRole("button", { name: "Check Kontor inbox folders" }))
-    expect(await screen.findByText("2 new drafts in the inbox.")).toBeInTheDocument()
-    expect(screen.getByText("1 email could not be processed and is retried later.")).toBeInTheDocument()
-    expect(screen.getByText("Mail: could not read the drafts folder")).toBeInTheDocument()
-    expect(api.callsTo("POST", "/ledger/email-drafts/run")).toHaveLength(1)
-    await waitFor(() => expect(queryClient.getQueryState(["drafts", "summary"])?.isInvalidated).toBe(true))
+    api.routes[`GET ${scanPath}`] = { ...running, state: "done", emailsScanned: 50, draftsCreated: 3 }
+    await queryClient.invalidateQueries({ queryKey: ["ledger", "email-scan", account.id] })
+    expect(await screen.findByText("Processed emails and created 1 order(s).")).toBeInTheDocument()
+    expect(screen.getByText("3 drafts for the Kontor inbox • 30 unrelated emails skipped")).toBeInTheDocument()
+    await waitFor(() => expect(queryClient.getQueryState(draftKeys.summary())?.isInvalidated).toBe(true))
   })
 
-  it("shows the server's reason when the check cannot run", async () => {
-    const { user } = renderPanel("Kontor", apiError(409, "the LLM is not configured"))
-    await user.click(await screen.findByRole("button", { name: "Check Kontor inbox folders" }))
-    expect(await screen.findByText("the LLM is not configured")).toBeInTheDocument()
+  it("reports the drafts of an upload", async () => {
+    const { user, api } = renderPanel()
+    api.routes[`POST ${scanPath}`] = { emailsScanned: 1, ordersFound: 0, ordersNew: 0, ordersLinked: 0, draftsCreated: 1, routedOut: 0 }
+    await screen.findByText("Mail")
+    const input = screen.getByLabelText("Upload .eml files", { selector: "input" })
+    await user.upload(input, new File(["Subject: Receipt"], "receipt.eml", { type: "message/rfc822" }))
+    expect(await screen.findByText("Processed emails and created 0 order(s).")).toBeInTheDocument()
+    expect(screen.getByText("1 draft for the Kontor inbox")).toBeInTheDocument()
+    expect(api.callsTo("POST", scanPath)[0].form?.getAll("files")).toHaveLength(1)
   })
 })
 
@@ -62,7 +69,7 @@ describe("LedgerEmailAccountsPanel delete", () => {
   const deletePath = `/ledger/email-accounts/${account.id}`
 
   it("deletes an account after asking", async () => {
-    const { user, api } = renderPanel(undefined, {})
+    const { user, api } = renderPanel()
     api.routes[`DELETE ${deletePath}`] = undefined
 
     await user.click(await screen.findByRole("button", { name: "Delete" }))
@@ -76,7 +83,7 @@ describe("LedgerEmailAccountsPanel delete", () => {
   })
 
   it("sends nothing when deleting is cancelled", async () => {
-    const { user, api } = renderPanel(undefined, {})
+    const { user, api } = renderPanel()
 
     await user.click(await screen.findByRole("button", { name: "Delete" }))
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Cancel" }))
@@ -88,7 +95,7 @@ describe("LedgerEmailAccountsPanel delete", () => {
 
 describe("LedgerEmailAccountsPanel security", () => {
   it("marks only an unencrypted account", async () => {
-    renderPanel(undefined, {}, [
+    renderPanel([
       { ...account, security: "none" },
       { ...account, id: "8e1b2f7f-7b6a-4c4b-8d1c-1e6d9a1a4b22", name: "Other", security: "starttls" },
     ])

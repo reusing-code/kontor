@@ -58,13 +58,9 @@ export interface LedgerEmailAccount {
   username: string
   security: EmailSecurity
   folder: string
-  draftsFolder?: string
-  // what happens in the mailbox to processed emails of folder / draftsFolder
+  // what happens in the mailbox to processed emails of folder
   processedAction?: EmailProcessedAction
   processedFolder?: string
-  draftsProcessedAction?: EmailProcessedAction
-  draftsProcessedFolder?: string
-  preClassify: boolean
   scanSince: string
   lastScanAt?: string
   lastScanStatusMessage?: string
@@ -83,31 +79,15 @@ export const ledgerEmailAccountInputSchema = z.object({
   password: z.string().optional(),
   security: emailSecuritySchema.default("tls"),
   folder: z.string().trim().min(1),
-  // optional second folder whose emails are proposed in the draft inbox
-  draftsFolder: z.string().trim().default(""),
   processedAction: emailProcessedActionSchema.default("keep"),
   processedFolder: z.string().trim().default(""),
-  draftsProcessedAction: emailProcessedActionSchema.default("keep"),
-  draftsProcessedFolder: z.string().trim().default(""),
-  preClassify: z.boolean().default(false),
   scanSince: z.string().min(1),
-}).refine((data) => !data.draftsFolder || data.draftsFolder !== data.folder, {
-  path: ["draftsFolder"],
-  message: "ledger.email.draftsFolderSame",
 }).superRefine((data, ctx) => {
-  // a move target is neither of the scanned folders; the drafts action only
-  // counts while there is a drafts folder
-  const targets = [
-    { path: "processedFolder", active: data.processedAction === "move", folder: data.processedFolder },
-    { path: "draftsProcessedFolder", active: data.draftsProcessedAction === "move" && !!data.draftsFolder, folder: data.draftsProcessedFolder },
-  ]
-  for (const target of targets) {
-    if (!target.active) continue
-    if (!target.folder) {
-      ctx.addIssue({ code: "custom", path: [target.path], message: "ledger.email.processed.targetRequired" })
-    } else if (target.folder === data.folder || target.folder === data.draftsFolder) {
-      ctx.addIssue({ code: "custom", path: [target.path], message: "ledger.email.processed.targetSame" })
-    }
+  if (data.processedAction !== "move") return
+  if (!data.processedFolder) {
+    ctx.addIssue({ code: "custom", path: ["processedFolder"], message: "ledger.email.processed.targetRequired" })
+  } else if (data.processedFolder === data.folder) {
+    ctx.addIssue({ code: "custom", path: ["processedFolder"], message: "ledger.email.processed.targetSame" })
   }
 })
 
@@ -154,14 +134,10 @@ export interface LedgerEmailScanResult {
   orders?: LedgerEmailOrder[]
   partial?: boolean
   skipped?: number
-}
-
-export interface LedgerEmailDraftRunResult {
-  found: number
-  created: number
-  skipped: number
-  failed: number
-  warnings: string[]
+  // drafts created in the Kontor inbox
+  draftsCreated: number
+  // emails the header router skipped without reading the body
+  routedOut: number
 }
 
 export type LedgerEmailLinkEntityType = "contract" | "purchase" | "cost"
@@ -188,6 +164,8 @@ export interface LedgerEmailScanStatus {
   ordersNew: number
   ordersLinked: number
   skipped: number
+  draftsCreated: number
+  routedOut: number
   warnings: string[]
   error?: string
   resumes?: boolean

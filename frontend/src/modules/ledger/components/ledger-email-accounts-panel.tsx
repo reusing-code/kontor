@@ -1,11 +1,10 @@
 import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-import { Inbox, Plus } from "lucide-react"
+import { Plus } from "lucide-react"
 import {
   useCreateLedgerEmailAccount,
   useLedgerEmailAccounts,
-  useRunLedgerEmailDrafts,
   useUpdateLedgerEmailAccount,
 } from "@/modules/ledger/hooks/use-ledger-email"
 import type { LedgerEmailAccount } from "@/modules/ledger/types"
@@ -23,22 +22,8 @@ export function LedgerEmailAccountsPanel() {
   const { data: accounts = [] } = useLedgerEmailAccounts()
   const createAccount = useCreateLedgerEmailAccount()
   const updateAccount = useUpdateLedgerEmailAccount()
-  const runDrafts = useRunLedgerEmailDrafts()
-  const hasDraftsFolder = accounts.some((account) => account.draftsFolder)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [selectedAccount, setSelectedAccount] = useState<LedgerEmailAccount | null>(null)
-
-  function checkDraftsFolders() {
-    runDrafts.mutate(undefined, {
-      onSuccess: (result) => {
-        toast.success(t("ledger.email.draftsRunSuccess", { count: result.created }))
-        if (result.failed > 0) {
-          toast.warning(t("ledger.email.draftsRunFailed", { count: result.failed }))
-        }
-        result.warnings.forEach((warning) => toast.warning(warning))
-      },
-    })
-  }
 
   function openCreate() {
     setSelectedAccount(null)
@@ -49,14 +34,7 @@ export function LedgerEmailAccountsPanel() {
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-4">
         <CardTitle>{t("ledger.email.accounts")}</CardTitle>
-        <div className="flex flex-wrap justify-end gap-2">
-          {hasDraftsFolder ? (
-            <Button type="button" variant="outline" disabled={llmOff || runDrafts.isPending} onClick={checkDraftsFolders}>
-              <Inbox className="mr-2 h-4 w-4" />{runDrafts.isPending ? t("ledger.email.draftsRunning") : t("ledger.email.draftsRun")}
-            </Button>
-          ) : null}
-          <Button type="button" onClick={openCreate}><Plus className="mr-2 h-4 w-4" />{t("ledger.email.addAccount")}</Button>
-        </div>
+        <Button type="button" onClick={openCreate}><Plus className="mr-2 h-4 w-4" />{t("ledger.email.addAccount")}</Button>
       </CardHeader>
       <CardContent className="space-y-4">
         <LedgerEmailLlmNotice />
