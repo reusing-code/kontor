@@ -180,6 +180,7 @@ func (s *EmailScanScheduler) logScanOutcome(userID string, account LedgerEmailAc
 	attrs := []any{
 		"userID", userID, "accountID", account.ID,
 		"emailsScanned", result.EmailsScanned, "ordersNew", result.OrdersNew, "ordersLinked", result.OrdersLinked,
+		"draftsCreated", result.DraftsCreated, "routedOut", result.RoutedOut,
 	}
 	switch {
 	case complete:

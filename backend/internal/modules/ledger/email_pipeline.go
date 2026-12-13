@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/google/uuid"
+	"github.com/reusing-code/kontor/backend/internal/extraction"
 	"github.com/reusing-code/kontor/backend/internal/llm"
 	"github.com/reusing-code/kontor/backend/internal/storage"
 )
@@ -67,69 +68,108 @@ func emailDedupKey(messageID string, header []byte) string {
 	return id
 }
 
-// processMessages is the one path that turns candidate messages into orders:
-// known messages are dropped before any LLM call, the rest is extracted,
-// validated, auto-linked and stored.
-func (s *EmailService) processMessages(ctx context.Context, userID string, account LedgerEmailAccount, msgs []emailMessage, preClassify bool, result *LedgerEmailScanResult) error {
-	todo, err := s.dropKnownMessages(ctx, userID, account, msgs, result)
+// emailScanRun is the state of one pass over the candidate messages.
+type emailScanRun struct {
+	userID  string
+	account LedgerEmailAccount
+	result  *LedgerEmailScanResult
+	// targets are the enabled modules the classifier may propose; without
+	// any the entry side does not run.
+	targets  []string
+	catalog  *extraction.Catalog
+	failures int
+}
+
+// transient counts a transient LLM failure and reports whether the scan
+// should stop after it.
+func (r *emailScanRun) transient() bool {
+	r.failures++
+	if r.failures < maxConsecutiveLLMFailures {
+		return false
+	}
+	r.result.Partial = true
+	r.result.Warnings = append(r.result.Warnings, "scan stopped after repeated LLM failures")
+	return true
+}
+
+// emailWork is a message with the sides still to run.
+type emailWork struct {
+	emailMessage
+	route string
+	open  emailSides
+	// entryKnown: the entry side is done already (decided or pending draft)
+	entryKnown bool
+}
+
+// processMessages is the one path of scans and uploads: known messages are
+// dropped before any LLM call, messages with an open side rerun only that
+// side, and the rest goes through the router in batches before the order
+// extraction and the classifier run as routed.
+func (s *EmailService) processMessages(ctx context.Context, userID string, account LedgerEmailAccount, msgs []emailMessage, result *LedgerEmailScanResult) error {
+	run := &emailScanRun{userID: userID, account: account, result: result}
+	if s.classifier != nil && s.drafts != nil {
+		targets, err := s.classifier.EnabledTargets(ctx, userID)
+		if err != nil {
+			return err
+		}
+		run.targets = targets
+	}
+	reruns, fresh, err := s.planMessages(ctx, run, msgs)
 	if err != nil {
 		return err
 	}
 	s.publishScan(account.ID, result)
-	batchSize := max(len(todo), 1)
-	if preClassify {
-		batchSize = preClassifyBatchSize
-	}
-	failures := 0
-	// transient reports whether the scan should stop after another transient failure.
-	transient := func() bool {
-		failures++
-		if failures < maxConsecutiveLLMFailures {
-			return false
+	for _, w := range reruns {
+		if stop, err := s.runMessage(ctx, run, w); stop || err != nil {
+			return err
 		}
-		result.Partial = true
-		result.Warnings = append(result.Warnings, "scan stopped after repeated LLM failures")
-		return true
 	}
-	for batch := range slices.Chunk(todo, batchSize) {
+	for batch := range slices.Chunk(fresh, emailRouteBatchSize) {
 		if ctx.Err() != nil {
 			result.Partial = true
 			return ctx.Err()
 		}
-		if preClassify {
-			batch, err = s.preClassify(ctx, userID, account, batch, result)
-			s.publishScan(account.ID, result)
-			if errors.Is(err, errTransientLLM) {
-				if transient() {
-					return nil
-				}
+		err := s.route(ctx, run, batch)
+		s.publishScan(account.ID, result)
+		switch {
+		case errors.Is(err, errTransientLLM):
+			if run.transient() {
+				return nil
+			}
+			continue
+		case err != nil:
+			return s.interrupted(ctx, result, err)
+		}
+		run.failures = 0
+		for _, w := range batch {
+			if !w.open.any() {
 				continue
 			}
-			if err != nil {
-				return s.interrupted(ctx, result, err)
-			}
-			failures = 0
-		}
-		for _, m := range batch {
-			if ctx.Err() != nil {
-				result.Partial = true
-				return ctx.Err()
-			}
-			err := s.processMessage(ctx, userID, account, m, result)
-			s.publishScan(account.ID, result)
-			switch {
-			case errors.Is(err, errTransientLLM):
-				if transient() {
-					return nil
-				}
-			case err != nil:
-				return s.interrupted(ctx, result, err)
-			default:
-				failures = 0
+			if stop, err := s.runMessage(ctx, run, w); stop || err != nil {
+				return err
 			}
 		}
 	}
 	return nil
+}
+
+// runMessage processes one message; stop ends the scan without an error
+// after repeated transient LLM failures.
+func (s *EmailService) runMessage(ctx context.Context, run *emailScanRun, w *emailWork) (bool, error) {
+	if ctx.Err() != nil {
+		run.result.Partial = true
+		return true, ctx.Err()
+	}
+	err := s.processMessage(ctx, run, w)
+	s.publishScan(run.account.ID, run.result)
+	switch {
+	case errors.Is(err, errTransientLLM):
+		return run.transient(), nil
+	case err != nil:
+		return true, s.interrupted(ctx, run.result, err)
+	}
+	run.failures = 0
+	return false, nil
 }
 
 // interrupted marks the result partial when the scan context ended.
@@ -140,54 +180,150 @@ func (s *EmailService) interrupted(ctx context.Context, result *LedgerEmailScanR
 	return err
 }
 
-// dropKnownMessages removes messages that already produced an order or were
-// processed as non-orders (and repeated keys within the batch).
-func (s *EmailService) dropKnownMessages(ctx context.Context, userID string, account LedgerEmailAccount, msgs []emailMessage, result *LedgerEmailScanResult) ([]emailMessage, error) {
-	todo := make([]emailMessage, 0, len(msgs))
+// planMessages sorts the candidates (repeated keys within the batch are
+// dropped): a message with an open side is rerun, one the router has not
+// seen is fresh, everything else is done. Existing orders count as found.
+func (s *EmailService) planMessages(ctx context.Context, run *emailScanRun, msgs []emailMessage) (reruns, fresh []*emailWork, err error) {
+	userID, accountID := run.userID, run.account.ID
 	queued := make(map[string]bool, len(msgs))
 	for _, m := range msgs {
 		if queued[m.Key] {
 			continue
 		}
 		queued[m.Key] = true
+		orderKnown := false
 		existing, err := s.store.GetLedgerEmailOrderByMessageID(ctx, userID, m.Key)
-		if err == nil {
-			result.OrdersFound++
-			result.Orders = append(result.Orders, existing)
+		switch {
+		case err == nil:
+			orderKnown = true
+			run.result.OrdersFound++
+			run.result.Orders = append(run.result.Orders, existing)
+		case !errors.Is(err, storage.ErrNotFound):
+			return nil, nil, err
+		}
+		if !orderKnown {
+			if orderKnown, err = s.store.HasLedgerEmailSeen(ctx, userID, accountID, m.Key); err != nil {
+				return nil, nil, err
+			}
+		}
+		route, routed, err := s.store.GetLedgerEmailRoute(ctx, userID, accountID, m.Key)
+		if err != nil {
+			return nil, nil, err
+		}
+		if orderKnown && !routed {
 			continue
 		}
-		if !errors.Is(err, storage.ErrNotFound) {
-			return nil, err
-		}
-		seen, err := s.store.HasLedgerEmailSeen(ctx, userID, account.ID, m.Key)
+		entryKnown, err := s.entryKnown(ctx, userID, accountID, m.Key)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		if !seen {
-			todo = append(todo, m)
+		w := &emailWork{emailMessage: m, entryKnown: entryKnown}
+		if !routed {
+			fresh = append(fresh, w)
+			continue
+		}
+		w.route, w.open = route.Route, route.Open
+		var done emailSides
+		if w.open.Order && orderKnown {
+			done.Order, w.open.Order = true, false
+		}
+		if w.open.Entry && (entryKnown || len(run.targets) == 0) {
+			done.Entry, w.open.Entry = true, false
+		}
+		if done.any() {
+			if err := s.store.CloseLedgerEmailSides(ctx, userID, accountID, m.processed(), done); err != nil {
+				return nil, nil, err
+			}
+		}
+		if w.open.any() {
+			reruns = append(reruns, w)
 		}
 	}
-	return todo, nil
+	return reruns, fresh, nil
 }
 
-// processMessage returns errTransientLLM for transient LLM failures, any other
-// error is fatal for the scan.
-func (s *EmailService) processMessage(ctx context.Context, userID string, account LedgerEmailAccount, m emailMessage, result *LedgerEmailScanResult) error {
-	parsed, err := m.Load()
-	if errors.Is(err, errMessageTooLarge) {
-		warn(result, m.Label, "message is too large")
-		return s.store.MarkLedgerEmailsSeen(ctx, userID, account.ID, EmailSeenTooLarge, m.Key)
+// route asks the router for the batch and stores the verdicts. A message
+// whose entry side is known or cannot run loses it: both becomes order,
+// entry becomes none. RoutedOut counts only what the router itself sent to
+// none.
+func (s *EmailService) route(ctx context.Context, run *emailScanRun, batch []*emailWork) error {
+	msgs := make([]emailMessage, len(batch))
+	for i, w := range batch {
+		msgs[i] = w.emailMessage
 	}
+	routes, err := s.routeBatch(ctx, msgs)
 	switch {
+	case err == nil:
+	case errors.Is(err, llm.ErrDisabled):
+		return ErrEmailLLMDisabled
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case isTransientLLMError(err):
+		run.result.Warnings = append(run.result.Warnings, "routing request failed; batch retried on the next scan")
+		run.result.Skipped += len(batch)
+		s.logger.Warn("email routing failed", "class", "request")
+		return errTransientLLM
+	default:
+		// fail open: a wrong route loses a result, extracting all does not
+		if isUnusableLLMOutput(err) {
+			run.result.Warnings = append(run.result.Warnings, "routing failed; every step runs for the messages of this batch")
+			s.logger.Warn("email routing failed", "class", "unusable")
+		} else {
+			run.result.Warnings = append(run.result.Warnings, "routing request was rejected; extracting all messages of this batch")
+			s.logger.Warn("email routing failed", "class", "rejected")
+		}
+		routes = make([]string, len(batch))
+		for i := range routes {
+			routes[i] = emailRouteBoth
+		}
+	}
+	records := make([]emailRouted, len(batch))
+	for i, w := range batch {
+		route := routes[i]
+		if route == emailRouteNone {
+			run.result.RoutedOut++
+		}
+		if w.entryKnown || len(run.targets) == 0 {
+			route = withoutEntry(route)
+		}
+		w.route, w.open = route, sidesOf(route)
+		records[i] = emailRouted{emailProcessed: w.processed(), Route: route}
+	}
+	return s.store.RecordLedgerEmailRoutes(ctx, run.userID, run.account.ID, records)
+}
+
+// processMessage runs the open sides of one message; the body is loaded once
+// for both. It returns errTransientLLM for transient LLM failures, any other
+// error is fatal for the scan.
+func (s *EmailService) processMessage(ctx context.Context, run *emailScanRun, w *emailWork) error {
+	userID, account, result := run.userID, run.account, run.result
+	parsed, err := w.Load()
+	switch {
+	case errors.Is(err, errMessageTooLarge):
+		warn(result, w.Label, "message is too large")
+		return s.store.MarkLedgerEmailsSeen(ctx, userID, account.ID, EmailSeenTooLarge, w.Key)
 	case errors.Is(err, errIMAPRejected):
-		return s.handleRejectedFetch(ctx, userID, account.ID, m, "could not read message", result)
+		return s.handleRejectedFetch(ctx, userID, account.ID, w.emailMessage, "could not read message", result)
 	case errors.Is(err, errMessageParse):
-		warn(result, m.Label, "could not parse message")
+		warn(result, w.Label, "could not parse message")
 		return nil
 	case err != nil:
 		// An I/O error leaves the IMAP connection unusable.
 		return imapError(err)
 	}
+	if w.open.Order {
+		if err := s.processOrder(ctx, userID, account, w.emailMessage, parsed, result); err != nil {
+			return err
+		}
+	}
+	if w.open.Entry {
+		return s.processEntry(ctx, run, w, parsed)
+	}
+	return nil
+}
+
+// processOrder is the order side of a loaded message.
+func (s *EmailService) processOrder(ctx context.Context, userID string, account LedgerEmailAccount, m emailMessage, parsed ParsedEmail, result *LedgerEmailScanResult) error {
 	ext, err := s.extractOrder(ctx, parsed)
 	switch {
 	case errors.Is(err, llm.ErrDisabled):
@@ -256,7 +392,7 @@ func (s *EmailService) storeOrder(ctx context.Context, userID string, m emailMes
 	}
 	if err := s.store.CreateScannedLedgerEmailOrder(ctx, userID, order, m.Mailbox); err != nil {
 		if errors.Is(err, storage.ErrConflict) && !errors.Is(err, storage.ErrRetriesExhausted) {
-			return s.useExistingOrder(ctx, userID, m, result)
+			return s.useExistingOrder(ctx, userID, order.EmailAccountID, m, result)
 		}
 		return err
 	}
@@ -315,10 +451,14 @@ func (s *EmailService) handleFailedExtraction(ctx context.Context, userID string
 	return nil
 }
 
-// useExistingOrder handles a message that another scan stored in the meantime.
-func (s *EmailService) useExistingOrder(ctx context.Context, userID string, m emailMessage, result *LedgerEmailScanResult) error {
+// useExistingOrder handles a message that another scan stored in the
+// meantime: its order side is done.
+func (s *EmailService) useExistingOrder(ctx context.Context, userID string, accountID uuid.UUID, m emailMessage, result *LedgerEmailScanResult) error {
 	existing, err := s.store.GetLedgerEmailOrderByMessageID(ctx, userID, m.Key)
 	if err != nil {
+		return err
+	}
+	if err := s.store.CloseLedgerEmailSides(ctx, userID, accountID, m.processed(), emailSides{Order: true}); err != nil {
 		return err
 	}
 	result.OrdersFound++

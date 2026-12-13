@@ -55,8 +55,6 @@ func (h *Handler) CreateLedgerEmailAccount(w http.ResponseWriter, r *http.Reques
 		EncryptedPassword: encryptedPassword,
 		Security:          input.Security,
 		Folder:            input.Folder,
-		DraftsFolder:      input.DraftsFolder,
-		PreClassify:       input.PreClassify,
 		ScanSince:         input.ScanSince,
 		CreatedAt:         now,
 		UpdatedAt:         now,
@@ -125,9 +123,7 @@ func (h *Handler) UpdateLedgerEmailAccount(w http.ResponseWriter, r *http.Reques
 		a.Username = input.Username
 		a.Security = input.Security
 		a.Folder = input.Folder
-		a.DraftsFolder = input.DraftsFolder
 		input.EmailProcessedActions.apply(a)
-		a.PreClassify = input.PreClassify
 		a.ScanSince = input.ScanSince
 		if encryptedPassword != "" {
 			a.EncryptedPassword = encryptedPassword
@@ -498,4 +494,24 @@ func (h *Handler) scanUploadedLedgerEmails(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	httputil.WriteJSON(h.logger, w, http.StatusOK, result)
+}
+
+// ListLedgerEmailLinks returns the emails an entity was created from.
+func (h *Handler) ListLedgerEmailLinks(w http.ResponseWriter, r *http.Request) {
+	entityType := r.PathValue("entityType")
+	if !ValidEmailLinkEntityType(entityType) {
+		httputil.Error(h.logger, w, http.StatusBadRequest, "invalid entityType")
+		return
+	}
+	entityID, err := uuid.Parse(r.PathValue("entityId"))
+	if err != nil {
+		httputil.Error(h.logger, w, http.StatusBadRequest, "invalid entityId")
+		return
+	}
+	links, err := h.store.ListLedgerEmailLinks(r.Context(), middleware.GetUserID(r.Context()), entityType, entityID.String())
+	if err != nil {
+		h.storeError(w, err)
+		return
+	}
+	httputil.WriteJSON(h.logger, w, http.StatusOK, links)
 }

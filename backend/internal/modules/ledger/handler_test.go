@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -35,7 +36,7 @@ func newTestHandlerWithLLM(t *testing.T, extractor llm.Extractor) (*Handler, *te
 		store:        s.Store,
 		logger:       logger,
 		ledgerImport: NewImportService(s.Store, logger),
-		ledgerEmail:  NewEmailService(s.Store, extractor, nil, logger),
+		ledgerEmail:  NewEmailService(s.Store, routeAll(extractor, emailRouteOrder), nil, logger),
 		suggester:    NewCategorySuggester(s.Store, extractor, SuggestConfig{}, logger),
 	}
 	return h, s
@@ -766,20 +767,20 @@ func TestEmailAccountHandlers_Folder(t *testing.T) {
 	h, _ := newTestHandlerWithEmailKey(t)
 	mux := newMux(h)
 
-	create := func(folder string, preClassify bool) *httptest.ResponseRecorder {
+	create := func(folder string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/ledger/email-accounts", jsonBody(map[string]any{
 			"name": "Mail", "imapHost": "imap.example.com", "imapPort": 993, "username": "u", "password": "p",
-			"security": "tls", "scanSince": "2026-01-01", "folder": folder, "preClassify": preClassify,
+			"security": "tls", "scanSince": "2026-01-01", "folder": folder,
 		}))
 		mux.ServeHTTP(rec, req)
 		return rec
 	}
 
-	if rec := create("", false); rec.Code != http.StatusBadRequest {
+	if rec := create(""); rec.Code != http.StatusBadRequest {
 		t.Fatalf("create without folder: status = %d, want 400", rec.Code)
 	}
-	rec := create("  Orders ", true)
+	rec := create("  Orders ")
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create: status = %d, body: %s", rec.Code, rec.Body.String())
 	}
@@ -787,23 +788,39 @@ func TestEmailAccountHandlers_Folder(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if created.Folder != "Orders" || !created.PreClassify {
-		t.Fatalf("created folder = %q, preClassify = %v", created.Folder, created.PreClassify)
+	if created.Folder != "Orders" {
+		t.Fatalf("created folder = %q", created.Folder)
+	}
+	for _, removed := range []string{"draftsFolder", "draftsProcessedAction", "draftsProcessedFolder", "preClassify"} {
+		if strings.Contains(rec.Body.String(), removed) {
+			t.Errorf("the account still has %s: %s", removed, rec.Body.String())
+		}
 	}
 
-	update := func(folder string, preClassify bool) *httptest.ResponseRecorder {
+	update := func(body map[string]any) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPut, "/api/v1/ledger/email-accounts/"+created.ID.String(), jsonBody(map[string]any{
-			"name": "Mail", "imapHost": "imap.example.com", "imapPort": 993, "username": "u",
-			"security": "tls", "scanSince": "2026-01-01", "folder": folder, "preClassify": preClassify,
-		}))
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/ledger/email-accounts/"+created.ID.String(), jsonBody(body))
 		mux.ServeHTTP(rec, req)
 		return rec
 	}
-	if rec := update("", false); rec.Code != http.StatusBadRequest {
+	body := func(folder string) map[string]any {
+		return map[string]any{
+			"name": "Mail", "imapHost": "imap.example.com", "imapPort": 993, "username": "u",
+			"security": "tls", "scanSince": "2026-01-01", "folder": folder,
+		}
+	}
+	if rec := update(body("")); rec.Code != http.StatusBadRequest {
 		t.Fatalf("update without folder: status = %d, want 400", rec.Code)
 	}
-	rec = update("INBOX", false)
+	// the fields of the former drafts folder are unknown now
+	for _, removed := range []string{"draftsFolder", "preClassify"} {
+		b := body("INBOX")
+		b[removed] = "x"
+		if rec := update(b); rec.Code != http.StatusBadRequest {
+			t.Errorf("update with %s: status = %d, want 400", removed, rec.Code)
+		}
+	}
+	rec = update(body("INBOX"))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("update: status = %d, body: %s", rec.Code, rec.Body.String())
 	}
@@ -811,51 +828,18 @@ func TestEmailAccountHandlers_Folder(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &updated); err != nil {
 		t.Fatalf("decode: %v", err)
 	}
-	if updated.Folder != "INBOX" || updated.PreClassify {
-		t.Fatalf("updated folder = %q, preClassify = %v", updated.Folder, updated.PreClassify)
+	if updated.Folder != "INBOX" {
+		t.Fatalf("updated folder = %q", updated.Folder)
 	}
 }
 
-func TestEmailAccountHandlers_DraftsFolder(t *testing.T) {
-	h, _ := newTestHandlerWithEmailKey(t)
-	mux := newMux(h)
-	body := func(draftsFolder string) map[string]any {
-		return map[string]any{
-			"name": "Mail", "imapHost": "imap.example.com", "imapPort": 993, "username": "u", "password": "p",
-			"security": "tls", "scanSince": "2026-01-01", "folder": "Orders", "draftsFolder": draftsFolder,
-		}
-	}
-	send := func(method, path, draftsFolder string) (*httptest.ResponseRecorder, LedgerEmailAccount) {
-		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, httptest.NewRequest(method, path, jsonBody(body(draftsFolder))))
-		var account LedgerEmailAccount
-		_ = json.Unmarshal(rec.Body.Bytes(), &account)
-		return rec, account
-	}
-
-	if rec, _ := send(http.MethodPost, "/api/v1/ledger/email-accounts", "Orders"); rec.Code != http.StatusBadRequest {
-		t.Fatalf("create with the order folder as drafts folder: status = %d, want 400", rec.Code)
-	}
-	rec, created := send(http.MethodPost, "/api/v1/ledger/email-accounts", " Kontor ")
-	if rec.Code != http.StatusCreated || created.DraftsFolder != "Kontor" {
-		t.Fatalf("create: status = %d, draftsFolder = %q", rec.Code, created.DraftsFolder)
-	}
-	path := "/api/v1/ledger/email-accounts/" + created.ID.String()
-	if rec, _ := send(http.MethodPut, path, "Orders"); rec.Code != http.StatusBadRequest {
-		t.Fatalf("update with the order folder as drafts folder: status = %d, want 400", rec.Code)
-	}
-	if rec, updated := send(http.MethodPut, path, ""); rec.Code != http.StatusOK || updated.DraftsFolder != "" {
-		t.Fatalf("update: status = %d, draftsFolder = %q", rec.Code, updated.DraftsFolder)
-	}
-}
-
-func TestEmailAccountHandlers_ProcessedActions(t *testing.T) {
+func TestEmailAccountHandlers_ProcessedAction(t *testing.T) {
 	h, _ := newTestHandlerWithEmailKey(t)
 	mux := newMux(h)
 	send := func(method, path string, actions map[string]any) (*httptest.ResponseRecorder, LedgerEmailAccount) {
 		body := map[string]any{
 			"name": "Mail", "imapHost": "imap.example.com", "imapPort": 993, "username": "u", "password": "p",
-			"security": "tls", "scanSince": "2026-01-01", "folder": "Orders", "draftsFolder": "Kontor",
+			"security": "tls", "scanSince": "2026-01-01", "folder": "Orders",
 		}
 		for k, v := range actions {
 			body[k] = v
@@ -868,22 +852,20 @@ func TestEmailAccountHandlers_ProcessedActions(t *testing.T) {
 	}
 
 	rec, created := send(http.MethodPost, "/api/v1/ledger/email-accounts", nil)
-	if rec.Code != http.StatusCreated || created.ProcessedAction != EmailActionKeep || created.DraftsProcessedAction != EmailActionKeep {
-		t.Fatalf("create: status = %d, actions = %q/%q, want keep", rec.Code, created.ProcessedAction, created.DraftsProcessedAction)
+	if rec.Code != http.StatusCreated || created.ProcessedAction != EmailActionKeep {
+		t.Fatalf("create: status = %d, action = %q, want keep", rec.Code, created.ProcessedAction)
 	}
 	path := "/api/v1/ledger/email-accounts/" + created.ID.String()
-	if rec, _ := send(http.MethodPut, path, map[string]any{"processedAction": "move", "processedFolder": "Kontor"}); rec.Code != http.StatusBadRequest {
-		t.Fatalf("move into the drafts folder: status = %d, want 400", rec.Code)
+	if rec, _ := send(http.MethodPut, path, map[string]any{"processedAction": "move", "processedFolder": "Orders"}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("move into the scanned folder: status = %d, want 400", rec.Code)
 	}
-	rec, updated := send(http.MethodPut, path, map[string]any{
-		"processedAction": "move", "processedFolder": "Done", "draftsProcessedAction": "delete",
-	})
-	if rec.Code != http.StatusOK || updated.ProcessedAction != EmailActionMove || updated.ProcessedFolder != "Done" ||
-		updated.DraftsProcessedAction != EmailActionDelete {
+	// the former drafts folder is an ordinary target now
+	rec, updated := send(http.MethodPut, path, map[string]any{"processedAction": "move", "processedFolder": "Kontor"})
+	if rec.Code != http.StatusOK || updated.ProcessedAction != EmailActionMove || updated.ProcessedFolder != "Kontor" {
 		t.Fatalf("update: status = %d, account = %+v", rec.Code, updated)
 	}
 	stored, err := h.store.GetLedgerEmailAccount(t.Context(), testUserID, created.ID)
-	if err != nil || stored.ProcessedFolder != "Done" || stored.DraftsProcessedAction != EmailActionDelete {
+	if err != nil || stored.ProcessedFolder != "Kontor" {
 		t.Fatalf("stored = %+v, err = %v", stored, err)
 	}
 }
@@ -918,7 +900,7 @@ func TestUpdateEmailAccount_ConnectionChangesClearTheScanAttempt(t *testing.T) {
 	put := func(mutate func(map[string]any)) {
 		body := map[string]any{
 			"name": "Mail", "imapHost": "imap.example.com", "imapPort": 993, "username": "u", "security": "tls",
-			"scanSince": "2026-01-01", "folder": "Orders", "preClassify": false,
+			"scanSince": "2026-01-01", "folder": "Orders",
 		}
 		mutate(body)
 		rec := httptest.NewRecorder()
@@ -940,9 +922,9 @@ func TestUpdateEmailAccount_ConnectionChangesClearTheScanAttempt(t *testing.T) {
 		}
 	}
 
-	put(func(b map[string]any) { b["name"] = "Renamed"; b["preClassify"] = true; b["scanSince"] = "2026-02-01" })
+	put(func(b map[string]any) { b["name"] = "Renamed"; b["scanSince"] = "2026-02-01" })
 	if !attemptSet() {
-		t.Error("a change of name, pre-classification or scanSince cleared the attempt")
+		t.Error("a change of name or scanSince cleared the attempt")
 	}
 	for name, mutate := range map[string]func(map[string]any){
 		"folder":   func(b map[string]any) { b["folder"] = "Other" },

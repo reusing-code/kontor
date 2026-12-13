@@ -18,6 +18,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/cryptoutil"
+	"github.com/reusing-code/kontor/backend/internal/drafts"
+	"github.com/reusing-code/kontor/backend/internal/extraction"
 	"github.com/reusing-code/kontor/backend/internal/fx"
 	"github.com/reusing-code/kontor/backend/internal/llm"
 )
@@ -72,6 +74,13 @@ type EmailService struct {
 	// tlsConfig is the base TLS config of the connections (tests set
 	// RootCAs); nil uses the system roots.
 	tlsConfig *tls.Config
+	// classifier and drafts run the entry side of the scan: messages worth a
+	// contract, purchase or vehicle cost entry become drafts of the draft
+	// inbox. Without them only the order side runs.
+	classifier *extraction.Classifier
+	drafts     *drafts.Store
+	// now is the date the classifier gets as today.
+	now func() time.Time
 }
 
 // NewEmailService accepts nil rates (no currency conversion) and a nil logger.
@@ -85,8 +94,14 @@ func NewEmailService(s *Store, extractor llm.Extractor, rates fx.Rates, logger *
 	return &EmailService{
 		store: s, extractor: extractor, rates: rates, logger: logger, maxExtractionFailures: defaultMaxExtractionFailures,
 		scans: map[uuid.UUID]LedgerEmailScanStatus{}, baseCtx: context.Background(), wg: &sync.WaitGroup{},
-		actions: newEmailActions(s, logger),
+		actions: newEmailActions(s, logger), now: time.Now,
 	}
+}
+
+// SetEntrySide enables the entry side of the scan: the classifier proposes
+// drafts in draftStore.
+func (s *EmailService) SetEntrySide(classifier *extraction.Classifier, draftStore *drafts.Store) {
+	s.classifier, s.drafts = classifier, draftStore
 }
 
 // SetMaxExtractionFailures overrides the default limit; values below 1 are ignored.
@@ -144,7 +159,7 @@ func (s *EmailService) processUploads(ctx context.Context, userID string, accoun
 			Load:   func() (ParsedEmail, error) { return parsed, nil },
 		})
 	}
-	return s.processMessages(ctx, userID, account, msgs, false, result)
+	return s.processMessages(ctx, userID, account, msgs, result)
 }
 
 // ScanMailbox scans the account's folder and blocks until the scan ended.
@@ -176,7 +191,7 @@ func (s *EmailService) scanFolder(ctx context.Context, userID string, account Le
 	// the connection is still usable: act on what this and earlier scans
 	// processed; a failure is a warning and does not change the scan's outcome
 	if ctx.Err() == nil && !errors.Is(err, ErrIMAP) {
-		warnings, actionErr := s.actions.drain(ctx, client, userID, account.ID, emailSourceOrders)
+		warnings, actionErr := s.actions.drain(ctx, client, userID, account.ID)
 		result.Warnings = append(result.Warnings, warnings...)
 		if actionErr != nil {
 			s.logger.Warn("mailbox actions stopped early", "userID", userID, "accountID", account.ID)
@@ -226,7 +241,7 @@ func (s *EmailService) scanSelected(ctx context.Context, client *imapClient, use
 		}
 		return err
 	}
-	return s.processMessages(ctx, userID, account, msgs, account.PreClassify, result)
+	return s.processMessages(ctx, userID, account, msgs, result)
 }
 
 // accountPassword decrypts the stored IMAP password of the account;
@@ -328,7 +343,7 @@ func listMessages(ctx context.Context, client *imapClient, uids []uint32, h head
 	return msgs, nil
 }
 
-// TestConnection logs in and selects the account's folders. A refused login
+// TestConnection logs in and selects the account's folder. A refused login
 // is ErrIMAPLogin, a refused SELECT ErrIMAPFolder, everything else ErrIMAP.
 func (s *EmailService) TestConnection(account LedgerEmailAccount, password string) error {
 	client, err := newIMAPClient(account.IMAPHost, account.IMAPPort, account.Security, s.tlsConfig)
@@ -343,16 +358,14 @@ func (s *EmailService) TestConnection(account LedgerEmailAccount, password strin
 		return imapError(err)
 	}
 	defer client.Logout()
-	for _, folder := range []string{account.Folder, account.DraftsFolder} {
-		if folder == "" {
-			continue
+	if account.Folder == "" {
+		return nil
+	}
+	if err := client.SelectFolder(account.Folder); err != nil {
+		if errors.Is(err, errIMAPCommandFailed) {
+			return ErrIMAPFolder
 		}
-		if err := client.SelectFolder(folder); err != nil {
-			if errors.Is(err, errIMAPCommandFailed) {
-				return ErrIMAPFolder
-			}
-			return imapError(err)
-		}
+		return imapError(err)
 	}
 	return nil
 }

@@ -10,8 +10,8 @@ import (
 
 // EmailDraftHooks link the source email when an email draft is accepted and
 // mark it so it is not proposed again when the draft is decided. The mailbox
-// is only changed when the account has an action for processed messages of
-// its drafts folder, and then after the decision, in the background.
+// is only changed when the account has an action for processed messages,
+// once every result of the message is final, in the background.
 type EmailDraftHooks struct {
 	store  *Store
 	logger *slog.Logger

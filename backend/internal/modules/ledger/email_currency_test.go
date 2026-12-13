@@ -146,7 +146,7 @@ func TestAutoLinkOrder_SameCurrencyNeedsNoRate(t *testing.T) {
 
 func TestStoreOrder_KeepsOriginalCurrency(t *testing.T) {
 	p := newPipelineTest(t, llmtest.New())
-	p.svc = NewEmailService(p.store.Store, p.fake, usdToEUR(), nil)
+	p.svc = NewEmailService(p.store.Store, routeAll(p.fake, emailRouteOrder), usdToEUR(), nil)
 	accountID := addAccount(t, p.store, "Checking")
 	txnID := uuid.New()
 	commitTransactions(t, p.store, accountID,

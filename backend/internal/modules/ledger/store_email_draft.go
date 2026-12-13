@@ -37,8 +37,23 @@ type ledgerEmailDraftMessage struct {
 	Subject   string     `json:"subject,omitempty"`
 	From      string     `json:"from,omitempty"`
 	Date      *time.Time `json:"date,omitempty"`
-	// where the pass saw the message, for the mailbox action on the decision
+	// Upload marks a message that came from an .eml upload: it is in no
+	// mailbox, so no action is ever queued for it.
+	Upload bool `json:"upload,omitempty"`
+	// where the scan saw the message, for the mailbox action on the decision
 	emailMailboxRef
+}
+
+// decisionRef is where the mailbox action of a decided draft looks for its
+// message: nil for an upload; without a stored position (a draft from
+// before positions were kept, or without message data) the action finds the
+// message by its Message-ID.
+func (m ledgerEmailDraftMessage) decisionRef() *emailMailboxRef {
+	if m.Upload {
+		return nil
+	}
+	ref := m.emailMailboxRef
+	return &ref
 }
 
 // LedgerEmailLink is the reference from an entity to the email it was
@@ -84,9 +99,10 @@ func ledEmailLinkPrefix(userID string) []byte {
 	return []byte(fmt.Sprintf("u/%s/mod/ledger/elink/", userID))
 }
 
-// HasLedgerEmailDraftSeen reports whether a message of the account's drafts
-// folder needs no further processing: its draft was decided or it cannot be
-// read. The markers are separate from those of the order scan.
+// HasLedgerEmailDraftSeen reports whether the entry side of a message needs
+// no further processing: its draft was decided (or, for messages of the
+// former drafts folder, it could not be read). The markers are separate
+// from those of the order side.
 func (s *Store) HasLedgerEmailDraftSeen(_ context.Context, userID string, accountID uuid.UUID, key string) (bool, error) {
 	seen := false
 	err := s.e.View(func(txn *badger.Txn) error {
@@ -144,13 +160,8 @@ func (s *Store) AcceptLedgerEmailDraft(ctx context.Context, userID string, accou
 			if err != nil && !errors.Is(err, storage.ErrNotFound) {
 				return err
 			}
-			missing := err != nil
-			// without message data the action finds the message by its Message-ID
-			if err := queueLedgerEmailAction(txn, account, userID, emailSourceDrafts, key, msg.emailMailboxRef); err != nil {
-				return err
-			}
-			if missing {
-				return nil
+			if err != nil {
+				return queueIfDone(txn, userID, account, key, msg.decisionRef())
 			}
 			linked = true
 			link := LedgerEmailLink{
@@ -160,7 +171,10 @@ func (s *Store) AcceptLedgerEmailDraft(ctx context.Context, userID string, accou
 			if err := storage.SetJSON(txn, ledEmailLinkKey(userID, entityType, entityID, accountID, key), link); err != nil {
 				return err
 			}
-			return txn.Delete(ledEmailDraftMsgKey(userID, accountID, key))
+			if err := txn.Delete(ledEmailDraftMsgKey(userID, accountID, key)); err != nil {
+				return err
+			}
+			return queueIfDone(txn, userID, account, key, msg.decisionRef())
 		})
 	})
 	return linked, err
@@ -168,8 +182,8 @@ func (s *Store) AcceptLedgerEmailDraft(ctx context.Context, userID string, accou
 
 // DecideLedgerEmailDraft marks the message with the reason (accepted without
 // a link, or rejected) so it is not proposed again. Like
-// AcceptLedgerEmailDraft it queues the mailbox action configured for the
-// drafts folder in the same transaction.
+// AcceptLedgerEmailDraft it queues the account's mailbox action in the same
+// transaction once every result of the message is final.
 func (s *Store) DecideLedgerEmailDraft(ctx context.Context, userID string, accountID uuid.UUID, key, reason string) error {
 	return storage.RetryConflicts(ctx, referenceRetries, func() error {
 		return s.e.Update(func(txn *badger.Txn) error {
@@ -187,10 +201,10 @@ func (s *Store) DecideLedgerEmailDraft(ctx context.Context, userID string, accou
 			if err := storage.GetJSON(txn, ledEmailDraftMsgKey(userID, accountID, key), &msg); err != nil && !errors.Is(err, storage.ErrNotFound) {
 				return err
 			}
-			if err := queueLedgerEmailAction(txn, account, userID, emailSourceDrafts, key, msg.emailMailboxRef); err != nil {
+			if err := deleteIfPresent(txn, ledEmailDraftMsgKey(userID, accountID, key)); err != nil {
 				return err
 			}
-			return deleteIfPresent(txn, ledEmailDraftMsgKey(userID, accountID, key))
+			return queueIfDone(txn, userID, account, key, msg.decisionRef())
 		})
 	})
 }

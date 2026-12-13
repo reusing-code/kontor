@@ -271,7 +271,7 @@ func TestUpdateEmailAccount_ConnectionChangeClearsThePendingResume(t *testing.T)
 	rec := httptest.NewRecorder()
 	x.mux.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/v1/ledger/email-accounts/"+x.account.ID.String(), jsonBody(map[string]any{
 		"name": "Mailbox", "imapHost": x.account.IMAPHost, "imapPort": x.account.IMAPPort, "username": "u",
-		"security": "none", "scanSince": "2026-01-01", "folder": "Other", "preClassify": false,
+		"security": "none", "scanSince": "2026-01-01", "folder": "Other",
 	})))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("update: status = %d, body: %s", rec.Code, rec.Body.String())

@@ -665,7 +665,7 @@ func TestLedgerEmailAccount_FolderSettingsSurvivePersistence(t *testing.T) {
 
 	account := LedgerEmailAccount{
 		ID: uuid.New(), Name: "Mailbox", IMAPHost: "imap.example.com", IMAPPort: 993, Username: "user",
-		EncryptedPassword: "x", Folder: "Rechnungen", DraftsFolder: "Kontor", PreClassify: true, CreatedAt: now, UpdatedAt: now,
+		EncryptedPassword: "x", Folder: "Rechnungen", ProcessedAction: EmailActionMove, ProcessedFolder: "Erledigt", CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.CreateLedgerEmailAccount(ctx, "test-user", account); err != nil {
 		t.Fatalf("CreateLedgerEmailAccount: %v", err)
@@ -674,8 +674,8 @@ func TestLedgerEmailAccount_FolderSettingsSurvivePersistence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetLedgerEmailAccount: %v", err)
 	}
-	if got.Folder != "Rechnungen" || got.DraftsFolder != "Kontor" || !got.PreClassify {
-		t.Errorf("folder = %q, draftsFolder = %q, preClassify = %v, want Rechnungen/Kontor/true", got.Folder, got.DraftsFolder, got.PreClassify)
+	if got.Folder != "Rechnungen" || got.ProcessedAction != EmailActionMove || got.ProcessedFolder != "Erledigt" {
+		t.Errorf("folder = %q, action = %q, target = %q, want Rechnungen/move/Erledigt", got.Folder, got.ProcessedAction, got.ProcessedFolder)
 	}
 }
 
@@ -693,7 +693,7 @@ func TestLedgerEmailAccount_LegacyStoredJSONHasNoFolder(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetLedgerEmailAccount: %v", err)
 	}
-	if got.Folder != "" || got.PreClassify || got.EncryptedPassword != "x" {
+	if got.Folder != "" || got.EncryptedPassword != "x" {
 		t.Errorf("legacy account = %+v", got)
 	}
 }
@@ -823,7 +823,7 @@ func TestSetLedgerEmailAccountScanState_DoesNotRevertConcurrentEdits(t *testing.
 
 	// The user edits the account while a scan that loaded it earlier is running.
 	edited := account
-	edited.Folder, edited.EncryptedPassword, edited.PreClassify = "New", "new-secret", true
+	edited.Folder, edited.EncryptedPassword, edited.ScanSince = "New", "new-secret", "2026-03-03"
 	if err := s.UpdateLedgerEmailAccount(ctx, "test-user", edited); err != nil {
 		t.Fatalf("UpdateLedgerEmailAccount: %v", err)
 	}
@@ -836,7 +836,7 @@ func TestSetLedgerEmailAccountScanState_DoesNotRevertConcurrentEdits(t *testing.
 	if err != nil {
 		t.Fatalf("GetLedgerEmailAccount: %v", err)
 	}
-	if got.Folder != "New" || got.EncryptedPassword != "new-secret" || !got.PreClassify {
+	if got.Folder != "New" || got.EncryptedPassword != "new-secret" || got.ScanSince != "2026-03-03" {
 		t.Errorf("edit was reverted: %+v", got)
 	}
 	if got.LastScanStatusMessage != "scanned" || got.LastScanAt == nil || got.LastScanAttemptAt == nil {

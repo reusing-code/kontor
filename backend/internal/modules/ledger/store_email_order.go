@@ -225,8 +225,9 @@ func (s *Store) CreateLedgerEmailOrder(_ context.Context, userID string, order L
 // CreateScannedLedgerEmailOrder stores an order found by a scan. Unlike
 // CreateLedgerEmailOrder it refuses (ErrConflict) a message ID that already
 // has an order, so two scans sharing a mailbox cannot store a message twice.
-// With mailbox (the message came from the account's folder, not an upload)
-// the mailbox action configured for the order folder is queued with it.
+// It closes the message's order side; with mailbox (the message came from
+// the account's folder, not an upload) the account's mailbox action is
+// queued with it once every result of the message is final.
 func (s *Store) CreateScannedLedgerEmailOrder(ctx context.Context, userID string, order LedgerEmailOrder, mailbox *emailMailboxRef) error {
 	return retryConflicts(ctx, func() error { return s.createScannedLedgerEmailOrder(userID, order, mailbox) })
 }
@@ -248,11 +249,13 @@ func (s *Store) createScannedLedgerEmailOrder(userID string, order LedgerEmailOr
 		if err := deleteIfPresent(txn, idxLedEmailExtractFailKey(userID, order.EmailAccountID, order.EmailMessageID)); err != nil {
 			return err
 		}
-		if err := queueLedgerEmailActions(txn, userID, order.EmailAccountID, emailSourceOrders,
-			[]emailProcessed{{Key: order.EmailMessageID, Mailbox: mailbox}}); err != nil {
+		if err := storeLedgerEmailOrder(txn, userID, order); err != nil {
 			return err
 		}
-		return storeLedgerEmailOrder(txn, userID, order)
+		if err := closeLedgerEmailSides(txn, userID, order.EmailAccountID, order.EmailMessageID, emailSides{Order: true}); err != nil {
+			return err
+		}
+		return queueIfDoneByID(txn, userID, order.EmailAccountID, order.EmailMessageID, mailbox)
 	})
 }
 

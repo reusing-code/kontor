@@ -8,26 +8,26 @@ import (
 	"github.com/google/uuid"
 )
 
-func newPendingTestAccount(t *testing.T, s *Store, action, draftsAction string) LedgerEmailAccount {
+func newPendingTestAccount(t *testing.T, s *Store, action string) LedgerEmailAccount {
 	t.Helper()
 	now := time.Now().UTC()
 	a := LedgerEmailAccount{ID: uuid.New(), Name: "Mail", IMAPHost: "h", IMAPPort: 993, Username: "u",
-		Folder: "Orders", DraftsFolder: "Kontor", ProcessedAction: action, ProcessedFolder: "Done",
-		DraftsProcessedAction: draftsAction, DraftsProcessedFolder: "Done", CreatedAt: now, UpdatedAt: now}
+		Folder: "Orders", ProcessedAction: action, ProcessedFolder: "Done", CreatedAt: now, UpdatedAt: now}
 	if err := s.CreateLedgerEmailAccount(context.Background(), "test-user", a); err != nil {
 		t.Fatalf("CreateLedgerEmailAccount: %v", err)
 	}
 	return a
 }
 
-func pendingKeys(t *testing.T, s *Store, account LedgerEmailAccount, source string) []ledgerEmailPendingEntry {
+// pendingKeys lists the pending actions of an account of testUserID.
+func pendingKeys(t *testing.T, s *Store, account LedgerEmailAccount) []ledgerEmailPendingEntry {
 	t.Helper()
-	return pendingKeysOf(t, s, "test-user", account, source)
+	return pendingKeysOf(t, s, testUserID, account)
 }
 
-func pendingKeysOf(t *testing.T, s *Store, userID string, account LedgerEmailAccount, source string) []ledgerEmailPendingEntry {
+func pendingKeysOf(t *testing.T, s *Store, userID string, account LedgerEmailAccount) []ledgerEmailPendingEntry {
 	t.Helper()
-	entries, err := s.ListLedgerEmailPending(context.Background(), userID, account.ID, source)
+	entries, err := s.ListLedgerEmailPending(context.Background(), userID, account.ID)
 	if err != nil {
 		t.Fatalf("ListLedgerEmailPending: %v", err)
 	}
@@ -43,7 +43,7 @@ func scannedOrder(account LedgerEmailAccount, key string) LedgerEmailOrder {
 func TestLedgerEmailPending_QueuedWithOrdersAndMarkers(t *testing.T) {
 	s := newTestStore(t).Store
 	ctx := context.Background()
-	account := newPendingTestAccount(t, s, EmailActionMove, EmailActionKeep)
+	account := newPendingTestAccount(t, s, EmailActionMove)
 	ref := &emailMailboxRef{UID: 7, UIDValidity: 3}
 
 	if err := s.CreateScannedLedgerEmailOrder(ctx, "test-user", scannedOrder(account, "<order/1@example.org>"), ref); err != nil {
@@ -63,7 +63,7 @@ func TestLedgerEmailPending_QueuedWithOrdersAndMarkers(t *testing.T) {
 		t.Fatalf("CreateScannedLedgerEmailOrder: %v", err)
 	}
 
-	got := pendingKeys(t, s, account, emailSourceOrders)
+	got := pendingKeysOf(t, s, "test-user", account)
 	if len(got) != 2 || got[0].Key != "<order/1@example.org>" || got[0].UID != 7 || got[0].UIDValidity != 3 ||
 		got[1].Key != "<news@example.org>" || got[1].UID != 8 {
 		t.Fatalf("pending = %+v", got)
@@ -73,89 +73,126 @@ func TestLedgerEmailPending_QueuedWithOrdersAndMarkers(t *testing.T) {
 			t.Errorf("%s has no marker", key)
 		}
 	}
-	if drafts := pendingKeys(t, s, account, emailSourceDrafts); len(drafts) != 0 {
-		t.Errorf("order actions listed for the drafts folder: %+v", drafts)
-	}
 }
 
 func TestLedgerEmailPending_NothingQueuedWhileTheActionIsKeep(t *testing.T) {
 	s := newTestStore(t).Store
 	ctx := context.Background()
-	account := newPendingTestAccount(t, s, "", EmailActionKeep)
+	account := newPendingTestAccount(t, s, "")
 	ref := &emailMailboxRef{UID: 1, UIDValidity: 1}
 	const key = "<a@example.org>"
 
 	if err := s.CreateScannedLedgerEmailOrder(ctx, "test-user", scannedOrder(account, key), ref); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.MarkLedgerEmailsProcessed(ctx, "test-user", account.ID, EmailSeenPreClass, emailProcessed{Key: "<b@example.org>", Mailbox: ref}); err != nil {
+	if err := s.MarkLedgerEmailsProcessed(ctx, "test-user", account.ID, EmailSeenNotOrder, emailProcessed{Key: "<b@example.org>", Mailbox: ref}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.RecordLedgerEmailRoutes(ctx, "test-user", account.ID, []emailRouted{{emailProcessed{Key: "<c@example.org>", Mailbox: ref}, emailRouteNone}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DecideLedgerEmailDraft(ctx, "test-user", account.ID, key, EmailDraftSeenRejected); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, "<c@example.org>", EmailLinkContract, uuid.NewString()); err != nil {
-		t.Fatal(err)
-	}
-	if got := append(pendingKeys(t, s, account, emailSourceOrders), pendingKeys(t, s, account, emailSourceDrafts)...); len(got) != 0 {
+	if got := pendingKeysOf(t, s, "test-user", account); len(got) != 0 {
 		t.Errorf("pending = %+v, want none", got)
 	}
 }
 
-func TestLedgerEmailPending_QueuedWithDraftDecisions(t *testing.T) {
+// The action waits until every result of the message is final.
+func TestLedgerEmailPending_QueuedOnlyWhenEverySideIsDone(t *testing.T) {
 	s := newTestStore(t).Store
 	ctx := context.Background()
-	account := newPendingTestAccount(t, s, EmailActionKeep, EmailActionDelete)
-	put := func(key string, uid uint32) {
+	account := newPendingTestAccount(t, s, EmailActionDelete)
+	ref := &emailMailboxRef{UID: 4, UIDValidity: 9}
+	pending := func() map[string]uint32 {
 		t.Helper()
-		if err := s.putLedgerEmailDraftMessage("test-user", account.ID, key,
-			ledgerEmailDraftMessage{MessageID: key, Subject: "S", emailMailboxRef: emailMailboxRef{UID: uid, UIDValidity: 9}}); err != nil {
+		got := map[string]uint32{}
+		for _, e := range pendingKeysOf(t, s, "test-user", account) {
+			got[e.Key] = e.UID
+		}
+		return got
+	}
+	route := func(key, r string) {
+		t.Helper()
+		if err := s.RecordLedgerEmailRoutes(ctx, "test-user", account.ID, []emailRouted{{emailProcessed{Key: key, Mailbox: ref}, r}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	put("<accepted@example.org>", 1)
-	put("<rejected@example.org>", 2)
-	put("<other-type@example.org>", 3)
+	closeEntry := func(key string) {
+		t.Helper()
+		if err := s.CloseLedgerEmailSides(ctx, "test-user", account.ID, emailProcessed{Key: key, Mailbox: ref}, emailSides{Entry: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
 
-	if linked, err := s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, "<accepted@example.org>", EmailLinkContract, uuid.NewString()); err != nil || !linked {
+	// none: done at once
+	route("<none@example.org>", emailRouteNone)
+	// both: the order alone is not enough, the entry side closes it
+	route("<both@example.org>", emailRouteBoth)
+	if err := s.CreateScannedLedgerEmailOrder(ctx, "test-user", scannedOrder(account, "<both@example.org>"), ref); err != nil {
+		t.Fatal(err)
+	}
+	if _, queued := pending()["<both@example.org>"]; queued {
+		t.Fatal("queued while the entry side is open")
+	}
+	closeEntry("<both@example.org>")
+	// entry with a draft: the pending draft holds the action until its decision
+	route("<entry@example.org>", emailRouteEntry)
+	if err := s.putLedgerEmailDraftMessage("test-user", account.ID, "<entry@example.org>",
+		ledgerEmailDraftMessage{MessageID: "<entry@example.org>", emailMailboxRef: emailMailboxRef{UID: 5, UIDValidity: 9}}); err != nil {
+		t.Fatal(err)
+	}
+	closeEntry("<entry@example.org>")
+	if _, queued := pending()["<entry@example.org>"]; queued {
+		t.Fatal("queued while its draft is pending")
+	}
+	if linked, err := s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, "<entry@example.org>", EmailLinkContract, uuid.NewString()); err != nil || !linked {
 		t.Fatalf("accept = %v, %v", linked, err)
 	}
-	if err := s.DecideLedgerEmailDraft(ctx, "test-user", account.ID, "<rejected@example.org>", EmailDraftSeenRejected); err != nil {
+	// a draft of the former drafts folder from before positions were kept,
+	// whose message the scan found in the folder (its entry side masked): the
+	// action finds it by its Message-ID
+	if err := s.putLedgerEmailDraftMessage("test-user", account.ID, "<old@example.org>", ledgerEmailDraftMessage{MessageID: "<old@example.org>"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DecideLedgerEmailDraft(ctx, "test-user", account.ID, "<other-type@example.org>", EmailDraftSeenAccepted); err != nil {
+	route("<old@example.org>", emailRouteNone)
+	if _, queued := pending()["<old@example.org>"]; queued {
+		t.Fatal("queued while its draft is pending")
+	}
+	if err := s.DecideLedgerEmailDraft(ctx, "test-user", account.ID, "<old@example.org>", EmailDraftSeenRejected); err != nil {
 		t.Fatal(err)
 	}
-	// a draft from before the mailbox position was stored: found by Message-ID later
-	if linked, err := s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, "<old@example.org>", EmailLinkContract, uuid.NewString()); err != nil || linked {
-		t.Fatalf("accept without message data = %v, %v", linked, err)
+	// an uploaded message is in no mailbox
+	route("<upload@example.org>", emailRouteEntry)
+	if err := s.putLedgerEmailDraftMessage("test-user", account.ID, "<upload@example.org>", ledgerEmailDraftMessage{Upload: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DecideLedgerEmailDraft(ctx, "test-user", account.ID, "<upload@example.org>", EmailDraftSeenRejected); err != nil {
+		t.Fatal(err)
+	}
+	// a draft of the former drafts folder whose message the order scan has
+	// not seen: its order side decides later
+	if err := s.DecideLedgerEmailDraft(ctx, "test-user", account.ID, "<legacy@example.org>", EmailDraftSeenRejected); err != nil {
+		t.Fatal(err)
 	}
 
-	got := map[string]uint32{}
-	for _, e := range pendingKeys(t, s, account, emailSourceDrafts) {
-		if e.UID != 0 && e.UIDValidity != 9 {
-			t.Errorf("%s: uidValidity = %d, want 9", e.Key, e.UIDValidity)
-		}
-		got[e.Key] = e.UID
-	}
-	want := map[string]uint32{"<accepted@example.org>": 1, "<rejected@example.org>": 2, "<other-type@example.org>": 3, "<old@example.org>": 0}
+	got := pending()
+	want := map[string]uint32{"<none@example.org>": 4, "<both@example.org>": 4, "<entry@example.org>": 5, "<old@example.org>": 0}
 	if len(got) != len(want) {
 		t.Fatalf("pending = %v, want %v", got, want)
 	}
 	for key, uid := range want {
-		if got[key] != uid {
-			t.Errorf("%s: uid = %d, want %d", key, got[key], uid)
+		if u, ok := got[key]; !ok || u != uid {
+			t.Errorf("%s: uid = %d (%v), want %d", key, u, ok, uid)
 		}
-	}
-	if orders := pendingKeys(t, s, account, emailSourceOrders); len(orders) != 0 {
-		t.Errorf("draft actions listed for the order folder: %+v", orders)
 	}
 }
 
 func TestLedgerEmailPending_FailureCountClearAndAccountDeletion(t *testing.T) {
 	s := newTestStore(t).Store
 	ctx := context.Background()
-	account := newPendingTestAccount(t, s, EmailActionMove, EmailActionMove)
+	account := newPendingTestAccount(t, s, EmailActionMove)
 	ref := &emailMailboxRef{UID: 1, UIDValidity: 1}
 	mark := func(keys ...string) {
 		t.Helper()
@@ -168,47 +205,46 @@ func TestLedgerEmailPending_FailureCountClearAndAccountDeletion(t *testing.T) {
 	mark("<a@example.org>", "<b@example.org>")
 
 	for want := 1; want <= 2; want++ {
-		if got, err := s.RecordLedgerEmailPendingFailure(ctx, "test-user", account.ID, emailSourceOrders, "<a@example.org>"); err != nil || got != want {
+		if got, err := s.RecordLedgerEmailPendingFailure(ctx, "test-user", account.ID, "<a@example.org>"); err != nil || got != want {
 			t.Fatalf("failure count = %d, %v; want %d", got, err, want)
 		}
 	}
-	if got, err := s.RecordLedgerEmailPendingFailure(ctx, "test-user", account.ID, emailSourceOrders, "<gone@example.org>"); err != nil || got != 0 {
+	if got, err := s.RecordLedgerEmailPendingFailure(ctx, "test-user", account.ID, "<gone@example.org>"); err != nil || got != 0 {
 		t.Fatalf("failure of an unknown record = %d, %v; want 0 and no new record", got, err)
 	}
-	if err := s.DeleteLedgerEmailPending(ctx, "test-user", account.ID, emailSourceOrders, "<a@example.org>"); err != nil {
+	if err := s.DeleteLedgerEmailPending(ctx, "test-user", account.ID, "<a@example.org>"); err != nil {
 		t.Fatal(err)
 	}
-	if got := pendingKeys(t, s, account, emailSourceOrders); len(got) != 1 || got[0].Key != "<b@example.org>" || got[0].Attempts != 0 {
+	if got := pendingKeysOf(t, s, "test-user", account); len(got) != 1 || got[0].Key != "<b@example.org>" || got[0].Attempts != 0 {
 		t.Fatalf("pending = %+v", got)
 	}
-
-	if err := s.DecideLedgerEmailDraft(ctx, "test-user", account.ID, "<d@example.org>", EmailDraftSeenRejected); err != nil {
-		t.Fatal(err)
-	}
-	if n, err := s.ClearLedgerEmailPending(ctx, "test-user", account.ID, emailSourceOrders); err != nil || n != 1 {
+	if n, err := s.ClearLedgerEmailPending(ctx, "test-user", account.ID); err != nil || n != 1 {
 		t.Fatalf("ClearLedgerEmailPending = %d, %v", n, err)
-	}
-	if got := pendingKeys(t, s, account, emailSourceDrafts); len(got) != 1 {
-		t.Fatalf("clearing the order folder touched the drafts folder: %+v", got)
 	}
 
 	mark("<c@example.org>")
-	other := newPendingTestAccount(t, s, EmailActionMove, EmailActionKeep)
+	if err := s.RecordLedgerEmailRoutes(ctx, "test-user", account.ID, []emailRouted{{emailProcessed{Key: "<open@example.org>", Mailbox: ref}, emailRouteBoth}}); err != nil {
+		t.Fatal(err)
+	}
+	other := newPendingTestAccount(t, s, EmailActionMove)
 	if err := s.MarkLedgerEmailsProcessed(ctx, "test-user", other.ID, EmailSeenNotOrder, emailProcessed{Key: "<c@example.org>", Mailbox: ref}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DeleteLedgerEmailAccount(ctx, "test-user", account.ID); err != nil {
 		t.Fatal(err)
 	}
-	if got := append(pendingKeys(t, s, account, emailSourceOrders), pendingKeys(t, s, account, emailSourceDrafts)...); len(got) != 0 {
+	if got := pendingKeysOf(t, s, "test-user", account); len(got) != 0 {
 		t.Errorf("pending actions survived the account: %+v", got)
 	}
-	if got := pendingKeys(t, s, other, emailSourceOrders); len(got) != 1 {
+	if _, found, err := s.GetLedgerEmailRoute(ctx, "test-user", account.ID, "<open@example.org>"); err != nil || found {
+		t.Errorf("route survived the account: %v, %v", found, err)
+	}
+	if got := pendingKeysOf(t, s, "test-user", other); len(got) != 1 {
 		t.Errorf("another account lost its pending actions: %+v", got)
 	}
 	// a scan that ends after its account was deleted queues nothing
 	mark("<late@example.org>")
-	if got := pendingKeys(t, s, account, emailSourceOrders); len(got) != 0 {
+	if got := pendingKeysOf(t, s, "test-user", account); len(got) != 0 {
 		t.Errorf("pending action for a deleted account: %+v", got)
 	}
 }

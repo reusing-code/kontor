@@ -209,6 +209,7 @@ func deleteLedgerEmailSeen(txn *badger.Txn, userID string, accountID uuid.UUID) 
 		idxLedEmailRejectPrefix(userID, accountID),
 		idxLedEmailExtractFailPrefix(userID, accountID),
 		idxLedEmailPendingPrefix(userID, accountID),
+		idxLedEmailRoutePrefix(userID, accountID),
 	}
 	for _, prefix := range prefixes {
 		it := txn.NewIterator(badger.IteratorOptions{Prefix: prefix})
@@ -240,24 +241,26 @@ func (s *Store) HasLedgerEmailSeen(_ context.Context, userID string, accountID u
 	return seen, err
 }
 
-// MarkLedgerEmailsSeen records messages that need no further processing, in
-// one transaction, and drops their extraction failure counters.
+// MarkLedgerEmailsSeen records messages whose order side needs no further
+// processing, in one transaction, and drops their extraction failure
+// counters. A message that cannot be read or is too large is done on every
+// side; after unusable answers only its order side is.
 func (s *Store) MarkLedgerEmailsSeen(ctx context.Context, userID string, accountID uuid.UUID, reason string, keys ...string) error {
 	msgs := make([]emailProcessed, 0, len(keys))
 	for _, key := range keys {
 		msgs = append(msgs, emailProcessed{Key: key})
 	}
-	return s.markLedgerEmailsSeen(ctx, userID, accountID, reason, msgs)
+	return s.markLedgerEmailsSeen(ctx, userID, accountID, reason, msgs, false)
 }
 
 // MarkLedgerEmailsProcessed is MarkLedgerEmailsSeen for messages the scan
 // dealt with as intended (not an order): in the same transaction it queues
-// the mailbox action the account has configured for its order folder.
+// the account's mailbox action for those whose results are all final.
 func (s *Store) MarkLedgerEmailsProcessed(ctx context.Context, userID string, accountID uuid.UUID, reason string, msgs ...emailProcessed) error {
-	return s.markLedgerEmailsSeen(ctx, userID, accountID, reason, msgs)
+	return s.markLedgerEmailsSeen(ctx, userID, accountID, reason, msgs, true)
 }
 
-func (s *Store) markLedgerEmailsSeen(ctx context.Context, userID string, accountID uuid.UUID, reason string, msgs []emailProcessed) error {
+func (s *Store) markLedgerEmailsSeen(ctx context.Context, userID string, accountID uuid.UUID, reason string, msgs []emailProcessed, queue bool) error {
 	if len(msgs) == 0 {
 		return nil
 	}
@@ -265,6 +268,7 @@ func (s *Store) markLedgerEmailsSeen(ctx context.Context, userID string, account
 	if err != nil {
 		return err
 	}
+	unhandled := reason == EmailSeenTooLarge || reason == EmailSeenUnreadable
 	return retryConflicts(ctx, func() error {
 		return s.e.Update(func(txn *badger.Txn) error {
 			for _, m := range msgs {
@@ -274,8 +278,23 @@ func (s *Store) markLedgerEmailsSeen(ctx context.Context, userID string, account
 				if err := deleteIfPresent(txn, idxLedEmailExtractFailKey(userID, accountID, m.Key)); err != nil {
 					return err
 				}
+				if unhandled {
+					if err := deleteIfPresent(txn, idxLedEmailRouteKey(userID, accountID, m.Key)); err != nil {
+						return err
+					}
+					continue
+				}
+				if err := closeLedgerEmailSides(txn, userID, accountID, m.Key, emailSides{Order: true}); err != nil {
+					return err
+				}
+				if !queue {
+					continue
+				}
+				if err := queueIfDoneByID(txn, userID, accountID, m.Key, m.Mailbox); err != nil {
+					return err
+				}
 			}
-			return queueLedgerEmailActions(txn, userID, accountID, emailSourceOrders, msgs)
+			return nil
 		})
 	})
 }

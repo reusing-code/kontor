@@ -42,60 +42,35 @@ type emailProcessed struct {
 	Mailbox *emailMailboxRef
 }
 
-func idxLedEmailPendingKey(userID string, accountID uuid.UUID, source, key string) []byte {
-	return []byte(fmt.Sprintf("u/%s/mod/ledger/idx/epend/%s/%s/%s", userID, accountID, source, key))
+func idxLedEmailPendingKey(userID string, accountID uuid.UUID, key string) []byte {
+	return []byte(fmt.Sprintf("u/%s/mod/ledger/idx/epend/%s/%s/%s", userID, accountID, emailSourceOrders, key))
 }
 
-func idxLedEmailPendingSourcePrefix(userID string, accountID uuid.UUID, source string) []byte {
-	return []byte(fmt.Sprintf("u/%s/mod/ledger/idx/epend/%s/%s/", userID, accountID, source))
+func idxLedEmailPendingSourcePrefix(userID string, accountID uuid.UUID) []byte {
+	return []byte(fmt.Sprintf("u/%s/mod/ledger/idx/epend/%s/%s/", userID, accountID, emailSourceOrders))
 }
 
 func idxLedEmailPendingPrefix(userID string, accountID uuid.UUID) []byte {
 	return []byte(fmt.Sprintf("u/%s/mod/ledger/idx/epend/%s/", userID, accountID))
 }
 
-// queueLedgerEmailAction records the mailbox action for a message that the
-// surrounding transaction marks as processed. Nothing is recorded while the
-// source's action is keep, so turning an action on later does not reach back
-// to messages processed before.
-func queueLedgerEmailAction(txn *badger.Txn, account LedgerEmailAccount, userID, source, key string, ref emailMailboxRef) error {
-	if action, _ := account.processedAction(source); action != EmailActionMove && action != EmailActionDelete {
+// queueLedgerEmailAction records the mailbox action for a message whose
+// results the surrounding transaction makes final (see queueIfDone). Nothing
+// is recorded while the action is keep, so turning an action on later does
+// not reach back to messages processed before.
+func queueLedgerEmailAction(txn *badger.Txn, account LedgerEmailAccount, userID, key string, ref emailMailboxRef) error {
+	if action, _ := account.processedAction(); action != EmailActionMove && action != EmailActionDelete {
 		return nil
 	}
-	return storage.SetJSON(txn, idxLedEmailPendingKey(userID, account.ID, source, key),
+	return storage.SetJSON(txn, idxLedEmailPendingKey(userID, account.ID, key),
 		ledgerEmailPending{emailMailboxRef: ref, At: time.Now().UTC()})
 }
 
-// queueLedgerEmailActions is queueLedgerEmailAction for the messages of a
-// scan; uploads (no mailbox) are left out and a deleted account queues nothing.
-func queueLedgerEmailActions(txn *badger.Txn, userID string, accountID uuid.UUID, source string, msgs []emailProcessed) error {
-	var account *LedgerEmailAccount
-	for _, m := range msgs {
-		if m.Mailbox == nil {
-			continue
-		}
-		if account == nil {
-			loaded, err := loadLedgerEmailAccount(txn, userID, accountID)
-			if errors.Is(err, storage.ErrNotFound) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			account = &loaded
-		}
-		if err := queueLedgerEmailAction(txn, *account, userID, source, m.Key, *m.Mailbox); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// ListLedgerEmailPending returns the pending mailbox actions of a source,
+// ListLedgerEmailPending returns the pending mailbox actions of an account,
 // oldest first.
-func (s *Store) ListLedgerEmailPending(_ context.Context, userID string, accountID uuid.UUID, source string) ([]ledgerEmailPendingEntry, error) {
+func (s *Store) ListLedgerEmailPending(_ context.Context, userID string, accountID uuid.UUID) ([]ledgerEmailPendingEntry, error) {
 	var entries []ledgerEmailPendingEntry
-	prefix := idxLedEmailPendingSourcePrefix(userID, accountID, source)
+	prefix := idxLedEmailPendingSourcePrefix(userID, accountID)
 	err := s.e.View(func(txn *badger.Txn) error {
 		return storage.IteratePrefix(txn, prefix, func(key, val []byte) error {
 			entry := ledgerEmailPendingEntry{Key: strings.TrimPrefix(string(key), string(prefix))}
@@ -114,20 +89,20 @@ func (s *Store) ListLedgerEmailPending(_ context.Context, userID string, account
 }
 
 // DeleteLedgerEmailPending drops a pending action: done or given up.
-func (s *Store) DeleteLedgerEmailPending(_ context.Context, userID string, accountID uuid.UUID, source, key string) error {
+func (s *Store) DeleteLedgerEmailPending(_ context.Context, userID string, accountID uuid.UUID, key string) error {
 	return s.e.Update(func(txn *badger.Txn) error {
-		return deleteIfPresent(txn, idxLedEmailPendingKey(userID, accountID, source, key))
+		return deleteIfPresent(txn, idxLedEmailPendingKey(userID, accountID, key))
 	})
 }
 
 // RecordLedgerEmailPendingFailure counts a mailbox action the server refused
 // and returns the new count; 0 when the record no longer exists.
-func (s *Store) RecordLedgerEmailPendingFailure(ctx context.Context, userID string, accountID uuid.UUID, source, key string) (int, error) {
+func (s *Store) RecordLedgerEmailPendingFailure(ctx context.Context, userID string, accountID uuid.UUID, key string) (int, error) {
 	attempts := 0
 	err := retryConflicts(ctx, func() error {
 		attempts = 0
 		return s.e.Update(func(txn *badger.Txn) error {
-			dbKey := idxLedEmailPendingKey(userID, accountID, source, key)
+			dbKey := idxLedEmailPendingKey(userID, accountID, key)
 			var pending ledgerEmailPending
 			err := storage.GetJSON(txn, dbKey, &pending)
 			if errors.Is(err, storage.ErrNotFound) {
@@ -144,13 +119,13 @@ func (s *Store) RecordLedgerEmailPendingFailure(ctx context.Context, userID stri
 	return attempts, err
 }
 
-// ClearLedgerEmailPending drops all pending actions of a source and returns
+// ClearLedgerEmailPending drops all pending actions of an account and returns
 // how many there were.
-func (s *Store) ClearLedgerEmailPending(_ context.Context, userID string, accountID uuid.UUID, source string) (int, error) {
+func (s *Store) ClearLedgerEmailPending(_ context.Context, userID string, accountID uuid.UUID) (int, error) {
 	count := 0
 	err := s.e.Update(func(txn *badger.Txn) error {
 		var keys [][]byte
-		if err := storage.IteratePrefix(txn, idxLedEmailPendingSourcePrefix(userID, accountID, source), func(key, _ []byte) error {
+		if err := storage.IteratePrefix(txn, idxLedEmailPendingSourcePrefix(userID, accountID), func(key, _ []byte) error {
 			keys = append(keys, key)
 			return nil
 		}); err != nil {

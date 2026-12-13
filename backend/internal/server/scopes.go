@@ -123,7 +123,6 @@ var routeRules = map[string]middleware.Rule{
 	"POST /api/v1/ledger/email-accounts/folders":                          middleware.RuleDenied,
 	"POST /api/v1/ledger/email-accounts/{emailAccountId}/scan":            middleware.RuleDenied,
 	"POST /api/v1/ledger/email-accounts/{emailAccountId}/test":            middleware.RuleDenied,
-	"POST /api/v1/ledger/email-drafts/run":                                middleware.RuleDenied,
 	"POST /api/v1/ledger/email-orders/{emailOrderId}/link":                middleware.RuleDenied,
 	"POST /api/v1/ledger/email-orders/{emailOrderId}/reject":              middleware.RuleDenied,
 	"POST /api/v1/ledger/imports/preview":                                 middleware.RuleDenied,

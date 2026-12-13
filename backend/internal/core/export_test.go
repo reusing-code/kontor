@@ -219,7 +219,7 @@ func seedAllModules(t *testing.T, h *exportHarness) seededData {
 	d.emailAccount = ledger.LedgerEmailAccount{
 		ID: uuid.New(), Name: "Mailbox", IMAPHost: "imap.example.com", IMAPPort: 993,
 		Username: "user", EncryptedPassword: "super-secret-ciphertext", Security: ledger.EmailSecurityTLS,
-		Folder: "Orders", PreClassify: true, CreatedAt: now, UpdatedAt: now,
+		Folder: "Orders", ProcessedAction: ledger.EmailActionMove, ProcessedFolder: "Done", CreatedAt: now, UpdatedAt: now,
 	}
 	if err := h.ledger.Store().CreateLedgerEmailAccount(ctx, exportTestUser, d.emailAccount); err != nil {
 		t.Fatalf("creating email account: %v", err)
@@ -391,8 +391,8 @@ func TestExportImport_FullRoundTrip(t *testing.T) {
 	if emailAccount.EncryptedPassword != "" {
 		t.Error("restored email account must not regain a password")
 	}
-	if emailAccount.Folder != "Orders" || !emailAccount.PreClassify {
-		t.Errorf("restored email account folder = %q, preClassify = %v", emailAccount.Folder, emailAccount.PreClassify)
+	if emailAccount.Folder != "Orders" || emailAccount.ProcessedAction != ledger.EmailActionMove || emailAccount.ProcessedFolder != "Done" {
+		t.Errorf("restored email account folder = %q, action = %q, target = %q", emailAccount.Folder, emailAccount.ProcessedAction, emailAccount.ProcessedFolder)
 	}
 	order, err := dst.ledger.Store().GetLedgerEmailOrder(ctx, exportTestUser, data.emailOrder.ID)
 	if err != nil {
@@ -484,8 +484,8 @@ func TestImport_LedgerExportWithoutEmailSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("restored email account missing: %v", err)
 	}
-	if account.Folder != "" || account.PreClassify {
-		t.Errorf("legacy account folder = %q, preClassify = %v, want zero values", account.Folder, account.PreClassify)
+	if account.Folder != "" {
+		t.Errorf("legacy account folder = %q, want empty", account.Folder)
 	}
 	order, err := dst.ledger.Store().GetLedgerEmailOrder(ctx, exportTestUser, data.emailOrder.ID)
 	if err != nil {

@@ -29,8 +29,11 @@ const (
 )
 
 const (
-	EmailSeenNotOrder   = "not_order"
+	EmailSeenNotOrder = "not_order"
+	// EmailSeenPreClass is the marker of the former pre-classification; it
+	// stays valid for messages marked before the router replaced it.
 	EmailSeenPreClass   = "preclass"
+	EmailSeenRoutedOut  = "routed_out"
 	EmailSeenTooLarge   = "too_large"
 	EmailSeenUnreadable = "unreadable"
 	EmailSeenUnusable   = "unusable"
@@ -63,18 +66,11 @@ type LedgerEmailAccount struct {
 	// EmailSecurityTLS.
 	Security EmailSecurity `json:"security"`
 	Folder   string        `json:"folder"`
-	// DraftsFolder is the optional folder whose messages are proposed as
-	// drafts in the draft inbox; it differs from Folder.
-	DraftsFolder string `json:"draftsFolder,omitempty"`
 	// ProcessedAction is what happens in the mailbox to a message of Folder
-	// once it is processed (EmailActionKeep when empty); ProcessedFolder is
-	// the target of EmailActionMove. DraftsProcessed* are the same for
-	// DraftsFolder.
+	// once every result of it is final (EmailActionKeep when empty);
+	// ProcessedFolder is the target of EmailActionMove.
 	ProcessedAction       string     `json:"processedAction,omitempty"`
 	ProcessedFolder       string     `json:"processedFolder,omitempty"`
-	DraftsProcessedAction string     `json:"draftsProcessedAction,omitempty"`
-	DraftsProcessedFolder string     `json:"draftsProcessedFolder,omitempty"`
-	PreClassify           bool       `json:"preClassify"`
 	ScanSince             string     `json:"scanSince"`
 	LastScanAt            *time.Time `json:"lastScanAt,omitempty"`
 	LastScanAttemptAt     *time.Time `json:"lastScanAttemptAt,omitempty"`
@@ -97,12 +93,8 @@ type storableLedgerEmailAccount struct {
 	EncryptedPassword     string        `json:"encryptedPassword"`
 	Security              EmailSecurity `json:"security,omitempty"`
 	Folder                string        `json:"folder"`
-	DraftsFolder          string        `json:"draftsFolder,omitempty"`
 	ProcessedAction       string        `json:"processedAction,omitempty"`
 	ProcessedFolder       string        `json:"processedFolder,omitempty"`
-	DraftsProcessedAction string        `json:"draftsProcessedAction,omitempty"`
-	DraftsProcessedFolder string        `json:"draftsProcessedFolder,omitempty"`
-	PreClassify           bool          `json:"preClassify"`
 	ScanSince             string        `json:"scanSince"`
 	LastScanAt            *time.Time    `json:"lastScanAt,omitempty"`
 	LastScanAttemptAt     *time.Time    `json:"lastScanAttemptAt,omitempty"`
@@ -148,17 +140,15 @@ type LedgerEmailScanState struct {
 }
 
 type LedgerEmailAccountInput struct {
-	Name         string        `json:"name"`
-	IMAPHost     string        `json:"imapHost"`
-	IMAPPort     int           `json:"imapPort"`
-	Username     string        `json:"username"`
-	Password     string        `json:"password,omitempty"`
-	Security     EmailSecurity `json:"security"`
-	Folder       string        `json:"folder"`
-	DraftsFolder string        `json:"draftsFolder"`
+	Name     string        `json:"name"`
+	IMAPHost string        `json:"imapHost"`
+	IMAPPort int           `json:"imapPort"`
+	Username string        `json:"username"`
+	Password string        `json:"password,omitempty"`
+	Security EmailSecurity `json:"security"`
+	Folder   string        `json:"folder"`
 	EmailProcessedActions
-	PreClassify bool   `json:"preClassify"`
-	ScanSince   string `json:"scanSince"`
+	ScanSince string `json:"scanSince"`
 }
 
 // LedgerEmailFoldersInput holds the connection as entered in the account
@@ -274,7 +264,7 @@ func validImportedEmailAccount(e exportedEmailAccount) (LedgerEmailAccount, bool
 	if validateIMAPConnection(a.IMAPHost, &port, &a.Security, a.Username, "") != nil {
 		return LedgerEmailAccount{}, false
 	}
-	for _, folder := range []string{a.Folder, a.DraftsFolder, a.ProcessedFolder, a.DraftsProcessedFolder} {
+	for _, folder := range []string{a.Folder, a.ProcessedFolder} {
 		if strings.IndexFunc(folder, unicode.IsControl) >= 0 {
 			return LedgerEmailAccount{}, false
 		}
@@ -283,17 +273,15 @@ func validImportedEmailAccount(e exportedEmailAccount) (LedgerEmailAccount, bool
 }
 
 type LedgerEmailAccountUpdateInput struct {
-	Name         string        `json:"name"`
-	IMAPHost     string        `json:"imapHost"`
-	IMAPPort     int           `json:"imapPort"`
-	Username     string        `json:"username"`
-	Password     *string       `json:"password,omitempty"`
-	Security     EmailSecurity `json:"security"`
-	Folder       string        `json:"folder"`
-	DraftsFolder string        `json:"draftsFolder"`
+	Name     string        `json:"name"`
+	IMAPHost string        `json:"imapHost"`
+	IMAPPort int           `json:"imapPort"`
+	Username string        `json:"username"`
+	Password *string       `json:"password,omitempty"`
+	Security EmailSecurity `json:"security"`
+	Folder   string        `json:"folder"`
 	EmailProcessedActions
-	PreClassify bool   `json:"preClassify"`
-	ScanSince   string `json:"scanSince"`
+	ScanSince string `json:"scanSince"`
 }
 
 type LedgerEmailOrderItem struct {
@@ -354,10 +342,14 @@ type LedgerEmailOrderLinkInput struct {
 }
 
 type LedgerEmailScanResult struct {
-	EmailsScanned int                `json:"emailsScanned"`
-	OrdersFound   int                `json:"ordersFound"`
-	OrdersNew     int                `json:"ordersNew"`
-	OrdersLinked  int                `json:"ordersLinked"`
+	EmailsScanned int `json:"emailsScanned"`
+	OrdersFound   int `json:"ordersFound"`
+	OrdersNew     int `json:"ordersNew"`
+	OrdersLinked  int `json:"ordersLinked"`
+	// DraftsCreated counts the drafts the entry side proposed in the draft
+	// inbox; RoutedOut the messages the router itself sent to none.
+	DraftsCreated int                `json:"draftsCreated"`
+	RoutedOut     int                `json:"routedOut"`
 	Warnings      []string           `json:"warnings,omitempty"`
 	Orders        []LedgerEmailOrder `json:"orders,omitempty"`
 	Partial       bool               `json:"partial,omitempty"`
@@ -385,22 +377,6 @@ func normalizeEmailFolder(folder string) (string, error) {
 	return folder, nil
 }
 
-// normalizeEmailDraftsFolder validates the optional drafts folder, which
-// must not be the folder scanned for orders.
-func normalizeEmailDraftsFolder(draftsFolder, folder string) (string, error) {
-	if strings.TrimSpace(draftsFolder) == "" {
-		return "", nil
-	}
-	draftsFolder, err := normalizeEmailFolder(draftsFolder)
-	if err != nil {
-		return "", errors.New("draftsFolder is invalid")
-	}
-	if draftsFolder == folder {
-		return "", errors.New("draftsFolder must differ from folder")
-	}
-	return draftsFolder, nil
-}
-
 // Actions for processed messages of a folder.
 const (
 	EmailActionKeep   = "keep"
@@ -409,33 +385,21 @@ const (
 )
 
 // EmailProcessedActions are the account fields that say what happens in the
-// mailbox to processed messages, per scanned folder.
+// mailbox to processed messages.
 type EmailProcessedActions struct {
-	ProcessedAction       string `json:"processedAction"`
-	ProcessedFolder       string `json:"processedFolder"`
-	DraftsProcessedAction string `json:"draftsProcessedAction"`
-	DraftsProcessedFolder string `json:"draftsProcessedFolder"`
+	ProcessedAction string `json:"processedAction"`
+	ProcessedFolder string `json:"processedFolder"`
 }
 
-// normalize validates the actions against the (already normalised) scanned
-// folders. A move target must be neither of them: a processed message moved
-// into the other scanned folder would be picked up by the other pipeline.
-func (p *EmailProcessedActions) normalize(folder, draftsFolder string) error {
+// normalize validates the action against the (already normalised) folder. A
+// move target must not be the folder itself.
+func (p *EmailProcessedActions) normalize(folder string) error {
 	var err error
-	if p.ProcessedAction, p.ProcessedFolder, err = normalizeEmailProcessedAction("processed", p.ProcessedAction, p.ProcessedFolder, folder, draftsFolder); err != nil {
-		return err
-	}
-	if draftsFolder == "" {
-		p.DraftsProcessedAction, p.DraftsProcessedFolder = EmailActionKeep, ""
-		return nil
-	}
-	p.DraftsProcessedAction, p.DraftsProcessedFolder, err = normalizeEmailProcessedAction("draftsProcessed", p.DraftsProcessedAction, p.DraftsProcessedFolder, folder, draftsFolder)
+	p.ProcessedAction, p.ProcessedFolder, err = normalizeEmailProcessedAction(p.ProcessedAction, p.ProcessedFolder, folder)
 	return err
 }
 
-// normalizeEmailProcessedAction names the fields in its errors as
-// prefix+"Action" and prefix+"Folder".
-func normalizeEmailProcessedAction(prefix, action, target, folder, draftsFolder string) (string, string, error) {
+func normalizeEmailProcessedAction(action, target, folder string) (string, string, error) {
 	switch action = strings.TrimSpace(action); action {
 	case "", EmailActionKeep:
 		return EmailActionKeep, "", nil
@@ -443,53 +407,38 @@ func normalizeEmailProcessedAction(prefix, action, target, folder, draftsFolder 
 		return EmailActionDelete, "", nil
 	case EmailActionMove:
 	default:
-		return "", "", errors.New(prefix + "Action is invalid")
+		return "", "", errors.New("processedAction is invalid")
 	}
 	if strings.TrimSpace(target) == "" {
-		return "", "", errors.New(prefix + "Folder is required")
+		return "", "", errors.New("processedFolder is required")
 	}
 	target, err := normalizeEmailFolder(target)
 	if err != nil {
-		return "", "", errors.New(prefix + "Folder is invalid")
+		return "", "", errors.New("processedFolder is invalid")
 	}
-	if target == folder || target == draftsFolder {
-		return "", "", errors.New(prefix + "Folder must differ from folder and draftsFolder")
+	if target == folder {
+		return "", "", errors.New("processedFolder must differ from folder")
 	}
 	return EmailActionMove, target, nil
 }
 
-// apply copies the validated actions to the account.
+// apply copies the validated action to the account.
 func (p EmailProcessedActions) apply(a *LedgerEmailAccount) {
 	a.ProcessedAction, a.ProcessedFolder = p.ProcessedAction, p.ProcessedFolder
-	a.DraftsProcessedAction, a.DraftsProcessedFolder = p.DraftsProcessedAction, p.DraftsProcessedFolder
 }
 
-// Email sources of an account: the folder scanned for orders and the folder
-// of the Kontor inbox.
-const (
-	emailSourceOrders = "o"
-	emailSourceDrafts = "d"
-)
+// emailSourceOrders is the segment of the account's folder in the pending
+// action keys (idx/epend/{accountId}/o/{key}).
+const emailSourceOrders = "o"
 
-// processedAction returns the action for processed messages of a source and
-// its move target.
-func (a LedgerEmailAccount) processedAction(source string) (action, target string) {
+// processedAction returns the action for processed messages and its move
+// target.
+func (a LedgerEmailAccount) processedAction() (action, target string) {
 	action, target = a.ProcessedAction, a.ProcessedFolder
-	if source == emailSourceDrafts {
-		action, target = a.DraftsProcessedAction, a.DraftsProcessedFolder
-	}
 	if action == "" {
 		action = EmailActionKeep
 	}
 	return action, target
-}
-
-// sourceFolder is the scanned folder of a source.
-func (a LedgerEmailAccount) sourceFolder(source string) string {
-	if source == emailSourceDrafts {
-		return a.DraftsFolder
-	}
-	return a.Folder
 }
 
 func (a *LedgerEmailAccountInput) Validate() error {
@@ -503,10 +452,7 @@ func (a *LedgerEmailAccountInput) Validate() error {
 		return err
 	}
 	a.Folder = folder
-	if a.DraftsFolder, err = normalizeEmailDraftsFolder(a.DraftsFolder, folder); err != nil {
-		return err
-	}
-	if err := a.normalize(folder, a.DraftsFolder); err != nil {
+	if err := a.normalize(folder); err != nil {
 		return err
 	}
 	if a.Name == "" {
@@ -543,10 +489,7 @@ func (a *LedgerEmailAccountUpdateInput) Validate() error {
 		return err
 	}
 	a.Folder = folder
-	if a.DraftsFolder, err = normalizeEmailDraftsFolder(a.DraftsFolder, folder); err != nil {
-		return err
-	}
-	if err := a.normalize(folder, a.DraftsFolder); err != nil {
+	if err := a.normalize(folder); err != nil {
 		return err
 	}
 	if a.Password != nil {

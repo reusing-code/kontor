@@ -128,7 +128,7 @@ func newPipelineTest(t *testing.T, fake *llmtest.Fake) *pipelineTest {
 	}
 	logs := &bytes.Buffer{}
 	logger := slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	return &pipelineTest{svc: NewEmailService(s.Store, fake, nil, logger), store: s, fake: fake, account: account, logs: logs}
+	return &pipelineTest{svc: NewEmailService(s.Store, routeAll(fake, emailRouteOrder), nil, logger), store: s, fake: fake, account: account, logs: logs}
 }
 
 func (p *pipelineTest) upload(t *testing.T, names ...string) (LedgerEmailScanResult, error) {
@@ -167,7 +167,7 @@ func imapMessage(t *testing.T, name string, uid int) emailMessage {
 
 func (p *pipelineTest) process(ctx context.Context, msgs ...emailMessage) (LedgerEmailScanResult, error) {
 	result := newScanResult()
-	err := p.svc.processMessages(ctx, testUserID, p.account, msgs, false, &result)
+	err := p.svc.processMessages(ctx, testUserID, p.account, msgs, &result)
 	return result, err
 }
 
@@ -903,7 +903,7 @@ func TestScanHandler_ScanResultDoesNotRevertAccountEditsMadeDuringTheScan(t *tes
 	var account LedgerEmailAccount
 	fake := &llmtest.Fake{Func: func(llm.Request) (json.RawMessage, error) {
 		edited := account
-		edited.Folder, edited.PreClassify = "Edited", true
+		edited.Folder, edited.ScanSince = "Edited", "2026-02-02"
 		if err := s.UpdateLedgerEmailAccount(context.Background(), testUserID, edited); err != nil {
 			t.Errorf("concurrent edit: %v", err)
 		}
@@ -920,7 +920,7 @@ func TestScanHandler_ScanResultDoesNotRevertAccountEditsMadeDuringTheScan(t *tes
 		t.Fatalf("status = %d, body: %s", rec.Code, rec.Body.String())
 	}
 	stored, err := s.GetLedgerEmailAccount(context.Background(), testUserID, account.ID)
-	if err != nil || stored.Folder != "Edited" || !stored.PreClassify || stored.LastScanStatusMessage != "Processed uploaded email messages" {
+	if err != nil || stored.Folder != "Edited" || stored.ScanSince != "2026-02-02" || stored.LastScanStatusMessage != "Processed uploaded email messages" {
 		t.Errorf("account = %+v, err = %v", stored, err)
 	}
 }

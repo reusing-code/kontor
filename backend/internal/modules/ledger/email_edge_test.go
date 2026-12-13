@@ -215,33 +215,39 @@ func TestPipeline_RegexMetacharactersInMerchantMatchLiterally(t *testing.T) {
 	}
 }
 
-func TestPreClassify_OutOfRangeAndDuplicateIndicesFailOpenInThePipeline(t *testing.T) {
-	fake := preClassFake(func(llm.Request) (json.RawMessage, error) {
-		return json.Marshal(preClassification{Verdicts: []preClassVerdict{
-			{Index: 0, LooksLikeOrder: false},
-			{Index: -3, LooksLikeOrder: false},
-			{Index: 99, LooksLikeOrder: false},
-			{Index: 1, LooksLikeOrder: false},
-			{Index: 1, LooksLikeOrder: true},
-			{Index: 3, LooksLikeOrder: false},
+func TestRouter_OutOfRangeAndDuplicateIndicesFailOpenInThePipeline(t *testing.T) {
+	routes := 0
+	fake := &llmtest.Fake{Func: func(req llm.Request) (json.RawMessage, error) {
+		if req.Operation != operationEmailRoute {
+			return json.Marshal(goldenOrders[0].extraction())
+		}
+		routes++
+		return json.Marshal(emailRouting{Verdicts: []emailRouteVerdict{
+			{Index: 0, Route: "none"},
+			{Index: -3, Route: "none"},
+			{Index: 99, Route: "none"},
+			{Index: 1, Route: "none"},
+			{Index: 1, Route: "order"},
+			{Index: 3, Route: "none"},
 		}})
-	})
+	}}
 	p := newPipelineTest(t, fake)
-	result, err := p.processPre(context.Background(), true, syntheticMessages(4)...)
+	p.svc = NewEmailService(p.store.Store, fake, nil, nil)
+	result, err := p.process(context.Background(), syntheticMessages(4)...)
 	if err != nil || result.Partial {
 		t.Fatalf("err = %v, partial = %v", err, result.Partial)
 	}
-	preclass, extract := countOps(fake)
-	// 1 conflicts (kept), 2 and 4 are unanswered (kept), only 3 is rejected.
-	if preclass != 1 || extract != 3 || result.OrdersNew != 3 {
-		t.Fatalf("preclass = %d, extract = %d, orders = %d", preclass, extract, result.OrdersNew)
+	// 1 is a duplicate and 2 and 4 are unanswered (both, without the entry
+	// side: order); only 3 is routed out.
+	if routes != 1 || len(fake.Requests()) != 4 || result.OrdersNew != 3 || result.RoutedOut != 1 {
+		t.Fatalf("routes = %d, requests = %d, result = %+v", routes, len(fake.Requests()), result)
 	}
 	if !p.seen(t, "<msg-3@example.com>") {
-		t.Error("the one clearly rejected message must be marked")
+		t.Error("the one message routed none must be marked")
 	}
 	for _, key := range []string{"<msg-1@example.com>", "<msg-2@example.com>", "<msg-4@example.com>"} {
 		if p.seen(t, key) {
-			t.Errorf("%s was marked as pre-classified", key)
+			t.Errorf("%s was marked as routed out", key)
 		}
 	}
 }

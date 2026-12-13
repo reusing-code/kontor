@@ -12,7 +12,7 @@ func newDraftTestAccount(t *testing.T, s *Store, name string) LedgerEmailAccount
 	t.Helper()
 	now := time.Now().UTC()
 	a := LedgerEmailAccount{ID: uuid.New(), Name: name, IMAPHost: "h", IMAPPort: 993, Username: "u",
-		Folder: "Orders", DraftsFolder: "Kontor", CreatedAt: now, UpdatedAt: now}
+		Folder: "Orders", CreatedAt: now, UpdatedAt: now}
 	if err := s.CreateLedgerEmailAccount(context.Background(), "test-user", a); err != nil {
 		t.Fatalf("CreateLedgerEmailAccount: %v", err)
 	}

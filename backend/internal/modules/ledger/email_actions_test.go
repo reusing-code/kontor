@@ -84,7 +84,7 @@ func newOrderActionTest(t *testing.T, action string, mails ...string) *orderActi
 			ExternalOrderID: "A-1", OrderDate: "2026-11-02", TotalMinor: 1249, Currency: "EUR"})
 	}}
 	logs := &bytes.Buffer{}
-	svc := NewEmailService(s, model, nil, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	svc := NewEmailService(s, routeAll(model, emailRouteOrder), nil, slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	return &orderActionTest{svc: svc, store: s, imap: fake, llm: model, account: account, logs: logs}
 }
 
@@ -99,7 +99,7 @@ func (x *orderActionTest) scan(t *testing.T) LedgerEmailScanResult {
 
 func (x *orderActionTest) pending(t *testing.T) []ledgerEmailPendingEntry {
 	t.Helper()
-	return pendingKeysOf(t, x.store, testUserID, x.account, emailSourceOrders)
+	return pendingKeysOf(t, x.store, testUserID, x.account)
 }
 
 func (x *orderActionTest) assertOrders(t *testing.T, want int) {
@@ -308,7 +308,7 @@ func (d *drainTest) drain(t *testing.T) []string {
 		t.Fatalf("openMailbox: %v", err)
 	}
 	defer client.Close()
-	warnings, err := d.actions.drain(context.Background(), client, testUserID, d.account.ID, emailSourceOrders)
+	warnings, err := d.actions.drain(context.Background(), client, testUserID, d.account.ID)
 	if err != nil {
 		t.Fatalf("drain: %v", err)
 	}
@@ -460,76 +460,29 @@ func TestEmailActions_FollowTheCurrentSetting(t *testing.T) {
 	})
 }
 
-// draftActionTest decides email drafts through the hooks of an account whose
-// drafts folder has an action; "Done" and "Trash" exist on the server.
-type draftActionTest struct {
-	*emailDraftTest
-	hooks EmailDraftHooks
-}
-
-func newDraftActionTest(t *testing.T, action string, mails ...string) *draftActionTest {
+// newDraftActionTest is a merged scan whose account has the action; every
+// mail is routed entry and classified as nothing, so it becomes a none draft.
+func newDraftActionTest(t *testing.T, action string, mails ...string) *emailScanTest {
 	t.Helper()
-	env := newEmailDraftTest(t, mails...)
-	env.imap.addFolder("Done")
-	env.imap.addFolder("Trash")
-	account, err := env.store.ModifyLedgerEmailAccount(context.Background(), testUserID, env.account.ID, func(a *LedgerEmailAccount) {
-		a.DraftsProcessedAction = action
-		if action == EmailActionMove {
-			a.DraftsProcessedFolder = "Done"
-		}
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	env.account = account
-	logger := slog.New(slog.NewTextHandler(env.logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	actions := newEmailActions(env.store, logger)
-	actions.setEncryptionKey(env.pipeline.encryptionKey)
-	env.pipeline.actions = actions
-	return &draftActionTest{emailDraftTest: env, hooks: EmailDraftHooks{store: env.store, logger: logger, actions: actions}}
+	env := newEmailScanTest(t, mails...)
+	env.setAction(t, action)
+	env.route = func(routeLine) string { return emailRouteEntry }
+	return env
 }
 
-// propose runs the pipeline once with "none" answers and returns the drafts
-// by the Message-ID local part of plainMail.
-func (x *draftActionTest) propose(t *testing.T, n int) map[string]drafts.Draft {
+// propose scans once and returns the drafts by the Message-ID local part.
+func propose(t *testing.T, x *emailScanTest, n int) map[string]drafts.Draft {
 	t.Helper()
 	for range n {
-		x.llm.Push(noneClassification())
+		x.pushClassification(noneClassification())
 	}
-	if res := x.run(t); res.Created != n || len(res.Warnings) != 0 {
-		t.Fatalf("run = %+v, want %d drafts", res, n)
+	if res := x.scan(t); res.DraftsCreated != n || len(res.Warnings) != 0 {
+		t.Fatalf("scan = %+v, want %d drafts", res, n)
 	}
-	out := map[string]drafts.Draft{}
-	for _, d := range x.pending(t) {
-		_, key, _ := parseEmailDraftRef(d.Source.Ref)
-		out[strings.TrimSuffix(strings.TrimPrefix(key, "<"), "@example.org>")] = d
-	}
-	return out
+	return x.pendingByID(t)
 }
 
-func (x *draftActionTest) accept(t *testing.T, d drafts.Draft, entityType string) {
-	t.Helper()
-	warnings, err := x.hooks.OnAccept(context.Background(), testUserID, d, drafts.AcceptInput{EntityType: entityType, EntityID: uuid.NewString()})
-	if err != nil || len(warnings) != 0 {
-		t.Fatalf("OnAccept = %q, %v", warnings, err)
-	}
-}
-
-func (x *draftActionTest) reject(t *testing.T, d drafts.Draft) {
-	t.Helper()
-	if warnings := x.hooks.OnReject(context.Background(), testUserID, d); len(warnings) != 0 {
-		t.Fatalf("OnReject = %q", warnings)
-	}
-}
-
-func (x *draftActionTest) wait() { x.hooks.actions.wg.Wait() }
-
-func (x *draftActionTest) pendingActions(t *testing.T) []ledgerEmailPendingEntry {
-	t.Helper()
-	return pendingKeysOf(t, x.store, testUserID, x.account, emailSourceDrafts)
-}
-
-func (x *draftActionTest) assertDecided(t *testing.T, ids ...string) {
+func assertDecided(t *testing.T, x *emailScanTest, ids ...string) {
 	t.Helper()
 	for _, id := range ids {
 		key := fmt.Sprintf("<%s@example.org>", id)
@@ -544,26 +497,27 @@ func TestEmailDraftDecisions_MoveTheMessage(t *testing.T) {
 		t.Run(capabilities, func(t *testing.T) {
 			x := newDraftActionTest(t, EmailActionMove, plainMail("a", "Contract"), plainMail("b", "Bill"), plainMail("c", "Notice"), plainMail("d", "Open"))
 			x.imap.capabilities = capabilities
-			found := x.propose(t, 4)
-			x.accept(t, found["a"], drafts.TargetContract)
-			x.accept(t, found["b"], drafts.TargetVehicle) // a type emails are not linked to
+			found := propose(t, x, 4)
+			// a pending draft keeps its message where it is
+			assertFolder(t, x.imap, "Orders", 4)
+			x.accept(t, found["a"], drafts.TargetContract, uuid.NewString())
+			x.accept(t, found["b"], drafts.TargetVehicle, uuid.NewString()) // a type emails are not linked to
 			x.reject(t, found["c"])
-			x.wait()
+			x.waitForActions()
 
-			// the undecided message stays
-			if got := x.imap.uids(draftTestFolder); !slices.Equal(got, []uint32{4}) {
-				t.Errorf("%s = %v, want [4]", draftTestFolder, got)
+			if got := x.imap.uids("Orders"); !slices.Equal(got, []uint32{4}) {
+				t.Errorf("Orders = %v, want [4]", got)
 			}
 			assertFolder(t, x.imap, "Done", 3)
-			x.assertDecided(t, "a", "b", "c")
+			assertDecided(t, x, "a", "b", "c")
 			if got := x.pendingActions(t); len(got) != 0 {
 				t.Errorf("pending = %+v", got)
 			}
 			if got := x.imap.sent("EXPUNGE"); len(got) != 0 {
 				t.Errorf("plain EXPUNGE sent: %q", got)
 			}
-			if res := x.run(t); res.Created != 0 || len(res.Warnings) != 0 {
-				t.Errorf("next pass = %+v", res)
+			if res := x.scan(t); res.DraftsCreated != 0 || len(res.Warnings) != 0 {
+				t.Errorf("next scan = %+v", res)
 			}
 		})
 	}
@@ -573,20 +527,20 @@ func TestEmailDraftDecisions_DeleteTheMessage(t *testing.T) {
 	t.Run("to the trash folder", func(t *testing.T) {
 		x := newDraftActionTest(t, EmailActionDelete, plainMail("a", "Contract"), plainMail("b", "Bill"))
 		x.imap.listLines = []string{trashListLine}
-		found := x.propose(t, 2)
-		x.accept(t, found["a"], drafts.TargetContract)
+		found := propose(t, x, 2)
+		x.accept(t, found["a"], drafts.TargetContract, uuid.NewString())
 		x.reject(t, found["b"])
-		x.wait()
-		assertFolder(t, x.imap, draftTestFolder, 0)
+		x.waitForActions()
+		assertFolder(t, x.imap, "Orders", 0)
 		assertFolder(t, x.imap, "Trash", 2)
 	})
 	t.Run("expunged without a trash folder", func(t *testing.T) {
 		x := newDraftActionTest(t, EmailActionDelete, plainMail("a", "Contract"), plainMail("b", "Bill"))
-		found := x.propose(t, 2)
-		x.accept(t, found["a"], drafts.TargetContract)
+		found := propose(t, x, 2)
+		x.accept(t, found["a"], drafts.TargetContract, uuid.NewString())
 		x.reject(t, found["b"])
-		x.wait()
-		assertFolder(t, x.imap, draftTestFolder, 0)
+		x.waitForActions()
+		assertFolder(t, x.imap, "Orders", 0)
 		assertFolder(t, x.imap, "Trash", 0)
 		if got := x.imap.sent("EXPUNGE"); len(got) != 0 {
 			t.Errorf("plain EXPUNGE sent: %q", got)
@@ -596,16 +550,16 @@ func TestEmailDraftDecisions_DeleteTheMessage(t *testing.T) {
 
 func TestEmailDraftDecisions_KeepNeverTouchesTheMailbox(t *testing.T) {
 	x := newDraftActionTest(t, EmailActionKeep, plainMail("a", "Contract"), plainMail("b", "Bill"))
-	found := x.propose(t, 2)
-	logins := len(x.imap.sent("SELECT"))
-	x.accept(t, found["a"], drafts.TargetContract)
+	found := propose(t, x, 2)
+	selects := len(x.imap.sent("SELECT"))
+	x.accept(t, found["a"], drafts.TargetContract, uuid.NewString())
 	x.reject(t, found["b"])
-	x.wait()
-	if got := len(x.imap.sent("SELECT")); got != logins {
-		t.Errorf("a decision opened the mailbox %d time(s)", got-logins)
+	x.waitForActions()
+	if got := len(x.imap.sent("SELECT")); got != selects {
+		t.Errorf("a decision opened the mailbox %d time(s)", got-selects)
 	}
 	assertNoMailboxWrites(t, x.imap)
-	x.assertDecided(t, "a", "b")
+	assertDecided(t, x, "a", "b")
 	if got := x.pendingActions(t); len(got) != 0 {
 		t.Errorf("pending = %+v", got)
 	}
@@ -613,37 +567,36 @@ func TestEmailDraftDecisions_KeepNeverTouchesTheMailbox(t *testing.T) {
 
 func TestEmailDraftDecisions_FailingActionKeepsTheDecisionAndIsRetried(t *testing.T) {
 	x := newDraftActionTest(t, EmailActionMove, plainMail("a", "Contract SECRETSUBJECT"), plainMail("b", "Bill"))
-	found := x.propose(t, 2)
+	found := propose(t, x, 2)
 	x.imap.setRefuse("UID MOVE", true)
 	entityID := uuid.NewString()
-	warnings, err := x.hooks.OnAccept(context.Background(), testUserID, found["a"], drafts.AcceptInput{EntityType: drafts.TargetContract, EntityID: entityID})
-	if err != nil || len(warnings) != 0 {
-		t.Fatalf("OnAccept = %q, %v", warnings, err)
+	if warnings := x.accept(t, found["a"], drafts.TargetContract, entityID); len(warnings) != 0 {
+		t.Fatalf("OnAccept warnings = %q", warnings)
 	}
 	x.reject(t, found["b"])
-	x.wait()
+	x.waitForActions()
 
 	// the decisions stand: markers, the email link, nothing proposed again
-	x.assertDecided(t, "a", "b")
+	assertDecided(t, x, "a", "b")
 	if links, err := x.store.ListLedgerEmailLinks(context.Background(), testUserID, EmailLinkContract, entityID); err != nil || len(links) != 1 {
 		t.Fatalf("links = %+v, %v", links, err)
 	}
-	assertFolder(t, x.imap, draftTestFolder, 2)
+	assertFolder(t, x.imap, "Orders", 2)
 	if got := x.pendingActions(t); len(got) != 2 || got[0].Attempts < 1 || got[1].Attempts < 1 {
 		t.Fatalf("pending = %+v", got)
 	}
 
-	// the next pass tries again and reports it
-	res := x.run(t)
-	if res.Created != 0 || len(res.Warnings) != 1 ||
-		res.Warnings[0] != "Mailbox: 2 processed message(s) could not be moved in the mailbox; tried again next time" {
-		t.Fatalf("pass with the refusal = %+v", res)
+	// the next scan tries again and reports it
+	res := x.scan(t)
+	if res.DraftsCreated != 0 || len(res.Warnings) != 1 ||
+		res.Warnings[0] != "2 processed message(s) could not be moved in the mailbox; tried again next time" {
+		t.Fatalf("scan with the refusal = %+v", res)
 	}
 	x.imap.setRefuse("UID MOVE", false)
-	if res := x.run(t); res.Created != 0 || len(res.Warnings) != 0 {
-		t.Fatalf("pass after the refusal = %+v", res)
+	if res := x.scan(t); res.DraftsCreated != 0 || len(res.Warnings) != 0 {
+		t.Fatalf("scan after the refusal = %+v", res)
 	}
-	assertFolder(t, x.imap, draftTestFolder, 0)
+	assertFolder(t, x.imap, "Orders", 0)
 	assertFolder(t, x.imap, "Done", 2)
 	if got := x.pendingActions(t); len(got) != 0 {
 		t.Errorf("pending = %+v", got)
@@ -655,11 +608,11 @@ func TestEmailDraftDecisions_FailingActionKeepsTheDecisionAndIsRetried(t *testin
 
 func TestEmailDraftDecisions_UnreachableServerKeepsTheDecision(t *testing.T) {
 	x := newDraftActionTest(t, EmailActionDelete, plainMail("a", "Contract"))
-	found := x.propose(t, 1)
+	found := propose(t, x, 1)
 	x.imap.ln.Close()
 	x.reject(t, found["a"])
-	x.wait()
-	x.assertDecided(t, "a")
+	x.waitForActions()
+	assertDecided(t, x, "a")
 	if got := x.pendingActions(t); len(got) != 1 || got[0].Attempts != 0 {
 		t.Fatalf("pending = %+v, want the action kept without a counted refusal", got)
 	}
@@ -667,16 +620,144 @@ func TestEmailDraftDecisions_UnreachableServerKeepsTheDecision(t *testing.T) {
 
 func TestEmailDraftDecisions_DraftFromBeforeTheMailboxPositionWasStored(t *testing.T) {
 	x := newDraftActionTest(t, EmailActionMove, plainMail("a", "Contract"))
-	found := x.propose(t, 1)
+	found := propose(t, x, 1)
 	// as stored by a version that did not keep UID and UIDVALIDITY
 	if err := x.store.putLedgerEmailDraftMessage(testUserID, x.account.ID, "<a@example.org>", ledgerEmailDraftMessage{MessageID: "<a@example.org>"}); err != nil {
 		t.Fatal(err)
 	}
-	x.accept(t, found["a"], drafts.TargetContract)
-	x.wait()
-	assertFolder(t, x.imap, draftTestFolder, 0)
+	x.accept(t, found["a"], drafts.TargetContract, uuid.NewString())
+	x.waitForActions()
+	assertFolder(t, x.imap, "Orders", 0)
 	assertFolder(t, x.imap, "Done", 1)
 	if got := x.imap.sent("UID SEARCH HEADER"); len(got) != 1 {
 		t.Errorf("searches = %q, want one by Message-ID", got)
 	}
+}
+
+func TestProcessedAction_BothMailWaitsForItsDraftDecision(t *testing.T) {
+	x := newEmailScanTest(t, plainMail("laptop", "Laptop"))
+	x.setAction(t, EmailActionMove)
+	x.orderFor("Laptop", 129900)
+	x.pushClassification(llmtest.JSON(purchaseClassification()))
+	if res := x.scan(t); res.OrdersNew != 1 || res.DraftsCreated != 1 || len(res.Warnings) != 0 {
+		t.Fatalf("scan = %+v", res)
+	}
+	// the order is stored, the draft is pending: the message stays
+	assertFolder(t, x.imap, "Orders", 1)
+	if got := x.pendingActions(t); len(got) != 0 {
+		t.Fatalf("pending = %+v", got)
+	}
+
+	x.accept(t, x.pendingByID(t)["laptop"], drafts.TargetPurchase, uuid.NewString())
+	x.waitForActions()
+	assertFolder(t, x.imap, "Orders", 0)
+	assertFolder(t, x.imap, "Done", 1)
+	if got := x.pendingActions(t); len(got) != 0 {
+		t.Errorf("pending = %+v", got)
+	}
+}
+
+func TestProcessedAction_OrderOnlyMailIsMovedByTheScan(t *testing.T) {
+	x := newEmailScanTest(t, plainMail("order", "Bestellung"), plainMail("news", "Newsletter"))
+	x.setAction(t, EmailActionMove)
+	x.routeBySubject(map[string]string{"Bestellung": emailRouteOrder, "Newsletter": emailRouteNone})
+	x.orderFor("Bestellung", 2499)
+	if res := x.scan(t); res.OrdersNew != 1 || res.RoutedOut != 1 || len(res.Warnings) != 0 {
+		t.Fatalf("scan = %+v", res)
+	}
+	assertFolder(t, x.imap, "Orders", 0)
+	assertFolder(t, x.imap, "Done", 2)
+}
+
+func TestProcessedAction_RoutedEntryWithoutDraftIsMovedByTheScan(t *testing.T) {
+	x := newEmailScanTest(t, plainMail("bill", "Rechnung"))
+	x.setAction(t, EmailActionMove)
+	x.orderFor("Rechnung", 999)
+	x.pushClassification(noneClassification())
+	// both with nothing worth an entry: no draft, the action follows the order
+	if res := x.scan(t); res.OrdersNew != 1 || res.DraftsCreated != 0 {
+		t.Fatalf("scan = %+v", res)
+	}
+	assertFolder(t, x.imap, "Done", 1)
+}
+
+func laptopOrder() llmtest.Response {
+	return llmtest.JSON(emailOrderExtraction{IsOrder: true, Merchant: "Acme GmbH", PaymentMethod: "card",
+		ExternalOrderID: "A-1", OrderDate: "2026-11-02", TotalMinor: 129900, Currency: "EUR"})
+}
+
+func TestMergedScan_UnusableOrderAnswerRerunsOnlyTheOrderSide(t *testing.T) {
+	x := newEmailScanTest(t, plainMail("laptop", "Laptop"))
+	x.answerOrders(llmtest.Error(llm.ErrInvalidOutput))
+	x.pushClassification(llmtest.JSON(purchaseClassification()))
+	if res := x.scan(t); res.OrdersNew != 0 || res.DraftsCreated != 1 {
+		t.Fatalf("first scan = %+v", res)
+	}
+	if r, found := x.routeOf(t, "<laptop@example.org>"); !found || !r.Open.Order || r.Open.Entry {
+		t.Fatalf("route = %+v, %v; want only the order side open", r, found)
+	}
+	x.scan(t)
+	if x.calls(operationEmailRoute) != 1 || x.calls(operationEmailDraft) != 1 || x.calls(operationExtractOrder) != 2 {
+		t.Errorf("calls: route %d, draft %d, order %d; want 1, 1, 2",
+			x.calls(operationEmailRoute), x.calls(operationEmailDraft), x.calls(operationExtractOrder))
+	}
+}
+
+func TestProcessedAction_UnusableOrderSideIsNeverActedOn(t *testing.T) {
+	x := newEmailScanTest(t, plainMail("laptop", "Laptop"))
+	x.setAction(t, EmailActionMove)
+	x.svc.SetMaxExtractionFailures(1)
+	x.answerOrders(llmtest.Error(llm.ErrInvalidOutput))
+	x.pushClassification(llmtest.JSON(purchaseClassification()))
+	res := x.scan(t)
+	if res.OrdersNew != 0 || res.DraftsCreated != 1 {
+		t.Fatalf("scan = %+v", res)
+	}
+	if reason := x.seenReason(t, "<laptop@example.org>"); reason != EmailSeenUnusable {
+		t.Fatalf("marker = %q", reason)
+	}
+	if _, found := x.routeOf(t, "<laptop@example.org>"); found {
+		t.Error("the route is kept although both sides are done")
+	}
+	x.accept(t, x.pendingByID(t)["laptop"], drafts.TargetPurchase, uuid.NewString())
+	x.waitForActions()
+	x.scan(t)
+	if got := x.pendingActions(t); len(got) != 0 {
+		t.Errorf("pending = %+v", got)
+	}
+	assertNoMailboxWrites(t, x.imap)
+}
+
+// A draft decided while the order side is still open queues nothing; the
+// scan that stores the order queues the action with its own position.
+func TestProcessedAction_DraftDecidedBeforeTheOrderSideFinished(t *testing.T) {
+	x := newEmailScanTest(t, plainMail("laptop", "Laptop"))
+	x.setAction(t, EmailActionMove)
+	x.answerOrders(llmtest.Error(&llm.APIError{StatusCode: 400}), llmtest.Error(&llm.APIError{StatusCode: 503}), laptopOrder())
+	x.pushClassification(llmtest.JSON(purchaseClassification()))
+	if res := x.scan(t); res.OrdersNew != 0 || res.DraftsCreated != 1 {
+		t.Fatalf("first scan = %+v", res)
+	}
+	x.accept(t, x.pendingByID(t)["laptop"], drafts.TargetPurchase, uuid.NewString())
+	x.waitForActions()
+	if got := x.pendingActions(t); len(got) != 0 {
+		t.Fatalf("queued while the order side is open: %+v", got)
+	}
+	// the order fails transiently: still open, still nothing queued
+	if res := x.scan(t); res.Skipped != 1 || len(x.pendingActions(t)) != 0 {
+		t.Fatalf("second scan = %+v, pending = %+v", res, x.pendingActions(t))
+	}
+
+	x.imap.uidValidity = 5
+	x.imap.setRefuse("UID MOVE", true)
+	if res := x.scan(t); res.OrdersNew != 1 {
+		t.Fatalf("third scan = %+v", res)
+	}
+	got := x.pendingActions(t)
+	if len(got) != 1 || got[0].Key != "<laptop@example.org>" || got[0].UID != 1 || got[0].UIDValidity != 5 {
+		t.Fatalf("pending = %+v, want the position of the scan that stored the order", got)
+	}
+	x.imap.setRefuse("UID MOVE", false)
+	x.scan(t)
+	assertFolder(t, x.imap, "Done", 1)
 }

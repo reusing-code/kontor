@@ -35,7 +35,7 @@ type emailActions struct {
 	mu            sync.Mutex
 	encryptionKey []byte
 	baseCtx       context.Context
-	locks         map[string]*sync.Mutex
+	locks         map[uuid.UUID]*sync.Mutex
 	// kicks holds the accounts with a running kick; true asks it to run again.
 	kicks map[uuid.UUID]bool
 	wg    *sync.WaitGroup
@@ -44,7 +44,7 @@ type emailActions struct {
 func newEmailActions(store *Store, logger *slog.Logger) *emailActions {
 	return &emailActions{
 		store: store, logger: logger.With("component", "ledger-email-actions"), baseCtx: context.Background(),
-		locks: map[string]*sync.Mutex{}, kicks: map[uuid.UUID]bool{}, wg: &sync.WaitGroup{},
+		locks: map[uuid.UUID]*sync.Mutex{}, kicks: map[uuid.UUID]bool{}, wg: &sync.WaitGroup{},
 	}
 }
 
@@ -63,14 +63,13 @@ func (a *emailActions) setEncryptionKey(key []byte) {
 	a.encryptionKey = key
 }
 
-func (a *emailActions) lock(accountID uuid.UUID, source string) *sync.Mutex {
+func (a *emailActions) lock(accountID uuid.UUID) *sync.Mutex {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	key := accountID.String() + "/" + source
-	if a.locks[key] == nil {
-		a.locks[key] = &sync.Mutex{}
+	if a.locks[accountID] == nil {
+		a.locks[accountID] = &sync.Mutex{}
 	}
-	return a.locks[key]
+	return a.locks[accountID]
 }
 
 // emailActionResult counts one drain.
@@ -105,11 +104,11 @@ func (r emailActionResult) warnings(action string) []string {
 	return out
 }
 
-// drain carries out the pending actions of a source on a client that has
-// the source's folder selected. The returned error is an ErrIMAP for an
+// drain carries out the pending actions of an account on a client that has
+// the account's folder selected. The returned error is an ErrIMAP for an
 // unusable connection or a store error; refusals are counted in the result.
-func (a *emailActions) drain(ctx context.Context, client *imapClient, userID string, accountID uuid.UUID, source string) ([]string, error) {
-	mu := a.lock(accountID, source)
+func (a *emailActions) drain(ctx context.Context, client *imapClient, userID string, accountID uuid.UUID) ([]string, error) {
+	mu := a.lock(accountID)
 	mu.Lock()
 	defer mu.Unlock()
 
@@ -121,36 +120,35 @@ func (a *emailActions) drain(ctx context.Context, client *imapClient, userID str
 	if err != nil {
 		return nil, err
 	}
-	action, target := account.processedAction(source)
+	action, target := account.processedAction()
 	if action != EmailActionMove && action != EmailActionDelete {
-		_, err := a.store.ClearLedgerEmailPending(ctx, userID, accountID, source)
+		_, err := a.store.ClearLedgerEmailPending(ctx, userID, accountID)
 		return nil, err
 	}
 	// a scan that started before the folder was changed has the old one selected
-	if client.folder != account.sourceFolder(source) || action == EmailActionMove && target == "" {
+	if client.folder != account.Folder || action == EmailActionMove && target == "" {
 		return nil, nil
 	}
-	entries, err := a.store.ListLedgerEmailPending(ctx, userID, accountID, source)
+	entries, err := a.store.ListLedgerEmailPending(ctx, userID, accountID)
 	if err != nil || len(entries) == 0 {
 		return nil, err
 	}
 	var res emailActionResult
-	pass := emailActionPass{client: client, userID: userID, accountID: accountID, source: source, action: action, target: target}
+	pass := emailActionPass{client: client, userID: userID, accountID: accountID, action: action, target: target}
 	err = a.run(ctx, pass, entries, &res)
 	if res != (emailActionResult{}) {
-		a.logger.Info("mailbox actions", "userID", userID, "accountID", accountID, "source", source, "action", action,
+		a.logger.Info("mailbox actions", "userID", userID, "accountID", accountID, "action", action,
 			"done", res.Done, "failed", res.Failed, "givenUp", res.GivenUp, "notExpunged", res.NotExpunged, "notFound", res.NotFound)
 	}
 	return res.warnings(action), err
 }
 
-// emailActionPass is the mailbox action of one source, carried out on a
-// client that has the source's folder selected.
+// emailActionPass is the mailbox action of an account, carried out on a
+// client that has the account's folder selected.
 type emailActionPass struct {
 	client    *imapClient
 	userID    string
 	accountID uuid.UUID
-	source    string
 	action    string
 	target    string
 }
@@ -178,7 +176,7 @@ func (a *emailActions) run(ctx context.Context, pass emailActionPass, entries []
 			return ctx.Err()
 		}
 		drop := func() error {
-			return a.store.DeleteLedgerEmailPending(ctx, pass.userID, pass.accountID, pass.source, entry.Key)
+			return a.store.DeleteLedgerEmailPending(ctx, pass.userID, pass.accountID, entry.Key)
 		}
 		uid, found, err := locateEmail(client, entry)
 		switch {
@@ -208,7 +206,7 @@ func (a *emailActions) run(ctx context.Context, pass emailActionPass, entries []
 			err = drop()
 		case errors.Is(err, errIMAPCommandFailed):
 			var attempts int
-			if attempts, err = a.store.RecordLedgerEmailPendingFailure(ctx, pass.userID, pass.accountID, pass.source, entry.Key); err != nil {
+			if attempts, err = a.store.RecordLedgerEmailPendingFailure(ctx, pass.userID, pass.accountID, entry.Key); err != nil {
 				return err
 			}
 			if attempts < maxEmailActionAttempts {
@@ -285,9 +283,9 @@ func emailAtUID(client *imapClient, uid uint32, key string) (bool, error) {
 	return emailDedupKey(header.MessageID, headerBlock(raw)) == key, nil
 }
 
-// Kick carries out the pending actions of an account's drafts folder in the
+// Kick carries out the pending actions of an account's folder in the
 // background, after a draft was decided. Decisions never wait for the mail
-// server; whatever fails here is picked up by the next pass over the folder.
+// server; whatever fails here is picked up by the next scan of the folder.
 func (a *emailActions) Kick(userID string, accountID uuid.UUID) {
 	if a == nil {
 		return
@@ -329,14 +327,14 @@ func (a *emailActions) kick(ctx context.Context, userID string, accountID uuid.U
 	if err != nil {
 		return
 	}
-	if action, _ := account.processedAction(emailSourceDrafts); action == EmailActionKeep {
-		if _, err := a.store.ClearLedgerEmailPending(ctx, userID, accountID, emailSourceDrafts); err != nil {
+	if action, _ := account.processedAction(); action == EmailActionKeep {
+		if _, err := a.store.ClearLedgerEmailPending(ctx, userID, accountID); err != nil {
 			a.logger.Error("clearing pending mailbox actions", "userID", userID, "accountID", accountID, "error", err)
 		}
 		return
 	}
-	entries, err := a.store.ListLedgerEmailPending(ctx, userID, accountID, emailSourceDrafts)
-	if err != nil || len(entries) == 0 || account.DraftsFolder == "" || account.EncryptedPassword == "" || len(encryptionKey) == 0 {
+	entries, err := a.store.ListLedgerEmailPending(ctx, userID, accountID)
+	if err != nil || len(entries) == 0 || account.Folder == "" || account.EncryptedPassword == "" || len(encryptionKey) == 0 {
 		return
 	}
 	password, err := accountPassword(account, encryptionKey)
@@ -344,14 +342,14 @@ func (a *emailActions) kick(ctx context.Context, userID string, accountID uuid.U
 		a.logger.Error("decrypting email account password", "userID", userID, "accountID", accountID, "error", err)
 		return
 	}
-	client, err := openMailbox(account, password, account.DraftsFolder, nil)
+	client, err := openMailbox(account, password, account.Folder, nil)
 	if err != nil {
 		a.logger.Warn("mailbox actions: mailbox failed", "userID", userID, "accountID", accountID)
 		return
 	}
 	defer client.Close()
 	defer client.Logout()
-	if _, err := a.drain(ctx, client, userID, accountID, emailSourceDrafts); err != nil {
+	if _, err := a.drain(ctx, client, userID, accountID); err != nil {
 		a.logger.Warn("mailbox actions: stopped early", "userID", userID, "accountID", accountID)
 	}
 }

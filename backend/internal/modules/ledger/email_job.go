@@ -39,6 +39,8 @@ type LedgerEmailScanStatus struct {
 	EmailsScanned int        `json:"emailsScanned"`
 	OrdersNew     int        `json:"ordersNew"`
 	OrdersLinked  int        `json:"ordersLinked"`
+	DraftsCreated int        `json:"draftsCreated"`
+	RoutedOut     int        `json:"routedOut"`
 	Skipped       int        `json:"skipped"`
 	Warnings      []string   `json:"warnings"`
 	Error         string     `json:"error,omitempty"`
@@ -50,6 +52,8 @@ func (st *LedgerEmailScanStatus) setCounts(result LedgerEmailScanResult) {
 	st.EmailsScanned = result.EmailsScanned
 	st.OrdersNew = result.OrdersNew
 	st.OrdersLinked = result.OrdersLinked
+	st.DraftsCreated = result.DraftsCreated
+	st.RoutedOut = result.RoutedOut
 	st.Skipped = result.Skipped
 	st.Warnings = append([]string{}, result.Warnings...)
 }
@@ -207,6 +211,7 @@ func (s *EmailService) recordManualScan(ctx context.Context, userID string, acco
 	attrs := []any{
 		"userID", userID, "accountID", account.ID,
 		"emailsScanned", result.EmailsScanned, "ordersNew", result.OrdersNew, "ordersLinked", result.OrdersLinked,
+		"draftsCreated", result.DraftsCreated, "routedOut", result.RoutedOut,
 	}
 	now := time.Now().UTC()
 	state := LedgerEmailScanState{AttemptedAt: &now, Resume: scanResumesSoon(result, err, timedOut)}

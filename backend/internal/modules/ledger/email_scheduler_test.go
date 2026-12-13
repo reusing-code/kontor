@@ -278,7 +278,7 @@ func newIMAPSchedulerTest(t *testing.T, server *fakeIMAP, fake llm.Extractor) *i
 	}
 	logger := slog.New(slog.DiscardHandler)
 	return &imapSchedulerTest{
-		scheduler: &EmailScanScheduler{store: s.Store, service: NewEmailService(s.Store, fake, nil, logger), encryptionKey: key, interval: 6 * time.Hour, logger: logger},
+		scheduler: &EmailScanScheduler{store: s.Store, service: NewEmailService(s.Store, routeAll(fake, emailRouteOrder), nil, logger), encryptionKey: key, interval: 6 * time.Hour, logger: logger},
 		store:     s, account: account, past: past,
 	}
 }
@@ -308,7 +308,7 @@ func (x *imapSchedulerTest) assertIncomplete(t *testing.T, got LedgerEmailAccoun
 
 func TestScanAccount_CompleteScanAdvancesLastScanAt(t *testing.T) {
 	server := newFakeIMAP(t, "AmazonDE-1.eml", "AmazonDE-2.eml")
-	x := newIMAPSchedulerTest(t, server, preClassFake(nil))
+	x := newIMAPSchedulerTest(t, server, orderFake())
 	got := x.run(t)
 	if got.LastScanAt == nil || !got.LastScanAt.After(x.past) || got.LastScanAttemptAt == nil {
 		t.Fatalf("account = %+v", got)
@@ -322,7 +322,7 @@ func TestScanAccount_SkippedMessagesKeepLastScanAt(t *testing.T) {
 	t.Run("rejected header fetch", func(t *testing.T) {
 		server := newFakeIMAP(t, "AmazonDE-1.eml", "AmazonDE-2.eml")
 		server.set(server.rejectHeader, 1)
-		x := newIMAPSchedulerTest(t, server, preClassFake(nil))
+		x := newIMAPSchedulerTest(t, server, orderFake())
 		got := x.run(t)
 		x.assertIncomplete(t, got)
 		if !strings.Contains(got.LastScanStatusMessage, "1 skipped") {
@@ -339,20 +339,17 @@ func TestScanAccount_SkippedMessagesKeepLastScanAt(t *testing.T) {
 			t.Errorf("status = %q", got.LastScanStatusMessage)
 		}
 	})
-	t.Run("skipped pre-classification batch", func(t *testing.T) {
+	t.Run("skipped routing batch", func(t *testing.T) {
 		server := newFakeIMAP(t, "AmazonDE-1.eml", "AmazonDE-2.eml")
-		fake := preClassFake(func(llm.Request) (json.RawMessage, error) { return nil, &llm.APIError{StatusCode: 503} })
+		fake := &llmtest.Fake{Func: func(llm.Request) (json.RawMessage, error) { return nil, &llm.APIError{StatusCode: 503} }}
 		x := newIMAPSchedulerTest(t, server, fake)
-		x.account.PreClassify = true
-		if err := x.store.UpdateLedgerEmailAccount(context.Background(), testUserID, x.account); err != nil {
-			t.Fatalf("UpdateLedgerEmailAccount: %v", err)
-		}
+		x.scheduler.service = NewEmailService(x.store.Store, fake, nil, slog.New(slog.DiscardHandler))
 		x.assertIncomplete(t, x.run(t))
 	})
 	t.Run("connection dropped mid-scan", func(t *testing.T) {
 		server := newFakeIMAP(t, "AmazonDE-1.eml", "AmazonDE-2.eml")
 		server.set(server.dropOnHeader, 2)
-		x := newIMAPSchedulerTest(t, server, preClassFake(nil))
+		x := newIMAPSchedulerTest(t, server, orderFake())
 		got := x.run(t)
 		x.assertIncomplete(t, got)
 		if !strings.HasPrefix(got.LastScanStatusMessage, "Background scan failed") {
@@ -364,7 +361,7 @@ func TestScanAccount_SkippedMessagesKeepLastScanAt(t *testing.T) {
 func TestScanAccount_PersistentlyRejectedMessageStopsBlockingCompleteScans(t *testing.T) {
 	server := newFakeIMAP(t, "AmazonDE-1.eml", "AmazonDE-2.eml")
 	server.set(server.rejectHeader, 1)
-	x := newIMAPSchedulerTest(t, server, preClassFake(nil))
+	x := newIMAPSchedulerTest(t, server, orderFake())
 
 	for scan := 1; scan < maxFetchRejections; scan++ {
 		x.assertIncomplete(t, x.run(t))
@@ -385,4 +382,11 @@ func TestScanAccount_PersistentlyRejectedMessageStopsBlockingCompleteScans(t *te
 	if again := x.run(t); again.LastScanAt == nil || !again.LastScanAt.After(*got.LastScanAt) {
 		t.Errorf("fourth scan did not complete: %+v", again)
 	}
+}
+
+// orderFake answers every extraction with the first golden order.
+func orderFake() *llmtest.Fake {
+	return &llmtest.Fake{Func: func(llm.Request) (json.RawMessage, error) {
+		return json.Marshal(goldenOrders[0].extraction())
+	}}
 }
