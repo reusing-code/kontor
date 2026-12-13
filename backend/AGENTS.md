@@ -13,6 +13,8 @@ Follow the [repository documentation guidance](../AGENTS.md#documentation-mainte
 - **Air** — Live reload for Go: `go install github.com/air-verse/air@latest`
 - **golangci-lint** (optional) — Linter: `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0` or `pacman -S golangci-lint`; use the version CI pins in the root `.tool-versions` (`task lint` warns on a mismatch)
 
+The root `nix develop` shell provides all of these (see `docs/development.md`).
+
 ## Commands
 
 - `task dev` — Start with Air (live reload), sets `CORS_ORIGIN` for frontend dev server
