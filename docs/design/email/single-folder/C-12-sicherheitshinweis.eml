@@ -1,0 +1,100 @@
+Return-Path: <bounce@konto.wolkenspeicher.example>
+Received: from out.konto.wolkenspeicher.example (out.konto.wolkenspeicher.example [198.51.100.252])
+ by mx01.example.net (Postfix) with ESMTPS id AB61FF87D37
+ for <alex.beispiel@example.net>; Tue, 08 Dec 2026 21:13:40 +0100
+Date: Tue, 08 Dec 2026 21:13:40 +0100
+From: Wolkenspeicher <no-reply@konto.wolkenspeicher.example>
+To: Alex Beispiel <alex.beispiel@example.net>
+Subject: Neue Anmeldung bei deinem Wolkenspeicher-Konto
+Message-ID: <sec-login-5c9e2a7f@konto.wolkenspeicher.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="wsp-sec-5c9e2a7f"
+
+This is a multi-part message in MIME format.
+
+--wsp-sec-5c9e2a7f
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Wolkenspeicher
+
+Neue Anmeldung bei deinem Konto
+
+Hallo Alex,
+
+wir haben eine neue Anmeldung bei deinem Wolkenspeicher-Konto alex.beispiel@example.net festgestellt.
+
+Gerät:      Firefox auf Linux
+Ort:        Hamburg, Deutschland (ungefähr)
+IP-Adresse: 203.0.113.42
+Zeitpunkt:  08.12.2026, 21:12 Uhr (MEZ)
+
+Warst du das? Dann musst du nichts tun.
+
+Warst du das nicht? Dann ändere bitte sofort dein Passwort und melde alle anderen Geräte ab: https://konto.wolkenspeicher.example/sicherheit
+Wir empfehlen dir außerdem, die Zwei-Faktor-Authentifizierung zu aktivieren.
+
+Dein Passwort wurde zuletzt am 02.11.2026 geändert.
+
+Wichtig: Wir fragen dich niemals per E-Mail nach deinem Passwort oder deinen Zahlungsdaten.
+
+Dein Tarif: Wolke Plus 200 GB (2,99 €/Monat) · 143 GB belegt
+
+Wolkenspeicher Sicherheitsteam
+
+Diese E-Mail wurde an alex.beispiel@example.net gesendet, weil sie wichtige Informationen zur Sicherheit deines Kontos enthält.
+Wolkenspeicher GmbH · Datenweg 8 · 04109 Leipzig · Amtsgericht Leipzig HRB 00000
+--wsp-sec-5c9e2a7f
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neue Anmeldung</title>
+<style type="text/css">
+  body { margin:0; padding:0; background:#f2f2f2; font-family:Helvetica, Arial, sans-serif; color:#222222; }
+  a { color:#3b5bdb; }
+  @media only screen and (max-width:620px) { .container { width:100% !important; } .pad { padding:16px !important; } }
+</style>
+</head>
+<body>
+<span style="display:none;font-size:1px;color:#f2f2f2;max-height:0;overflow:hidden;">Neue Anmeldung: Firefox auf Linux</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2f2;">
+<tr><td align="center" style="padding:24px 8px;">
+<table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:6px;">
+<tr><td class="pad" style="padding:20px 32px;background:#3b5bdb;color:#ffffff;font-size:20px;font-weight:bold;border-radius:6px 6px 0 0;">
+<img src="https://img.example.com/logo/wolkenspeicher.png" alt="wolkenspeicher" width="140" height="32" style="display:block;border:0;">
+</td></tr>
+<tr><td class="pad" style="padding:24px 32px;font-size:14px;">
+<p style="margin:0 0 12px;line-height:1.5;">Wolkenspeicher</p>
+<p style="margin:0 0 12px;line-height:1.5;">Neue Anmeldung bei deinem Konto</p>
+<p style="margin:0 0 12px;line-height:1.5;">Hallo Alex,</p>
+<p style="margin:0 0 12px;line-height:1.5;">wir haben eine neue Anmeldung bei deinem Wolkenspeicher-Konto alex.beispiel@example.net festgestellt.</p>
+<p style="margin:0 0 12px;line-height:1.5;">Gerät:      Firefox auf Linux<br>
+Ort:        Hamburg, Deutschland (ungefähr)<br>
+IP-Adresse: 203.0.113.42<br>
+Zeitpunkt:  08.12.2026, 21:12 Uhr (MEZ)</p>
+<p style="margin:0 0 12px;line-height:1.5;">Warst du das? Dann musst du nichts tun.</p>
+<p style="margin:0 0 12px;line-height:1.5;">Warst du das nicht? Dann ändere bitte sofort dein Passwort und melde alle anderen Geräte ab: https://konto.wolkenspeicher.example/sicherheit<br>
+Wir empfehlen dir außerdem, die Zwei-Faktor-Authentifizierung zu aktivieren.</p>
+<p style="margin:0 0 12px;line-height:1.5;">Dein Passwort wurde zuletzt am 02.11.2026 geändert.</p>
+<p style="margin:0 0 12px;line-height:1.5;">Wichtig: Wir fragen dich niemals per E-Mail nach deinem Passwort oder deinen Zahlungsdaten.</p>
+<p style="margin:0 0 12px;line-height:1.5;">Dein Tarif: Wolke Plus 200 GB (2,99 €/Monat) · 143 GB belegt</p>
+<p style="margin:0 0 12px;line-height:1.5;">Wolkenspeicher Sicherheitsteam</p>
+<p style="margin:0 0 12px;line-height:1.5;">Diese E-Mail wurde an alex.beispiel@example.net gesendet, weil sie wichtige Informationen zur Sicherheit deines Kontos enthält.<br>
+Wolkenspeicher GmbH · Datenweg 8 · 04109 Leipzig · Amtsgericht Leipzig HRB 00000</p>
+</td></tr>
+<tr><td class="pad" style="padding:16px 32px;background:#fafafa;color:#888888;font-size:11px;line-height:1.4;border-radius:0 0 6px 6px;">
+Wolkenspeicher GmbH · Datenweg 8 · 04109 Leipzig
+</td></tr>
+</table>
+<img src="https://track.example.com/open.gif?m=1" width="1" height="1" alt="" style="display:block;">
+</td></tr>
+</table>
+</body>
+</html>
+--wsp-sec-5c9e2a7f--

@@ -1,0 +1,140 @@
+Return-Path: <bounce@glasfaserei.example>
+Received: from billing.glasfaserei.example (billing.glasfaserei.example [198.51.100.105])
+ by mx01.example.net (Postfix) with ESMTPS id 90366472F6C
+ for <alex.beispiel@example.net>; Fri, 04 Dec 2026 05:12:44 +0100
+Date: Fri, 04 Dec 2026 05:12:44 +0100
+From: Glasfaserei Nordwest <rechnung@glasfaserei.example>
+To: Alex Beispiel <alex.beispiel@example.net>
+Subject: =?utf-8?q?Ihre_Rechnung_Dezember_2026_=E2=80=93_Kundennummer_40019283?=
+Message-ID: <inv-2026120417.40019283@billing.glasfaserei.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed;
+ boundary="=_mixed_5e1f0c21"
+
+This is a multi-part message in MIME format.
+
+--=_mixed_5e1f0c21
+Content-Type: multipart/alternative;
+ boundary="=_alt_5e1f0c22"
+
+This is a multi-part message in MIME format.
+
+--=_alt_5e1f0c22
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Glasfaserei Nordwest – Ihre Rechnung
+
+Guten Tag Alex Beispiel,
+
+Ihre Rechnung für Dezember 2026 ist da. Die Rechnung als PDF finden Sie im Anhang dieser E-Mail und jederzeit in Ihrem Kundenportal.
+
+RECHNUNGSÜBERSICHT
+
+Rechnungsnummer:      2026120417
+Rechnungsdatum:       04.12.2026
+Kundennummer:         40019283
+Vertragsnummer:       GN-HOME-771204
+Leistungszeitraum:    01.12.2026 – 31.12.2026
+
+POSITIONEN
+
+- Glasfaserei Home 250 – monatlicher Grundpreis: 44,95 €
+- WLAN-Router Nordbox 7 – Miete: 4,99 €
+- Festnetz-Flatrate (Verbindungen dt. Festnetz): 0,00 €
+
+Rechnungsbetrag netto:    41,97 €
+zzgl. 19 % USt.:           7,97 €
+Rechnungsbetrag brutto:   49,94 €
+
+Der Rechnungsbetrag von 49,94 € wird am 08.12.2026 per SEPA-Lastschrift von Ihrem Konto IBAN DE89 **** **** **** **30 00 abgebucht.
+Mandatsreferenz: GN-M-40019283-01 · Gläubiger-ID: DE98ZZZ09999999999
+
+Ihr Vertrag: Glasfaserei Home 250, die Mindestlaufzeit ist abgelaufen. Der Vertrag ist monatlich mit einer Frist von einem Monat kündbar.
+
+Mehr Tempo gefällig? Mit Glasfaserei Home 1000 surfen Sie mit bis zu 1 Gbit/s – für nur 10 € mehr im Monat. Jetzt wechseln: https://www.glasfaserei.example/upgrade
+
+Kundenportal: https://kundenportal.glasfaserei.example
+Störung? Unsere Technik-Hotline ist rund um die Uhr erreichbar: 0800 0000000 (kostenfrei)
+
+Freundliche Grüße
+Ihre Glasfaserei Nordwest
+
+--
+Glasfaserei Nordwest GmbH · Deichweg 22 · 26122 Oldenburg
+Geschäftsführung: Hannes Hilfsname · Amtsgericht Oldenburg HRB 000000 · USt-IdNr. DE000000003
+Diese E-Mail wurde automatisch versendet. Antworten an diese Adresse können nicht bearbeitet werden.
+--=_alt_5e1f0c22
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ihre Rechnung</title>
+<style type="text/css">
+  body { margin:0; padding:0; background:#f2f2f2; font-family:Helvetica, Arial, sans-serif; color:#222222; }
+  a { color:#00708a; }
+  @media only screen and (max-width:620px) { .container { width:100% !important; } .pad { padding:16px !important; } }
+</style>
+</head>
+<body>
+<span style="display:none;font-size:1px;color:#f2f2f2;max-height:0;overflow:hidden;">Rechnung Dezember 2026: 49,94 €</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2f2;">
+<tr><td align="center" style="padding:24px 8px;">
+<table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:6px;">
+<tr><td class="pad" style="padding:20px 32px;background:#00708a;color:#ffffff;font-size:20px;font-weight:bold;border-radius:6px 6px 0 0;">
+<img src="https://img.example.com/logo/glasfaserei.png" alt="glasfaserei" width="140" height="32" style="display:block;border:0;">
+</td></tr>
+<tr><td class="pad" style="padding:24px 32px;font-size:14px;">
+<p style="margin:0 0 12px;line-height:1.5;">Glasfaserei Nordwest – Ihre Rechnung</p>
+<p style="margin:0 0 12px;line-height:1.5;">Guten Tag Alex Beispiel,</p>
+<p style="margin:0 0 12px;line-height:1.5;">Ihre Rechnung für Dezember 2026 ist da. Die Rechnung als PDF finden Sie im Anhang dieser E-Mail und jederzeit in Ihrem Kundenportal.</p>
+<h2 style="font-size:16px;color:#00708a;margin:24px 0 8px;">Rechnungsübersicht</h2>
+<table role="presentation" cellpadding="0" cellspacing="0" style="font-size:14px;"><tr><td style="padding:4px 12px 4px 0;color:#666666;">Rechnungsnummer</td><td style="padding:4px 0;font-weight:bold;">2026120417</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">Rechnungsdatum</td><td style="padding:4px 0;font-weight:bold;">04.12.2026</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">Kundennummer</td><td style="padding:4px 0;font-weight:bold;">40019283</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">Vertragsnummer</td><td style="padding:4px 0;font-weight:bold;">GN-HOME-771204</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">Leistungszeitraum</td><td style="padding:4px 0;font-weight:bold;">01.12.2026 – 31.12.2026</td></tr></table>
+<h2 style="font-size:16px;color:#00708a;margin:24px 0 8px;">Positionen</h2>
+<ul style="padding-left:20px;margin:8px 0;"><li>Glasfaserei Home 250 – monatlicher Grundpreis: 44,95 €</li><li>WLAN-Router Nordbox 7 – Miete: 4,99 €</li><li>Festnetz-Flatrate (Verbindungen dt. Festnetz): 0,00 €</li></ul>
+<table role="presentation" cellpadding="0" cellspacing="0" style="font-size:14px;"><tr><td style="padding:4px 12px 4px 0;color:#666666;">Rechnungsbetrag netto</td><td style="padding:4px 0;font-weight:bold;">41,97 €</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">zzgl. 19 % USt.</td><td style="padding:4px 0;font-weight:bold;">7,97 €</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">Rechnungsbetrag brutto</td><td style="padding:4px 0;font-weight:bold;">49,94 €</td></tr></table>
+<p style="margin:0 0 12px;line-height:1.5;">Der Rechnungsbetrag von 49,94 € wird am 08.12.2026 per SEPA-Lastschrift von Ihrem Konto IBAN DE89 **** **** **** **30 00 abgebucht.<br>
+Mandatsreferenz: GN-M-40019283-01 · Gläubiger-ID: DE98ZZZ09999999999</p>
+<p style="margin:0 0 12px;line-height:1.5;">Ihr Vertrag: Glasfaserei Home 250, die Mindestlaufzeit ist abgelaufen. Der Vertrag ist monatlich mit einer Frist von einem Monat kündbar.</p>
+<p style="margin:0 0 12px;line-height:1.5;">Mehr Tempo gefällig? Mit Glasfaserei Home 1000 surfen Sie mit bis zu 1 Gbit/s – für nur 10 € mehr im Monat. Jetzt wechseln: https://www.glasfaserei.example/upgrade</p>
+<p style="margin:0 0 12px;line-height:1.5;">Kundenportal: https://kundenportal.glasfaserei.example<br>
+Störung? Unsere Technik-Hotline ist rund um die Uhr erreichbar: 0800 0000000 (kostenfrei)</p>
+<p style="margin:0 0 12px;line-height:1.5;">Freundliche Grüße<br>
+Ihre Glasfaserei Nordwest</p>
+<p style="margin:0 0 12px;line-height:1.5;">--<br>
+Glasfaserei Nordwest GmbH · Deichweg 22 · 26122 Oldenburg<br>
+Geschäftsführung: Hannes Hilfsname · Amtsgericht Oldenburg HRB 000000 · USt-IdNr. DE000000003<br>
+Diese E-Mail wurde automatisch versendet. Antworten an diese Adresse können nicht bearbeitet werden.</p>
+</td></tr>
+<tr><td class="pad" style="padding:16px 32px;background:#fafafa;color:#888888;font-size:11px;line-height:1.4;border-radius:0 0 6px 6px;">
+Glasfaserei Nordwest GmbH · Deichweg 22 · 26122 Oldenburg<br>Amtsgericht Oldenburg HRB 000000
+</td></tr>
+</table>
+<img src="https://track.example.com/open.gif?m=1" width="1" height="1" alt="" style="display:block;">
+</td></tr>
+</table>
+</body>
+</html>
+--=_alt_5e1f0c22--
+--=_mixed_5e1f0c21
+Content-Type: application/pdf; name="Rechnung_2026120417.pdf"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="Rechnung_2026120417.pdf"
+
+JVBERi0xLjQKJeLjz9MKMSAwIG9iaiA8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4g
+ZW5kb2JqCjIgMCBvYmogPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4g
+ZW5kb2JqCjMgMCBvYmogPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAg
+MCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgPj4gZW5kb2JqCjQgMCBvYmogPDwgL0xlbmd0aCA0
+NCA+PiBzdHJlYW0KQlQgL0YxIDEyIFRmIDcyIDc3MCBUZCAoUmVjaG51bmcpIFRqIEVUCmVuZHN0
+cmVhbSBlbmRvYmoKdHJhaWxlciA8PCAvUm9vdCAxIDAgUiA+PgolJUVPRgo=
+--=_mixed_5e1f0c21--

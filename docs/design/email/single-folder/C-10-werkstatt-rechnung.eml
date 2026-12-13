@@ -1,0 +1,89 @@
+Return-Path: <bounce@kfz-kraus.example>
+Received: from smtp.kfz-kraus.example (smtp.kfz-kraus.example [198.51.100.210])
+ by mx01.example.net (Postfix) with ESMTPS id AC820787931
+ for <alex.beispiel@example.net>; Fri, 18 Sep 2026 16:20:41 +0200
+Date: Fri, 18 Sep 2026 16:20:41 +0200
+From: Kfz-Meisterbetrieb Kraus <service@kfz-kraus.example>
+To: Alex Beispiel <alex.beispiel@example.net>
+Subject: =?utf-8?q?Rechnung_R-26-04471_=E2=80=93_Inspektion_Ihres_Velora_Avant_=28M?=
+ =?utf-8?q?U-XY_482=29?=
+Message-ID: <R-26-04471.20260918162041@kfz-kraus.example>
+X-Mailer: WerkstattProfi 9.2 (Rechnungsversand)
+MIME-Version: 1.0
+Content-Type: multipart/mixed;
+ boundary="----=_NextPart_000_0012_01DC2A1B.5F3C9E70"
+
+This is a multi-part message in MIME format.
+
+------=_NextPart_000_0012_01DC2A1B.5F3C9E70
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Guten Tag Alex Beispiel,
+
+vielen Dank für Ihren Besuch. Anbei erhalten Sie die Rechnung zur Inspektion Ihres Fahrzeugs, zusätzlich als PDF im Anhang.
+
+Kfz-Meisterbetrieb Kraus · Gewerbering 14 · 45128 Musterstadt
+Tel. 0201 0000000 · service@kfz-kraus.example
+
+RECHNUNG
+
+Rechnung Nr.:      R-26-04471
+Rechnungsdatum:    18.09.2026
+Leistungsdatum:    18.09.2026
+Kunden-Nr.:        10388
+Auftrags-Nr.:      A-26-1120
+
+Fahrzeug:          Velora Avant 2.0 TDI
+Kennzeichen:       MU-XY 482
+FIN:               VLR0000000AB12345
+Erstzulassung:     03/2021
+Kilometerstand:    48.312 km
+
+Pos. | Beschreibung                                     | Menge     | Einzelpreis | Gesamt
+1    | Inspektion mit Ölwechsel nach Herstellervorgabe  | 1 Pausch. |    149,00 € | 149,00 €
+2    | Motoröl 5W-30 Longlife                           | 5 Liter   |     17,90 € |  89,50 €
+3    | Ölfilter                                         | 1 Stück   |     16,40 € |  16,40 €
+4    | Luftfilter                                       | 1 Stück   |     24,90 € |  24,90 €
+5    | Innenraumfilter (Pollenfilter)                   | 1 Stück   |     29,50 € |  29,50 €
+6    | Wischerblätter vorne (Satz)                      | 1 Satz    |     34,90 € |  34,90 €
+7    | Altöl- und Filterentsorgung                      | 1 Pausch. |      4,50 € |   4,50 €
+
+Summe netto:                 348,70 €
+MwSt. 19 %:                   66,25 €
+Rechnungsbetrag:             414,95 €
+
+Bitte überweisen Sie den Rechnungsbetrag ohne Abzug bis zum 02.10.2026 auf folgendes Konto:
+Kfz-Meisterbetrieb Kraus, Beispielbank Musterstadt
+IBAN: DE89 3704 0044 0532 0130 00 · BIC: MUSTDEM1XXX
+Verwendungszweck: R-26-04471
+
+HINWEISE ZU IHREM FAHRZEUG
+
+- Nächste Inspektion: bei 63.312 km oder spätestens 09/2027
+- Hauptuntersuchung (HU/AU) fällig: 03/2027 – gern übernehmen wir den Termin für Sie
+- Empfehlung: Bremsflüssigkeitswechsel bei der nächsten Inspektion (Kostenvoranschlag 89,00 €)
+- Reifenprofil vorne 4 mm, hinten 5 mm
+
+Unsere Öffnungszeiten: Mo–Fr 7:30–18:00 Uhr, Sa 8:00–12:00 Uhr.
+Sie waren zufrieden? Wir freuen uns über Ihre Bewertung: https://www.kfz-kraus.example/bewertung
+
+Mit freundlichen Grüßen
+Michael Muster, Serviceberater
+Kfz-Meisterbetrieb Kraus
+
+Inhaber: Klaus Kraus e. K. · Handelsregister Amtsgericht Essen HRA 0000 · USt-IdNr. DE000000006
+Es gelten unsere Reparaturbedingungen (Kfz-Reparaturbedingungen), einsehbar unter https://www.kfz-kraus.example/agb.
+Leistungsdatum entspricht dem Rechnungsdatum, sofern nicht anders angegeben. Gewährleistung auf Teile und Arbeit gemäß den gesetzlichen Bestimmungen.
+------=_NextPart_000_0012_01DC2A1B.5F3C9E70
+Content-Type: application/pdf; name="Rechnung_R-26-04471.pdf"
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="Rechnung_R-26-04471.pdf"
+
+JVBERi0xLjQKJeLjz9MKMSAwIG9iaiA8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4g
+ZW5kb2JqCjIgMCBvYmogPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4g
+ZW5kb2JqCjMgMCBvYmogPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAg
+MCA1OTUgODQyXSAvQ29udGVudHMgNCAwIFIgPj4gZW5kb2JqCjQgMCBvYmogPDwgL0xlbmd0aCA0
+NCA+PiBzdHJlYW0KQlQgL0YxIDEyIFRmIDcyIDc3MCBUZCAoUmVjaG51bmcpIFRqIEVUCmVuZHN0
+cmVhbSBlbmRvYmoKdHJhaWxlciA8PCAvUm9vdCAxIDAgUiA+PgolJUVPRgo=
+------=_NextPart_000_0012_01DC2A1B.5F3C9E70--

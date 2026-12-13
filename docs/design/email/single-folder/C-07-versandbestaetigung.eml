@@ -1,0 +1,74 @@
+Return-Path: <bounce@werkbank24.example>
+Received: from shop.werkbank24.example (shop.werkbank24.example [198.51.100.147])
+ by mx01.example.net (Postfix) with ESMTPS id 43BDE0C4AD1
+ for <alex.beispiel@example.net>; Thu, 19 Nov 2026 11:47:31 +0100
+Date: Thu, 19 Nov 2026 11:47:31 +0100
+From: Werkbank24 <versand@werkbank24.example>
+To: Alex Beispiel <alex.beispiel@example.net>
+Subject: Ihre Bestellung 100482913 ist unterwegs
+Message-ID: <ship.100482913.1.1795524451@shop.werkbank24.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE html>
+<html lang=3D"de"><head><meta charset=3D"utf-8"><title>Ihre Bestellung ist =
+unterwegs</title>
+<style>body{font-family:Verdana,Arial,sans-serif;font-size:13px;background:=
+#f4f4f4}th{text-align:left;background:#333;color:#fff;padding:6px}td{paddin=
+g:6px;border-bottom:1px solid #e5e5e5}</style></head>
+<body>
+<table width=3D"640" align=3D"center" cellpadding=3D"0" cellspacing=3D"0" s=
+tyle=3D"background:#fff;">
+<tr><td style=3D"background:#ffcc00;padding:18px 28px;"><img src=3D"https:/=
+/media.werkbank24.example/mail/logo.png" alt=3D"Werkbank24" width=3D"160"><=
+/td></tr>
+<tr><td style=3D"padding:24px 28px;">
+<h1 style=3D"font-size:20px;margin:0 0 12px;">Ihre Bestellung ist unterwegs=
+!</h1>
+<p>Guten Tag Alex Beispiel,</p>
+<p>gute Nachrichten: Ihre Bestellung <b>100482913</b> vom 17.11.2026 hat un=
+ser Lager verlassen und wurde heute an Paketblitz =C3=BCbergeben.</p>
+<table cellpadding=3D"0" cellspacing=3D"0" style=3D"background:#fff8d6;widt=
+h:100%;margin:12px 0;">
+<tr><td>Sendungsnummer</td><td><b>PB 0049 1234 5678 9012</b></td></tr>
+<tr><td>Paket</td><td>1 von 2</td></tr>
+<tr><td>Voraussichtliche Zustellung</td><td>Fr., 20.11. =E2=80=93 Sa., 21.1=
+1.2026</td></tr>
+</table>
+<p><a href=3D"https://track.paketblitz.example/?nr=3DPB0049123456789012" st=
+yle=3D"background:#333;color:#fff;padding:10px 18px;text-decoration:none;">=
+Sendung verfolgen</a></p>
+<h2 style=3D"font-size:15px;margin-top:24px;">Inhalt dieser Lieferung</h2>
+<table width=3D"100%" cellpadding=3D"0" cellspacing=3D"0">
+<tr><th>Artikel</th><th>Art.-Nr.</th><th>Menge</th></tr>
+<tr><td>Akku-Bohrschrauber Drillmax 18V, 2 Akkus, im Koffer</td><td>448120<=
+/td><td>1</td></tr>
+<tr><td>Bit-Set 32-teilig, Chrom-Vanadium</td><td>448301</td><td>1</td></tr>
+<tr><td>Holzbohrer-Set 8-teilig, 3=E2=80=9310 mm</td><td>451077</td><td>1</=
+td></tr>
+</table>
+<p style=3D"margin-top:16px;"><b>Teillieferung:</b> Der Artikel =E2=80=9EWe=
+rkzeugkoffer Profi, leer=E2=80=9C (Art.-Nr. 460219) wird separat versendet.=
+ Sie erhalten daf=C3=BCr eine eigene Versandbest=C3=A4tigung.</p>
+<p>Ihre Rechnung erhalten Sie mit einer separaten E-Mail, sobald alle Artik=
+el versendet wurden.</p>
+<p>Lieferadresse:<br>Alex Beispiel<br>Lindenstr. 12<br>45127 Musterstadt</p>
+</td></tr>
+<tr><td style=3D"padding:16px 28px;background:#fafafa;">
+<p><b>Ihre Meinung z=C3=A4hlt!</b> Bewerten Sie Ihren Einkauf und erhalten =
+Sie einen 5-=E2=82=AC-Gutschein ab 50 =E2=82=AC Einkaufswert. <a href=3D"ht=
+tps://www.werkbank24.example/bewerten?o=3D100482913">Jetzt bewerten</a></p>
+<p>Fragen zur Lieferung? <a href=3D"https://www.werkbank24.example/hilfe/ve=
+rsand">Hilfe &amp; Kontakt</a> =C2=B7 Mo=E2=80=93Fr 8=E2=80=9318 Uhr</p>
+</td></tr>
+<tr><td style=3D"padding:16px 28px;font-size:10px;color:#777;">
+Werkbank24 GmbH =C2=B7 Industriestra=C3=9Fe 40 =C2=B7 33602 Bielefeld =C2=
+=B7 Gesch=C3=A4ftsf=C3=BChrer: Werner Werkzeug =C2=B7 Amtsgericht Bielefeld=
+ HRB 00000 =C2=B7 USt-IdNr. DE000000004<br>
+Diese E-Mail wurde automatisch erstellt, bitte antworten Sie nicht darauf. =
+<a href=3D"https://www.werkbank24.example/datenschutz">Datenschutz</a> =C2=
+=B7 <a href=3D"https://www.werkbank24.example/agb">AGB</a>
+</td></tr>
+</table>
+</body></html>

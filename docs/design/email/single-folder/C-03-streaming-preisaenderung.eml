@@ -1,0 +1,117 @@
+Return-Path: <bounce@mail.flimmerkiste.example>
+Received: from out-7.mail.flimmerkiste.example (out-7.mail.flimmerkiste.example [198.51.100.63])
+ by mx01.example.net (Postfix) with ESMTPS id 986530F49C2
+ for <alex.beispiel@example.net>; Sat, 14 Nov 2026 18:03:55 +0000
+Date: Sat, 14 Nov 2026 18:03:55 +0000
+From: Flimmerkiste+ <info@mail.flimmerkiste.example>
+To: Alex Beispiel <alex.beispiel@example.net>
+Subject: Wichtige Info zu deiner Mitgliedschaft: Preisanpassung ab Januar
+Message-ID: <0102019a8c3f-price-2027-de-7f3a@mail.flimmerkiste.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="b1_flimmer_6a01e2f3"
+
+This is a multi-part message in MIME format.
+
+--b1_flimmer_6a01e2f3
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Flimmerkiste+
+
+Hallo Alex,
+
+wir möchten dir weiterhin die besten Serien, Filme und Dokus bieten – und investieren deshalb kräftig in neue Eigenproduktionen und mehr 4K-Inhalte. Deshalb passen wir die Preise für einige Mitgliedschaften an.
+
+DEINE MITGLIEDSCHAFT
+
+Abo:                    Premium (4K, 4 Geräte gleichzeitig)
+Mitglied seit:          März 2023
+Bisheriger Preis:       13,99 € pro Monat
+Neuer Preis:            15,99 € pro Monat
+Gültig ab:              deinem Abrechnungsdatum am 15.01.2027
+
+Du musst nichts weiter tun: Der neue Preis wird ab dem genannten Datum automatisch über deine hinterlegte Zahlungsmethode berechnet. Bis dahin zahlst du weiterhin den bisherigen Preis.
+
+Du bist nicht einverstanden? Du kannst deine Mitgliedschaft jederzeit zum Ende deines aktuellen Abrechnungszeitraums kündigen, unter Konto > Mitgliedschaft > Kündigen. Es gibt keine Mindestlaufzeit.
+
+UNSERE ABOS IM ÜBERBLICK
+
+- Basis mit Werbung: 5,99 € pro Monat
+- Standard (Full HD, 2 Geräte): 9,99 € pro Monat
+- Premium (4K, 4 Geräte): 15,99 € pro Monat
+
+NEU IM DEZEMBER
+
+- "Die Nordlichtfälle" – Staffel 3 ab 4. Dezember
+- "Küchenkrieg Spezial" – die große Weihnachtsfolge
+- "Leuchtturm 7" – der Film des Jahres, exklusiv
+
+Jetzt ansehen: https://www.flimmerkiste.example/browse?utm_campaign=price2027
+
+Fragen? Antworten findest du in unserem Hilfe-Center: https://hilfe.flimmerkiste.example/preise
+
+Dein Flimmerkiste+ Team
+
+Diese Service-Mitteilung erhältst du, weil du ein Flimmerkiste+ Konto hast (alex.beispiel@example.net). Diese Nachricht kannst du nicht abbestellen, da sie Informationen zu deinem Vertrag enthält.
+Flimmerkiste Media GmbH · Beispielallee 1 · 10115 Berlin · HRB 000000 B · Geschäftsführung: Kai Kulisse
+Nutzungsbedingungen: https://www.flimmerkiste.example/agb · Datenschutz: https://www.flimmerkiste.example/datenschutz
+--b1_flimmer_6a01e2f3
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preisanpassung</title>
+<style type="text/css">
+  body { margin:0; padding:0; background:#f2f2f2; font-family:Helvetica, Arial, sans-serif; color:#222222; }
+  a { color:#b0122b; }
+  @media only screen and (max-width:620px) { .container { width:100% !important; } .pad { padding:16px !important; } }
+</style>
+</head>
+<body>
+<span style="display:none;font-size:1px;color:#f2f2f2;max-height:0;overflow:hidden;">Dein Abo-Preis ändert sich ab Januar 2027</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2f2;">
+<tr><td align="center" style="padding:24px 8px;">
+<table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:6px;">
+<tr><td class="pad" style="padding:20px 32px;background:#b0122b;color:#ffffff;font-size:20px;font-weight:bold;border-radius:6px 6px 0 0;">
+<img src="https://img.example.com/logo/flimmerkiste.png" alt="flimmerkiste" width="140" height="32" style="display:block;border:0;">
+</td></tr>
+<tr><td class="pad" style="padding:24px 32px;font-size:14px;">
+<p style="margin:0 0 12px;line-height:1.5;">Flimmerkiste+</p>
+<p style="margin:0 0 12px;line-height:1.5;">Hallo Alex,</p>
+<p style="margin:0 0 12px;line-height:1.5;">wir möchten dir weiterhin die besten Serien, Filme und Dokus bieten – und investieren deshalb kräftig in neue Eigenproduktionen und mehr 4K-Inhalte. Deshalb passen wir die Preise für einige
+Mitgliedschaften an.</p>
+<h2 style="font-size:16px;color:#b0122b;margin:24px 0 8px;">Deine Mitgliedschaft</h2>
+<table role="presentation" cellpadding="0" cellspacing="0" style="font-size:14px;"><tr><td style="padding:4px 12px 4px 0;color:#666666;">Abo</td><td style="padding:4px 0;font-weight:bold;">Premium (4K, 4 Geräte gleichzeitig)</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">Mitglied seit</td><td style="padding:4px 0;font-weight:bold;">März 2023</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">Bisheriger Preis</td><td style="padding:4px 0;font-weight:bold;">13,99 € pro Monat</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">Neuer Preis</td><td style="padding:4px 0;font-weight:bold;">15,99 € pro Monat</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">Gültig ab</td><td style="padding:4px 0;font-weight:bold;">deinem Abrechnungsdatum am 15.01.2027</td></tr></table>
+<p style="margin:0 0 12px;line-height:1.5;">Du musst nichts weiter tun: Der neue Preis wird ab dem genannten Datum automatisch über deine hinterlegte Zahlungsmethode berechnet. Bis dahin zahlst du weiterhin den bisherigen Preis.</p>
+<p style="margin:0 0 12px;line-height:1.5;">Du bist nicht einverstanden? Du kannst deine Mitgliedschaft jederzeit zum Ende deines aktuellen Abrechnungszeitraums kündigen, unter Konto &gt; Mitgliedschaft &gt; Kündigen. Es gibt keine
+Mindestlaufzeit.</p>
+<h2 style="font-size:16px;color:#b0122b;margin:24px 0 8px;">Unsere Abos Im Überblick</h2>
+<ul style="padding-left:20px;margin:8px 0;"><li>Basis mit Werbung: 5,99 € pro Monat</li><li>Standard (Full HD, 2 Geräte): 9,99 € pro Monat</li><li>Premium (4K, 4 Geräte): 15,99 € pro Monat</li></ul>
+<h2 style="font-size:16px;color:#b0122b;margin:24px 0 8px;">Neu Im Dezember</h2>
+<ul style="padding-left:20px;margin:8px 0;"><li>&quot;Die Nordlichtfälle&quot; – Staffel 3 ab 4. Dezember</li><li>&quot;Küchenkrieg Spezial&quot; – die große Weihnachtsfolge</li><li>&quot;Leuchtturm 7&quot; – der Film des Jahres, exklusiv</li></ul>
+<p style="margin:0 0 12px;line-height:1.5;">Jetzt ansehen: https://www.flimmerkiste.example/browse?utm_campaign=price2027</p>
+<p style="margin:0 0 12px;line-height:1.5;">Fragen? Antworten findest du in unserem Hilfe-Center: https://hilfe.flimmerkiste.example/preise</p>
+<p style="margin:0 0 12px;line-height:1.5;">Dein Flimmerkiste+ Team</p>
+<p style="margin:0 0 12px;line-height:1.5;">Diese Service-Mitteilung erhältst du, weil du ein Flimmerkiste+ Konto hast (alex.beispiel@example.net). Diese Nachricht kannst du nicht abbestellen, da sie Informationen zu deinem Vertrag enthält.<br>
+Flimmerkiste Media GmbH · Beispielallee 1 · 10115 Berlin · HRB 000000 B · Geschäftsführung: Kai Kulisse<br>
+Nutzungsbedingungen: https://www.flimmerkiste.example/agb · Datenschutz: https://www.flimmerkiste.example/datenschutz</p>
+</td></tr>
+<tr><td class="pad" style="padding:16px 32px;background:#fafafa;color:#888888;font-size:11px;line-height:1.4;border-radius:0 0 6px 6px;">
+Flimmerkiste Media GmbH · Beispielallee 1 · 10115 Berlin<br><a href="https://www.flimmerkiste.example/agb">AGB</a> · <a href="https://www.flimmerkiste.example/datenschutz">Datenschutz</a>
+</td></tr>
+</table>
+<img src="https://track.example.com/open.gif?m=1" width="1" height="1" alt="" style="display:block;">
+</td></tr>
+</table>
+</body>
+</html>
+--b1_flimmer_6a01e2f3--

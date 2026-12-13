@@ -1,0 +1,107 @@
+Return-Path: <bounce@sonnenblume-drogerie.example>
+Received: from shop.sonnenblume-drogerie.example (shop.sonnenblume-drogerie.example [198.51.100.189])
+ by mx01.example.net (Postfix) with ESMTPS id 20EFE7FE8C8
+ for <alex.beispiel@example.net>; Mon, 12 Oct 2026 19:55:12 +0200
+Date: Mon, 12 Oct 2026 19:55:12 +0200
+From: Sonnenblume Drogerie <shop@sonnenblume-drogerie.example>
+To: Alex Beispiel <alex.beispiel@example.net>
+Subject: Deine Bestellung Nr. 7730-118842 bei Sonnenblume
+Message-ID: <7730-118842.conf@shop.sonnenblume-drogerie.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="sb-7730-118842-alt"
+
+This is a multi-part message in MIME format.
+
+--sb-7730-118842-alt
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Sonnenblume Drogerie – Bestellbestätigung
+
+Hallo Alex,
+
+danke für deine Bestellung! Wir haben sie erhalten und packen sie gleich für dich.
+
+Bestellnummer:   7730-118842
+Bestelldatum:    12.10.2026
+Zahlungsart:     PayPal
+
+DEINE ARTIKEL
+
+- 2 × Kräuter-Zahncreme 75 ml, je 1,95 €: 3,90 €
+- 3 × Duschgel Meeresbrise 250 ml, je 1,45 €: 4,35 €
+- 1 × Colorwaschmittel flüssig, 20 WL: 8,95 €
+- 1 × Taschentücher 4-lagig, 10 × 10 Stück: 2,49 €
+
+Zwischensumme:   19,69 €
+Versand:          3,95 €
+Gesamtsumme:     23,64 €
+(inkl. MwSt.)
+
+Kleiner Tipp: Ab 29 € Bestellwert liefern wir versandkostenfrei!
+
+Mit dieser Bestellung hast du 23 Sonnenpunkte gesammelt. Dein Punktestand: 412 Punkte.
+
+Lieferadresse: Alex Beispiel, Lindenstr. 12, 45127 Musterstadt
+Voraussichtliche Lieferung: 14.10. – 15.10.2026
+
+Deine Sonnenblume Drogerie
+
+Sonnenblume Drogerie GmbH & Co. KG · Blütenweg 2 · 76131 Karlsruhe · AG Mannheim HRA 000000
+Kundenservice: service@sonnenblume-drogerie.example · Datenschutz: https://www.sonnenblume-drogerie.example/datenschutz
+--sb-7730-118842-alt
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bestellbestätigung</title>
+<style type="text/css">
+  body { margin:0; padding:0; background:#f2f2f2; font-family:Helvetica, Arial, sans-serif; color:#222222; }
+  a { color:#e0a100; }
+  @media only screen and (max-width:620px) { .container { width:100% !important; } .pad { padding:16px !important; } }
+</style>
+</head>
+<body>
+<span style="display:none;font-size:1px;color:#f2f2f2;max-height:0;overflow:hidden;">Danke für deine Bestellung 7730-118842</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2f2;">
+<tr><td align="center" style="padding:24px 8px;">
+<table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:6px;">
+<tr><td class="pad" style="padding:20px 32px;background:#e0a100;color:#ffffff;font-size:20px;font-weight:bold;border-radius:6px 6px 0 0;">
+<img src="https://img.example.com/logo/sonnenblume.png" alt="sonnenblume" width="140" height="32" style="display:block;border:0;">
+</td></tr>
+<tr><td class="pad" style="padding:24px 32px;font-size:14px;">
+<p style="margin:0 0 12px;line-height:1.5;">Sonnenblume Drogerie – Bestellbestätigung</p>
+<p style="margin:0 0 12px;line-height:1.5;">Hallo Alex,</p>
+<p style="margin:0 0 12px;line-height:1.5;">danke für deine Bestellung! Wir haben sie erhalten und packen sie gleich für dich.</p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="font-size:14px;"><tr><td style="padding:4px 12px 4px 0;color:#666666;">Bestellnummer</td><td style="padding:4px 0;font-weight:bold;">7730-118842</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">Bestelldatum</td><td style="padding:4px 0;font-weight:bold;">12.10.2026</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">Zahlungsart</td><td style="padding:4px 0;font-weight:bold;">PayPal</td></tr></table>
+<h2 style="font-size:16px;color:#e0a100;margin:24px 0 8px;">Deine Artikel</h2>
+<ul style="padding-left:20px;margin:8px 0;"><li>2 × Kräuter-Zahncreme 75 ml, je 1,95 €: 3,90 €</li><li>3 × Duschgel Meeresbrise 250 ml, je 1,45 €: 4,35 €</li><li>1 × Colorwaschmittel flüssig, 20 WL: 8,95 €</li><li>1 × Taschentücher 4-lagig, 10 × 10 Stück: 2,49 €</li></ul>
+<p style="margin:0 0 12px;line-height:1.5;">Zwischensumme:   19,69 €<br>
+Versand:          3,95 €<br>
+Gesamtsumme:     23,64 €<br>
+(inkl. MwSt.)</p>
+<p style="margin:0 0 12px;line-height:1.5;">Kleiner Tipp: Ab 29 € Bestellwert liefern wir versandkostenfrei!</p>
+<p style="margin:0 0 12px;line-height:1.5;">Mit dieser Bestellung hast du 23 Sonnenpunkte gesammelt. Dein Punktestand: 412 Punkte.</p>
+<p style="margin:0 0 12px;line-height:1.5;">Lieferadresse: Alex Beispiel, Lindenstr. 12, 45127 Musterstadt<br>
+Voraussichtliche Lieferung: 14.10. – 15.10.2026</p>
+<p style="margin:0 0 12px;line-height:1.5;">Deine Sonnenblume Drogerie</p>
+<p style="margin:0 0 12px;line-height:1.5;">Sonnenblume Drogerie GmbH &amp; Co. KG · Blütenweg 2 · 76131 Karlsruhe · AG Mannheim HRA 000000<br>
+Kundenservice: service@sonnenblume-drogerie.example · Datenschutz: https://www.sonnenblume-drogerie.example/datenschutz</p>
+</td></tr>
+<tr><td class="pad" style="padding:16px 32px;background:#fafafa;color:#888888;font-size:11px;line-height:1.4;border-radius:0 0 6px 6px;">
+Sonnenblume Drogerie GmbH &amp; Co. KG · Blütenweg 2 · 76131 Karlsruhe
+</td></tr>
+</table>
+<img src="https://track.example.com/open.gif?m=1" width="1" height="1" alt="" style="display:block;">
+</td></tr>
+</table>
+</body>
+</html>
+--sb-7730-118842-alt--

@@ -1,0 +1,109 @@
+Return-Path: <service@paypal.de>
+Received: from mx5.slc.paypal.example (mx5.slc.paypal.example [198.51.100.7])
+ by mx01.example.net (Postfix) with ESMTPS id 1DB82DA1C61
+ for <alex.beispiel@example.net>; Sat, 21 Nov 2026 04:12:33 -0800
+Date: Sat, 21 Nov 2026 04:12:33 -0800
+From: PayPal <service@paypal.de>
+To: Alex Beispiel <alex.beispiel@example.net>
+Subject: =?utf-8?q?Beleg_f=C3=BCr_Ihre_automatische_Zahlung_an_Klangwelle_Music_Gmb?=
+ =?utf-8?q?H?=
+Message-ID: <7B.3C.41902.A1C5F026@ccg13mail07>
+X-Email-Type-Id: RT000238
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<!DOCTYPE html>
+<html lang=3D"de"><head><meta http-equiv=3D"Content-Type" content=3D"text/h=
+tml; charset=3DUTF-8"><meta name=3D"viewport" content=3D"width=3Ddevice-wid=
+th">
+<title>PayPal</title>
+<style type=3D"text/css">body{margin:0;padding:0;background:#ffffff;font-fa=
+mily:Helvetica Neue,Arial,sans-serif}.ppsans{font-family:PayPalOpen-Regular=
+,Helvetica,Arial,sans-serif}td{font-size:14px;color:#2c2e2f}</style>
+</head><body>
+<span style=3D"display:none !important;font-size:0;max-height:0;">Alex Beis=
+piel, Sie haben eine automatische Zahlung gesendet.</span>
+<table width=3D"100%" cellpadding=3D"0" cellspacing=3D"0" border=3D"0"><tr>=
+<td align=3D"center">
+<table width=3D"600" cellpadding=3D"0" cellspacing=3D"0" border=3D"0">
+<tr><td style=3D"padding:24px 0;"><img src=3D"https://www.paypalobjects.com=
+/digitalassets/c/system-triggered-email/n/layout/images/paypal-rebranding/p=
+p-logo-in-circle-2x.png" width=3D"40" alt=3D"PayPal"></td></tr>
+<tr><td class=3D"ppsans" style=3D"font-size:32px;line-height:40px;padding-b=
+ottom:12px;">Hallo Alex Beispiel!</td></tr>
+<tr><td class=3D"ppsans" style=3D"font-size:20px;padding-bottom:16px;">Sie =
+haben eine automatische Zahlung von 17,99 =E2=82=AC EUR an Klangwelle Music=
+ GmbH gesendet</td></tr>
+<tr><td style=3D"padding-bottom:16px;">Diese Zahlung erfolgte im Rahmen Ihr=
+er Vereinbarung =C3=BCber automatische Zahlungen mit Klangwelle Music GmbH.=
+ Wir buchen den Betrag innerhalb von ein bis zwei Werktagen von Ihrem Bankk=
+onto ab.</td></tr>
+<tr><td>
+<table width=3D"100%" cellpadding=3D"0" cellspacing=3D"0" border=3D"0">
+<tr><td width=3D"50%" style=3D"vertical-align:top;padding-bottom:12px;"><b>=
+H=C3=A4ndler</b><br>Klangwelle Music GmbH<br>kontakt@klangwelle.example</td>
+<td width=3D"50%" style=3D"vertical-align:top;padding-bottom:12px;"><b>Tran=
+saktionsdatum</b><br>21.11.2026</td></tr>
+<tr><td style=3D"vertical-align:top;padding-bottom:12px;"><b>Rechnungsnumme=
+r</b><br>KW-2026-11-0049812</td>
+<td style=3D"vertical-align:top;padding-bottom:12px;"><b>Transaktionscode</=
+b><br><a href=3D"https://www.paypal.com/myaccount/activity/details/3HJ91827=
+AB4402115">3HJ91827AB4402115</a></td></tr>
+</table>
+</td></tr>
+<tr><td style=3D"padding:12px 0;border-top:1px solid #cbd2d6;"><b>Details z=
+ur automatischen Zahlung</b></td></tr>
+<tr><td>
+<table width=3D"100%" cellpadding=3D"0" cellspacing=3D"0" border=3D"0">
+<tr><td>Beschreibung</td><td align=3D"right">Klangwelle Premium Family =E2=
+=80=93 Monatsabo</td></tr>
+<tr><td>Abo-ID</td><td align=3D"right">I-8KD72HX03LMN</td></tr>
+<tr><td>H=C3=A4ufigkeit</td><td align=3D"right">Monatlich</td></tr>
+<tr><td>N=C3=A4chste Zahlung</td><td align=3D"right">21.12.2026</td></tr>
+</table>
+</td></tr>
+<tr><td style=3D"padding:12px 0;border-top:1px solid #cbd2d6;">
+<table width=3D"100%" cellpadding=3D"0" cellspacing=3D"0" border=3D"0">
+<tr><td>Zwischensumme</td><td align=3D"right">17,99 =E2=82=AC</td></tr>
+<tr><td><b>Gesamtbetrag</b></td><td align=3D"right"><b>17,99 =E2=82=AC EUR<=
+/b></td></tr>
+</table>
+</td></tr>
+<tr><td style=3D"padding:12px 0;border-top:1px solid #cbd2d6;"><b>Klangwell=
+e Music GmbH bezahlt mit</b></td></tr>
+<tr><td>
+<table width=3D"100%" cellpadding=3D"0" cellspacing=3D"0" border=3D"0">
+<tr><td>Musterbank AG<br>Girokonto =E2=80=A2=E2=80=A24821</td><td align=3D"=
+right">17,99 =E2=82=AC EUR</td></tr>
+</table>
+</td></tr>
+<tr><td style=3D"padding:16px 0;">Sie k=C3=B6nnen Ihre automatischen Zahlun=
+gen jederzeit in Ihrem PayPal-Konto unter Einstellungen &gt; Zahlungen &gt;=
+ Automatische Zahlungen verwalten oder beenden.</td></tr>
+<tr><td style=3D"padding-bottom:16px;">Ihre Zahlung wurde gesendet von alex=
+.beispiel@example.net</td></tr>
+<tr><td style=3D"padding:16px 0;border-top:1px solid #cbd2d6;font-size:12px=
+;color:#6c7378;">
+<a href=3D"https://www.paypal.com/de/smarthelp/home">Hilfe &amp; Kontakt</a=
+> | <a href=3D"https://www.paypal.com/de/webapps/mpp/paypal-safety-and-secu=
+rity">Sicherheit</a> | <a href=3D"https://www.paypal.com/de/webapps/mpp/mob=
+ile-apps">Apps</a>
+<p>PayPal setzt alles daran, Sie vor betr=C3=BCgerischen E-Mails zu sch=C3=
+=BCtzen. PayPal wird Sie immer mit Ihrem Vor- und Nachnamen anschreiben. <a=
+ href=3D"https://www.paypal.com/de/security/learn-about-fake-messages">So e=
+rkennen Sie Phishing-Mails</a></p>
+<p>Bitte antworten Sie nicht auf diese E-Mail. Wenn Sie mit uns Kontakt auf=
+nehmen m=C3=B6chten, klicken Sie auf <a href=3D"https://www.paypal.com/de/s=
+marthelp/contact-us">Hilfe &amp; Kontakt</a>.</p>
+<p>Copyright =C2=A9 1999-2026 PayPal. Alle Rechte vorbehalten.<br>PayPal (E=
+urope) S.=C3=A0 r.l. et Cie, S.C.A. Soci=C3=A9t=C3=A9 en commandite par act=
+ions. Eingetragener Firmensitz: 22-24 Boulevard Royal, L-2449 Luxembourg RC=
+S Luxembourg B 118 349</p>
+<p>PayPal RT000238:de_DE(de-DE):1.9.0:7c41e0a2b9d10</p>
+</td></tr>
+</table>
+</td></tr></table>
+<img src=3D"https://t.paypal.com/ts?v=3Dopen&amp;e=3DRT000238" width=3D"1" =
+height=3D"1" alt=3D"">
+</body></html>

@@ -1,0 +1,112 @@
+Return-Path: <bounce@lindgruen-mode.example>
+Received: from mail.lindgruen-mode.example (mail.lindgruen-mode.example [203.0.113.38])
+ by mx01.example.net (Postfix) with ESMTPS id 06CAB352AE1
+ for <alex.beispiel@example.net>; Wed, 21 Oct 2026 10:31:08 +0200
+Date: Wed, 21 Oct 2026 10:31:08 +0200
+From: =?utf-8?q?Lindgr=C3=BCn_Mode?= <service@lindgruen-mode.example>
+To: Alex Beispiel <alex.beispiel@example.net>
+Subject: Deine Erstattung zur Bestellung 4400918273
+Message-ID: <refund.ER-2026-55120@mail.lindgruen-mode.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="lg_refund_55120"
+
+This is a multi-part message in MIME format.
+
+--lg_refund_55120
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+Lindgrün Mode
+
+Hallo Alex,
+
+deine Rücksendung ist bei uns angekommen und wurde geprüft. Wir haben dir den folgenden Betrag erstattet.
+
+ERSTATTUNG
+
+Erstattungsnummer:     ER-2026-55120
+Zur Bestellung:        4400918273 vom 02.10.2026
+Rücksendung erhalten:  19.10.2026
+Erstattungsbetrag:     129,95 €
+Erstattet auf:         Kreditkarte •••• 7781 (ursprüngliches Zahlungsmittel)
+
+ZURÜCKGESENDETE ARTIKEL
+
+- 1 × Winterjacke "Fjordwind", Tannengrün, Gr. M, Art.-Nr. 66120-M: 129,95 €
+
+Diese Artikel deiner Bestellung behältst du:
+- 1 × Strickmütze "Nordkap", Grau meliert: 24,95 €
+- 1 × Wollschal "Heide", Senf: 29,95 €
+
+Ursprünglicher Bestellwert: 184,85 € · Neuer Bestellwert: 54,90 €
+
+Je nach Bank kann es 3–5 Werktage dauern, bis die Gutschrift auf deiner Abrechnung erscheint.
+
+NEU IN DER KOLLEKTION
+
+Die neuen Wintermäntel sind da – jetzt entdecken und mit dem Code HALLO10 10 % auf deine nächste Bestellung sparen (Mindestbestellwert 80 €): https://www.lindgruen-mode.example/neu?utm_source=refund
+
+Liebe Grüße
+Dein Lindgrün Kundenservice
+
+Lindgrün Mode GmbH · Hafenstraße 11 · 24103 Kiel · Amtsgericht Kiel HRB 00000 · USt-IdNr. DE000000007
+Datenschutz: https://www.lindgruen-mode.example/datenschutz · Hilfe: https://www.lindgruen-mode.example/hilfe
+--lg_refund_55120
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: 8bit
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deine Erstattung</title>
+<style type="text/css">
+  body { margin:0; padding:0; background:#f2f2f2; font-family:Helvetica, Arial, sans-serif; color:#222222; }
+  a { color:#2b8a3e; }
+  @media only screen and (max-width:620px) { .container { width:100% !important; } .pad { padding:16px !important; } }
+</style>
+</head>
+<body>
+<span style="display:none;font-size:1px;color:#f2f2f2;max-height:0;overflow:hidden;">Wir haben dir 129,95 € erstattet</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2f2;">
+<tr><td align="center" style="padding:24px 8px;">
+<table role="presentation" class="container" width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:6px;">
+<tr><td class="pad" style="padding:20px 32px;background:#2b8a3e;color:#ffffff;font-size:20px;font-weight:bold;border-radius:6px 6px 0 0;">
+<img src="https://img.example.com/logo/lindgruen.png" alt="lindgruen" width="140" height="32" style="display:block;border:0;">
+</td></tr>
+<tr><td class="pad" style="padding:24px 32px;font-size:14px;">
+<p style="margin:0 0 12px;line-height:1.5;">Lindgrün Mode</p>
+<p style="margin:0 0 12px;line-height:1.5;">Hallo Alex,</p>
+<p style="margin:0 0 12px;line-height:1.5;">deine Rücksendung ist bei uns angekommen und wurde geprüft. Wir haben dir den folgenden Betrag erstattet.</p>
+<h2 style="font-size:16px;color:#2b8a3e;margin:24px 0 8px;">Erstattung</h2>
+<table role="presentation" cellpadding="0" cellspacing="0" style="font-size:14px;"><tr><td style="padding:4px 12px 4px 0;color:#666666;">Erstattungsnummer</td><td style="padding:4px 0;font-weight:bold;">ER-2026-55120</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">Zur Bestellung</td><td style="padding:4px 0;font-weight:bold;">4400918273 vom 02.10.2026</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">Rücksendung erhalten</td><td style="padding:4px 0;font-weight:bold;">19.10.2026</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">Erstattungsbetrag</td><td style="padding:4px 0;font-weight:bold;">129,95 €</td></tr>
+<tr><td style="padding:4px 12px 4px 0;color:#666666;">Erstattet auf</td><td style="padding:4px 0;font-weight:bold;">Kreditkarte •••• 7781 (ursprüngliches Zahlungsmittel)</td></tr></table>
+<h2 style="font-size:16px;color:#2b8a3e;margin:24px 0 8px;">Zurückgesendete Artikel</h2>
+<ul style="padding-left:20px;margin:8px 0;"><li>1 × Winterjacke &quot;Fjordwind&quot;, Tannengrün, Gr. M, Art.-Nr. 66120-M: 129,95 €</li></ul>
+<p style="margin:0 0 12px;line-height:1.5;">Diese Artikel deiner Bestellung behältst du:<br>
+- 1 × Strickmütze &quot;Nordkap&quot;, Grau meliert: 24,95 €<br>
+- 1 × Wollschal &quot;Heide&quot;, Senf: 29,95 €</p>
+<p style="margin:0 0 12px;line-height:1.5;">Ursprünglicher Bestellwert: 184,85 € · Neuer Bestellwert: 54,90 €</p>
+<p style="margin:0 0 12px;line-height:1.5;">Je nach Bank kann es 3–5 Werktage dauern, bis die Gutschrift auf deiner Abrechnung erscheint.</p>
+<h2 style="font-size:16px;color:#2b8a3e;margin:24px 0 8px;">Neu In Der Kollektion</h2>
+<p style="margin:0 0 12px;line-height:1.5;">Die neuen Wintermäntel sind da – jetzt entdecken und mit dem Code HALLO10 10 % auf deine nächste Bestellung sparen (Mindestbestellwert 80 €): https://www.lindgruen-mode.example/neu?utm_source=refund</p>
+<p style="margin:0 0 12px;line-height:1.5;">Liebe Grüße<br>
+Dein Lindgrün Kundenservice</p>
+<p style="margin:0 0 12px;line-height:1.5;">Lindgrün Mode GmbH · Hafenstraße 11 · 24103 Kiel · Amtsgericht Kiel HRB 00000 · USt-IdNr. DE000000007<br>
+Datenschutz: https://www.lindgruen-mode.example/datenschutz · Hilfe: https://www.lindgruen-mode.example/hilfe</p>
+</td></tr>
+<tr><td class="pad" style="padding:16px 32px;background:#fafafa;color:#888888;font-size:11px;line-height:1.4;border-radius:0 0 6px 6px;">
+Lindgrün Mode GmbH · Hafenstraße 11 · 24103 Kiel
+</td></tr>
+</table>
+<img src="https://track.example.com/open.gif?m=1" width="1" height="1" alt="" style="display:block;">
+</td></tr>
+</table>
+</body>
+</html>
+--lg_refund_55120--
