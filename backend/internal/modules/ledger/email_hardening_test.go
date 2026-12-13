@@ -127,7 +127,7 @@ func TestIMAPCommand_RefusesLineBreaks(t *testing.T) {
 
 func TestImportSection_RefusesEmailAccountWithControlCharacters(t *testing.T) {
 	ok := LedgerEmailAccount{ID: uuid.New(), IMAPHost: "h", IMAPPort: 993, Username: "u", Folder: "INBOX"}
-	if _, valid := validImportedEmailAccount(exportedEmailAccount{LedgerEmailAccount: ok}); !valid {
+	if _, err := validImportedEmailAccount(exportedEmailAccount{LedgerEmailAccount: ok}); err != nil {
 		t.Fatal("valid account refused")
 	}
 	for _, bad := range []func(*LedgerEmailAccount){
@@ -140,7 +140,7 @@ func TestImportSection_RefusesEmailAccountWithControlCharacters(t *testing.T) {
 	} {
 		a := ok
 		bad(&a)
-		if _, valid := validImportedEmailAccount(exportedEmailAccount{LedgerEmailAccount: a}); valid {
+		if _, err := validImportedEmailAccount(exportedEmailAccount{LedgerEmailAccount: a}); err == nil {
 			t.Errorf("account %+v accepted", a)
 		}
 	}

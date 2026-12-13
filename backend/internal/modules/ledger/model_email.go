@@ -246,30 +246,47 @@ func validateIMAPConnection(host string, port *int, security *EmailSecurity, use
 }
 
 // exportedEmailAccount is an email account of an export section. Exports
-// write only security; UseTLS reads the flag of exports written before it.
+// write only security; UseTLS reads the flag of exports written before it,
+// DraftsFolder the folder of the former Kontor inbox (the other fields of
+// that folder and preClassify are ignored).
 type exportedEmailAccount struct {
 	LedgerEmailAccount
-	UseTLS *bool `json:"useTls,omitempty"`
+	UseTLS       *bool  `json:"useTls,omitempty"`
+	DraftsFolder string `json:"draftsFolder,omitempty"`
 }
 
-// validImportedEmailAccount checks what an export carries into IMAP
-// commands (exports have no password) and returns the account with its
-// security mode: from useTls for an older export, TLS when neither is set.
-func validImportedEmailAccount(e exportedEmailAccount) (LedgerEmailAccount, bool) {
+// validImportedEmailAccount runs the checks an account gets on create or
+// update that an export can fail (exports have no password): the
+// connection settings, the folder (empty in old exports) and the processed
+// action. It returns the account with its security mode: from useTls for an
+// older export, TLS when neither is set. The error names only the setting.
+func validImportedEmailAccount(e exportedEmailAccount) (LedgerEmailAccount, error) {
 	a := e.LedgerEmailAccount
 	if a.Security == "" && e.UseTLS != nil {
 		a.Security = legacyEmailSecurity(*e.UseTLS)
 	}
 	port := a.IMAPPort
 	if validateIMAPConnection(a.IMAPHost, &port, &a.Security, a.Username, "") != nil {
-		return LedgerEmailAccount{}, false
+		return LedgerEmailAccount{}, errors.New("invalid connection settings")
 	}
 	for _, folder := range []string{a.Folder, a.ProcessedFolder} {
 		if strings.IndexFunc(folder, unicode.IsControl) >= 0 {
-			return LedgerEmailAccount{}, false
+			return LedgerEmailAccount{}, errors.New("an invalid folder")
 		}
 	}
-	return a, true
+	if strings.TrimSpace(a.Folder) != "" {
+		folder, err := normalizeEmailFolder(a.Folder)
+		if err != nil {
+			return LedgerEmailAccount{}, errors.New("an invalid folder")
+		}
+		a.Folder = folder
+	}
+	action, target, err := normalizeEmailProcessedAction(a.ProcessedAction, a.ProcessedFolder, a.Folder)
+	if err != nil {
+		return LedgerEmailAccount{}, errors.New("an invalid processed action")
+	}
+	a.ProcessedAction, a.ProcessedFolder = action, target
+	return a, nil
 }
 
 type LedgerEmailAccountUpdateInput struct {

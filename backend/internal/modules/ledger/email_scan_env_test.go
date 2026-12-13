@@ -165,6 +165,9 @@ func newEmailScanTest(t *testing.T, mails ...string) *emailScanTest {
 	env.svc.SetEntrySide(classifier, env.drafts)
 	env.svc.actions.setEncryptionKey(key)
 	env.hooks = EmailDraftHooks{store: s, logger: logger, actions: env.svc.actions}
+	// decisions start mailbox work in the background; it must end before
+	// the store is closed
+	t.Cleanup(env.waitForActions)
 	return env
 }
 

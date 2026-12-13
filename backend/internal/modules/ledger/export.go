@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
@@ -87,9 +88,9 @@ func (m *Module) ImportSection(ctx context.Context, userID string, data json.Raw
 	}
 	emailAccounts := make([]LedgerEmailAccount, 0, len(section.EmailAccounts))
 	for _, exported := range section.EmailAccounts {
-		account, ok := validImportedEmailAccount(exported)
-		if !ok {
-			return fmt.Errorf("%w: ledger section has an email account with invalid connection settings", module.ErrInvalidSection)
+		account, err := validImportedEmailAccount(exported)
+		if err != nil {
+			return fmt.Errorf("%w: ledger section has an email account with %v", module.ErrInvalidSection, err)
 		}
 		emailAccounts = append(emailAccounts, account)
 	}
@@ -167,6 +168,17 @@ func (m *Module) ImportSection(ctx context.Context, userID string, data json.Raw
 	res.Add("ledgerEmailAccounts", len(emailAccounts))
 	if len(emailAccounts) > 0 {
 		res.Warnf("email account passwords are not part of exports and must be re-entered")
+	}
+	for i, exported := range section.EmailAccounts {
+		draftsFolder := strings.TrimSpace(exported.DraftsFolder)
+		if draftsFolder == "" {
+			continue
+		}
+		warning := fmt.Sprintf("ledger: email account %q had the Kontor inbox folder %q, which is no longer scanned", emailAccounts[i].Name, draftsFolder)
+		if folder := emailAccounts[i].Folder; folder != "" {
+			warning += fmt.Sprintf("; move its messages into the folder %q", folder)
+		}
+		res.Warnf("%s", warning)
 	}
 	for _, order := range section.EmailOrders {
 		if err := m.store.CreateLedgerEmailOrder(ctx, userID, order); err != nil {

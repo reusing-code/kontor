@@ -463,7 +463,7 @@ func TestImport_LedgerExportWithoutEmailSettings(t *testing.T) {
 		}
 		section[key] = raw
 	}
-	stripKeys("emailAccounts", "folder", "preClassify")
+	stripKeys("emailAccounts", "folder")
 	stripKeys("emailOrders", "merchant", "paymentMethod")
 	rawSection, err := json.Marshal(section)
 	if err != nil {

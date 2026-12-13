@@ -20,7 +20,6 @@ import (
 	"github.com/reusing-code/kontor/backend/internal/module"
 	"github.com/reusing-code/kontor/backend/internal/storage"
 	"github.com/reusing-code/kontor/backend/internal/storage/link"
-	"github.com/reusing-code/kontor/backend/internal/storage/migration"
 )
 
 const ModuleID = "ledger"
@@ -311,8 +310,6 @@ func (h *Handler) storeError(w http.ResponseWriter, err error) {
 func (m *Module) Prefix(userID string) []byte {
 	return module.Prefix(userID, ModuleID)
 }
-
-func (m *Module) Migrations() []migration.Migration { return nil }
 
 func (m *Module) startBankScheduler(ctx context.Context, wg *sync.WaitGroup) {
 	if m.handler.bank == nil || m.coreStore == nil {
