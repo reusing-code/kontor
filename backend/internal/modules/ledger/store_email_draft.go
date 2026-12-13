@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/dgraph-io/badger/v4"
@@ -99,6 +100,115 @@ func ledEmailLinkPrefix(userID string) []byte {
 	return []byte(fmt.Sprintf("u/%s/mod/ledger/elink/", userID))
 }
 
+// idx/elink_msg leads from a message to the entities created from it, so
+// they can be linked to its order's transactions later.
+func idxLedEmailLinkMsgKey(userID string, accountID uuid.UUID, key, entityType, entityID string) []byte {
+	return []byte(fmt.Sprintf("u/%s/mod/ledger/idx/elink_msg/%s/%s/%s/%s", userID, accountID, key, entityType, entityID))
+}
+
+func idxLedEmailLinkMsgPrefix(userID string, accountID uuid.UUID, key string) []byte {
+	return []byte(fmt.Sprintf("u/%s/mod/ledger/idx/elink_msg/%s/%s/", userID, accountID, key))
+}
+
+func idxLedEmailLinkMsgAccountPrefix(userID string, accountID uuid.UUID) []byte {
+	return []byte(fmt.Sprintf("u/%s/mod/ledger/idx/elink_msg/%s/", userID, accountID))
+}
+
+// ledgerEmailLinkedEntity is an entity created from a message.
+type ledgerEmailLinkedEntity struct {
+	EntityType string `json:"entityType"`
+	EntityID   string `json:"entityId"`
+}
+
+// emailLinkedEntities lists the entities created from a message. A dedup key
+// may contain "/", so an entry counts only when the rest of its key is
+// exactly its entity type and ID.
+func emailLinkedEntities(txn *badger.Txn, userID string, accountID uuid.UUID, key string) ([]ledgerEmailLinkedEntity, error) {
+	prefix := idxLedEmailLinkMsgPrefix(userID, accountID, key)
+	var entities []ledgerEmailLinkedEntity
+	err := storage.IteratePrefix(txn, prefix, func(k, val []byte) error {
+		var e ledgerEmailLinkedEntity
+		if err := json.Unmarshal(val, &e); err != nil {
+			return err
+		}
+		if strings.TrimPrefix(string(k), string(prefix)) == e.EntityType+"/"+e.EntityID {
+			entities = append(entities, e)
+		}
+		return nil
+	})
+	return entities, err
+}
+
+// EmailDraftAccept is the outcome of accepting an email draft.
+type EmailDraftAccept struct {
+	// Linked is false when the account or the stored message data is gone:
+	// then there is no email to link.
+	Linked bool
+	// MissingTransactions counts transactions of the message's order that
+	// no longer exist; EntityMissing reports an entity that does not exist,
+	// so the order's transactions were not linked to it.
+	MissingTransactions int
+	EntityMissing       bool
+}
+
+// linkEmailOrderTransactions adds a reference to the entity to every
+// transaction the order of the message is linked to.
+func (s *Store) linkEmailOrderTransactions(txn *badger.Txn, userID, key, entityType, entityID string, res *EmailDraftAccept) error {
+	order, err := loadLedgerEmailOrderByMessageID(txn, userID, key)
+	if errors.Is(err, storage.ErrNotFound) {
+		return nil
+	}
+	if err != nil || len(order.LinkedTransactionIDs) == 0 {
+		return err
+	}
+	target, err := s.links.Target(entityType)
+	if err != nil {
+		return err
+	}
+	id, err := uuid.Parse(entityID)
+	if err != nil || !target.Exists(txn, userID, id) {
+		res.EntityMissing = true
+		return nil
+	}
+	_, missing, err := s.addLedgerReferenceTxn(txn, userID, order.LinkedTransactionIDs, LedgerTransactionReference{Type: entityType, TargetID: id})
+	res.MissingTransactions = len(missing)
+	return err
+}
+
+// linkEmailEntitiesToOrder adds references from the order's transactions to
+// the entities that were created from its message and still exist. The order
+// belongs to the message, not to an account (idx/eord_msgid is per user), so
+// the entities of every account of the user count. It only ever adds.
+func (s *Store) linkEmailEntitiesToOrder(txn *badger.Txn, userID string, order LedgerEmailOrder) error {
+	if strings.TrimSpace(order.EmailMessageID) == "" || len(order.LinkedTransactionIDs) == 0 {
+		return nil
+	}
+	accounts, err := storage.List[storedLedgerEmailAccount](txn, ledEmailAccPrefix(userID))
+	if err != nil {
+		return err
+	}
+	for _, account := range accounts {
+		entities, err := emailLinkedEntities(txn, userID, account.ID, order.EmailMessageID)
+		if err != nil {
+			return err
+		}
+		for _, e := range entities {
+			target, err := s.links.Target(e.EntityType)
+			if err != nil {
+				return err
+			}
+			id, err := uuid.Parse(e.EntityID)
+			if err != nil || !target.Exists(txn, userID, id) {
+				continue
+			}
+			if _, _, err := s.addLedgerReferenceTxn(txn, userID, order.LinkedTransactionIDs, LedgerTransactionReference{Type: e.EntityType, TargetID: id}); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // HasLedgerEmailDraftSeen reports whether the entry side of a message needs
 // no further processing: its draft was decided (or, for messages of the
 // former drafts folder, it could not be read). The markers are separate
@@ -139,11 +249,12 @@ func (s *Store) deleteLedgerEmailDraftMessage(userID string, accountID uuid.UUID
 }
 
 // AcceptLedgerEmailDraft links the message to the entity created from its
-// draft and marks it as done, in one transaction. linked is false when the
-// account or the stored message data is gone: then there is nothing to link.
-func (s *Store) AcceptLedgerEmailDraft(ctx context.Context, userID string, accountID uuid.UUID, key, entityType, entityID string) (linked bool, err error) {
-	err = storage.RetryConflicts(ctx, referenceRetries, func() error {
-		linked = false
+// draft, marks it as done and links the entity to the transactions of the
+// message's order, in one transaction.
+func (s *Store) AcceptLedgerEmailDraft(ctx context.Context, userID string, accountID uuid.UUID, key, entityType, entityID string) (EmailDraftAccept, error) {
+	var res EmailDraftAccept
+	err := storage.RetryConflicts(ctx, referenceRetries, func() error {
+		res = EmailDraftAccept{}
 		return s.e.Update(func(txn *badger.Txn) error {
 			account, err := loadLedgerEmailAccount(txn, userID, accountID)
 			if errors.Is(err, storage.ErrNotFound) {
@@ -155,6 +266,9 @@ func (s *Store) AcceptLedgerEmailDraft(ctx context.Context, userID string, accou
 			if err := setLedgerEmailDraftSeen(txn, userID, accountID, key, EmailDraftSeenAccepted); err != nil {
 				return err
 			}
+			if err := s.linkEmailOrderTransactions(txn, userID, key, entityType, entityID, &res); err != nil {
+				return err
+			}
 			var msg ledgerEmailDraftMessage
 			err = storage.GetJSON(txn, ledEmailDraftMsgKey(userID, accountID, key), &msg)
 			if err != nil && !errors.Is(err, storage.ErrNotFound) {
@@ -163,12 +277,16 @@ func (s *Store) AcceptLedgerEmailDraft(ctx context.Context, userID string, accou
 			if err != nil {
 				return queueIfDone(txn, userID, account, key, msg.decisionRef())
 			}
-			linked = true
+			res.Linked = true
 			link := LedgerEmailLink{
 				EntityType: entityType, EntityID: entityID, EmailAccountID: accountID, AccountName: account.Name,
 				MessageID: msg.MessageID, Subject: msg.Subject, From: msg.From, Date: msg.Date, CreatedAt: time.Now().UTC(),
 			}
 			if err := storage.SetJSON(txn, ledEmailLinkKey(userID, entityType, entityID, accountID, key), link); err != nil {
+				return err
+			}
+			if err := storage.SetJSON(txn, idxLedEmailLinkMsgKey(userID, accountID, key, entityType, entityID),
+				ledgerEmailLinkedEntity{EntityType: entityType, EntityID: entityID}); err != nil {
 				return err
 			}
 			if err := txn.Delete(ledEmailDraftMsgKey(userID, accountID, key)); err != nil {
@@ -177,7 +295,7 @@ func (s *Store) AcceptLedgerEmailDraft(ctx context.Context, userID string, accou
 			return queueIfDone(txn, userID, account, key, msg.decisionRef())
 		})
 	})
-	return linked, err
+	return res, err
 }
 
 // DecideLedgerEmailDraft marks the message with the reason (accepted without
@@ -234,7 +352,8 @@ func (s *Store) ListLedgerEmailLinks(_ context.Context, userID, entityType, enti
 // an account: markers, pending message data and its email links.
 func deleteLedgerEmailDraftData(txn *badger.Txn, userID string, accountID uuid.UUID) error {
 	var keys [][]byte
-	for _, prefix := range [][]byte{idxLedEmailDraftSeenPrefix(userID, accountID), ledEmailDraftMsgPrefix(userID, accountID)} {
+	prefixes := [][]byte{idxLedEmailDraftSeenPrefix(userID, accountID), ledEmailDraftMsgPrefix(userID, accountID), idxLedEmailLinkMsgAccountPrefix(userID, accountID)}
+	for _, prefix := range prefixes {
 		if err := storage.IteratePrefix(txn, prefix, func(key, _ []byte) error {
 			keys = append(keys, key)
 			return nil

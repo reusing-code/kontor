@@ -270,8 +270,10 @@ func TestRouter_BatchesOfForty(t *testing.T) {
 // llmFunc is an llm.Extractor from a function.
 type llmFunc func(context.Context, llm.Request) (json.RawMessage, error)
 
-func (f llmFunc) Extract(ctx context.Context, req llm.Request) (json.RawMessage, error) { return f(ctx, req) }
-func (f llmFunc) Enabled() bool                                                       { return true }
+func (f llmFunc) Extract(ctx context.Context, req llm.Request) (json.RawMessage, error) {
+	return f(ctx, req)
+}
+func (f llmFunc) Enabled() bool { return true }
 
 func TestRouter_WithoutTargetModulesOnlyOrderOrNone(t *testing.T) {
 	env := newEmailScanTest(t, plainMail("entry", "Vertrag"), plainMail("both", "Laptop"))

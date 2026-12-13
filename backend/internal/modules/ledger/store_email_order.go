@@ -118,25 +118,30 @@ func (s *Store) GetLedgerEmailOrder(_ context.Context, userID string, id uuid.UU
 func (s *Store) GetLedgerEmailOrderByMessageID(_ context.Context, userID string, messageID string) (LedgerEmailOrder, error) {
 	var order LedgerEmailOrder
 	err := s.e.View(func(txn *badger.Txn) error {
-		item, err := txn.Get(idxLedEmailMsgIDKey(userID, messageID))
-		if err != nil {
-			if errors.Is(err, badger.ErrKeyNotFound) {
-				return storage.ErrNotFound
-			}
-			return err
-		}
-		var idStr string
-		if err := item.Value(func(val []byte) error { idStr = string(val); return nil }); err != nil {
-			return err
-		}
-		id, err := uuid.Parse(idStr)
-		if err != nil {
-			return err
-		}
-		order, err = loadLedgerEmailOrder(txn, userID, id)
+		var err error
+		order, err = loadLedgerEmailOrderByMessageID(txn, userID, messageID)
 		return err
 	})
 	return order, err
+}
+
+func loadLedgerEmailOrderByMessageID(txn *badger.Txn, userID, messageID string) (LedgerEmailOrder, error) {
+	item, err := txn.Get(idxLedEmailMsgIDKey(userID, messageID))
+	if errors.Is(err, badger.ErrKeyNotFound) {
+		return LedgerEmailOrder{}, storage.ErrNotFound
+	}
+	if err != nil {
+		return LedgerEmailOrder{}, err
+	}
+	var idStr string
+	if err := item.Value(func(val []byte) error { idStr = string(val); return nil }); err != nil {
+		return LedgerEmailOrder{}, err
+	}
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		return LedgerEmailOrder{}, err
+	}
+	return loadLedgerEmailOrder(txn, userID, id)
 }
 
 const ledgerEmailOrderCandidateLimit = 100
@@ -284,47 +289,54 @@ func unlinkLedgerEmailOrderTxn(txn *badger.Txn, userID string, orderID uuid.UUID
 	return storeLedgerEmailOrder(txn, userID, order)
 }
 
-func (s *Store) LinkLedgerEmailOrder(_ context.Context, userID string, id uuid.UUID, input LedgerEmailOrderLinkInput) (LedgerEmailOrder, error) {
-	updated := LedgerEmailOrder{}
-	err := s.e.Update(func(txn *badger.Txn) error {
-		order, err := loadLedgerEmailOrder(txn, userID, id)
-		if err != nil {
-			return err
-		}
-		for _, existingTxnID := range order.LinkedTransactionIDs {
-			ledgerTxn, err := loadLedgerTransaction(txn, userID, existingTxnID)
-			if err == nil {
-				ledgerTxn.EmailOrderIDs = withoutUUID(ledgerTxn.EmailOrderIDs, order.ID)
+// LinkLedgerEmailOrder links the order to the transactions and the
+// transactions to the entities created from the order's message.
+func (s *Store) LinkLedgerEmailOrder(ctx context.Context, userID string, id uuid.UUID, input LedgerEmailOrderLinkInput) (LedgerEmailOrder, error) {
+	var updated LedgerEmailOrder
+	err := retryConflicts(ctx, func() error {
+		return s.e.Update(func(txn *badger.Txn) error {
+			order, err := loadLedgerEmailOrder(txn, userID, id)
+			if err != nil {
+				return err
+			}
+			for _, existingTxnID := range order.LinkedTransactionIDs {
+				ledgerTxn, err := loadLedgerTransaction(txn, userID, existingTxnID)
+				if err == nil {
+					ledgerTxn.EmailOrderIDs = withoutUUID(ledgerTxn.EmailOrderIDs, order.ID)
+					ledgerTxn.UpdatedAt = time.Now().UTC()
+					if err := storeLedgerTransaction(txn, userID, ledgerTxn); err != nil {
+						return err
+					}
+				} else if !errors.Is(err, storage.ErrNotFound) {
+					return err
+				}
+			}
+			order.LinkedTransactionIDs = link.NormalizeIDs(input.TransactionIDs)
+			order.MatchStatus = LedgerEmailOrderStatusMatched
+			order.UpdatedAt = time.Now().UTC()
+			for _, transactionID := range order.LinkedTransactionIDs {
+				ledgerTxn, err := loadLedgerTransaction(txn, userID, transactionID)
+				if err != nil {
+					return err
+				}
+				if !containsUUID(ledgerTxn.EmailOrderIDs, order.ID) {
+					ledgerTxn.EmailOrderIDs = append(ledgerTxn.EmailOrderIDs, order.ID)
+				}
+				ledgerTxn.EmailOrderIDs = link.NormalizeIDs(ledgerTxn.EmailOrderIDs)
 				ledgerTxn.UpdatedAt = time.Now().UTC()
 				if err := storeLedgerTransaction(txn, userID, ledgerTxn); err != nil {
 					return err
 				}
-			} else if !errors.Is(err, storage.ErrNotFound) {
+			}
+			if err := storeLedgerEmailOrder(txn, userID, order); err != nil {
 				return err
 			}
-		}
-		order.LinkedTransactionIDs = link.NormalizeIDs(input.TransactionIDs)
-		order.MatchStatus = LedgerEmailOrderStatusMatched
-		order.UpdatedAt = time.Now().UTC()
-		for _, transactionID := range order.LinkedTransactionIDs {
-			ledgerTxn, err := loadLedgerTransaction(txn, userID, transactionID)
-			if err != nil {
+			if err := s.linkEmailEntitiesToOrder(txn, userID, order); err != nil {
 				return err
 			}
-			if !containsUUID(ledgerTxn.EmailOrderIDs, order.ID) {
-				ledgerTxn.EmailOrderIDs = append(ledgerTxn.EmailOrderIDs, order.ID)
-			}
-			ledgerTxn.EmailOrderIDs = link.NormalizeIDs(ledgerTxn.EmailOrderIDs)
-			ledgerTxn.UpdatedAt = time.Now().UTC()
-			if err := storeLedgerTransaction(txn, userID, ledgerTxn); err != nil {
-				return err
-			}
-		}
-		if err := storeLedgerEmailOrder(txn, userID, order); err != nil {
-			return err
-		}
-		updated = order
-		return nil
+			updated = order
+			return nil
+		})
 	})
 	return updated, err
 }

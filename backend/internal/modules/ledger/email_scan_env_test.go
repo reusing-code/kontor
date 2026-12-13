@@ -92,6 +92,7 @@ func routing(lines []routeLine, route func(routeLine) string) emailRouting {
 // classifier from a queue (an error when it is empty).
 type emailScanTest struct {
 	svc     *EmailService
+	stores  *testStores
 	store   *Store
 	drafts  *drafts.Store
 	llm     *llmtest.Fake
@@ -110,7 +111,8 @@ type emailScanTest struct {
 
 func newEmailScanTest(t *testing.T, mails ...string) *emailScanTest {
 	t.Helper()
-	s := newTestStore(t).Store
+	stores := newTestStore(t)
+	s := stores.Store
 	key, err := cryptoutil.NormalizeEncryptionKey("0123456789abcdef0123456789abcdef")
 	if err != nil {
 		t.Fatal(err)
@@ -133,7 +135,7 @@ func newEmailScanTest(t *testing.T, mails ...string) *emailScanTest {
 		t.Fatal(err)
 	}
 	env := &emailScanTest{
-		store: s, drafts: drafts.NewStore(s.e), imap: imap, account: account, logs: &bytes.Buffer{},
+		stores: stores, store: s, drafts: drafts.NewStore(s.e), imap: imap, account: account, logs: &bytes.Buffer{},
 		enabled: map[string]bool{drafts.TargetPurchase: true, drafts.TargetContract: true, drafts.TargetCost: true},
 		route:   func(routeLine) string { return emailRouteBoth },
 		order: func(llm.Request) (json.RawMessage, error) {

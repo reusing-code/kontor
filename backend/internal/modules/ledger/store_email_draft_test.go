@@ -31,9 +31,9 @@ func TestAcceptLedgerEmailDraft_LinksAndMarks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	linked, err := s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, key, EmailLinkContract, entityID)
-	if err != nil || !linked {
-		t.Fatalf("AcceptLedgerEmailDraft = %v, %v", linked, err)
+	res, err := s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, key, EmailLinkContract, entityID)
+	if err != nil || !res.Linked {
+		t.Fatalf("AcceptLedgerEmailDraft = %+v, %v", res, err)
 	}
 	if seen, _ := s.HasLedgerEmailDraftSeen(ctx, "test-user", account.ID, key); !seen {
 		t.Error("accepted message has no marker")
@@ -55,9 +55,9 @@ func TestAcceptLedgerEmailDraft_LinksAndMarks(t *testing.T) {
 	}
 
 	// a second accept finds no message data: marker only
-	linked, err = s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, key, EmailLinkContract, uuid.NewString())
-	if err != nil || linked {
-		t.Fatalf("accept without message data = %v, %v", linked, err)
+	res, err = s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, key, EmailLinkContract, uuid.NewString())
+	if err != nil || res.Linked {
+		t.Fatalf("accept without message data = %+v, %v", res, err)
 	}
 }
 
@@ -74,13 +74,13 @@ func TestLedgerEmailDraft_RejectAndMissingAccount(t *testing.T) {
 	if seen, _ := s.HasLedgerEmailDraftSeen(ctx, "test-user", account.ID, "k"); !seen {
 		t.Error("rejected message has no marker")
 	}
-	if linked, err := s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, "k", EmailLinkCost, uuid.NewString()); err != nil || linked {
-		t.Errorf("message data survived the rejection: %v, %v", linked, err)
+	if res, err := s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, "k", EmailLinkCost, uuid.NewString()); err != nil || res.Linked {
+		t.Errorf("message data survived the rejection: %+v, %v", res, err)
 	}
 
 	gone := uuid.New()
-	if linked, err := s.AcceptLedgerEmailDraft(ctx, "test-user", gone, "k", EmailLinkCost, uuid.NewString()); err != nil || linked {
-		t.Errorf("accept for a deleted account = %v, %v", linked, err)
+	if res, err := s.AcceptLedgerEmailDraft(ctx, "test-user", gone, "k", EmailLinkCost, uuid.NewString()); err != nil || res.Linked {
+		t.Errorf("accept for a deleted account = %+v, %v", res, err)
 	}
 	if err := s.DecideLedgerEmailDraft(ctx, "test-user", gone, "k", EmailDraftSeenRejected); err != nil {
 		t.Errorf("reject for a deleted account: %v", err)
@@ -123,7 +123,7 @@ func TestDeleteLedgerEmailAccount_RemovesItsDraftData(t *testing.T) {
 	if seen, _ := s.HasLedgerEmailDraftSeen(ctx, "test-user", doomed.ID, "linked"); seen {
 		t.Error("marker of the deleted account survived")
 	}
-	if linked, _ := s.AcceptLedgerEmailDraft(ctx, "test-user", doomed.ID, "pending", EmailLinkPurchase, uuid.NewString()); linked {
+	if res, _ := s.AcceptLedgerEmailDraft(ctx, "test-user", doomed.ID, "pending", EmailLinkPurchase, uuid.NewString()); res.Linked {
 		t.Error("pending message data of the deleted account survived")
 	}
 }

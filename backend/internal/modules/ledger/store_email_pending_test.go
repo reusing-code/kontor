@@ -147,8 +147,8 @@ func TestLedgerEmailPending_QueuedOnlyWhenEverySideIsDone(t *testing.T) {
 	if _, queued := pending()["<entry@example.org>"]; queued {
 		t.Fatal("queued while its draft is pending")
 	}
-	if linked, err := s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, "<entry@example.org>", EmailLinkContract, uuid.NewString()); err != nil || !linked {
-		t.Fatalf("accept = %v, %v", linked, err)
+	if res, err := s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, "<entry@example.org>", EmailLinkContract, uuid.NewString()); err != nil || !res.Linked {
+		t.Fatalf("accept = %+v, %v", res, err)
 	}
 	// a draft of the former drafts folder from before positions were kept,
 	// whose message the scan found in the folder (its entry side masked): the

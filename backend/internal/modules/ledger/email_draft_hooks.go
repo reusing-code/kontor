@@ -3,6 +3,7 @@ package ledger
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 
 	"github.com/reusing-code/kontor/backend/internal/drafts"
@@ -37,15 +38,22 @@ func (h EmailDraftHooks) OnAccept(ctx context.Context, userID string, d drafts.D
 		h.actions.Kick(userID, accountID)
 		return []string{}, nil
 	}
-	linked, err := h.store.AcceptLedgerEmailDraft(ctx, userID, accountID, key, in.EntityType, in.EntityID)
+	res, err := h.store.AcceptLedgerEmailDraft(ctx, userID, accountID, key, in.EntityType, in.EntityID)
 	if err != nil {
 		return nil, err
 	}
 	h.actions.Kick(userID, accountID)
-	if !linked {
-		return []string{emailDraftNotLinkedWarning}, nil
+	warnings := []string{}
+	if !res.Linked {
+		warnings = append(warnings, emailDraftNotLinkedWarning)
 	}
-	return []string{}, nil
+	if res.MissingTransactions > 0 {
+		warnings = append(warnings, fmt.Sprintf("%d transaction(s) of the email's order no longer exist and were not linked", res.MissingTransactions))
+	}
+	if res.EntityMissing {
+		warnings = append(warnings, "the entity was not found, so the transactions of the email's order were not linked to it")
+	}
+	return warnings, nil
 }
 
 func (h EmailDraftHooks) OnReject(ctx context.Context, userID string, d drafts.Draft) []string {

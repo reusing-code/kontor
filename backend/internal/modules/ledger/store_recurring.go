@@ -101,8 +101,10 @@ func (s *Store) LinkLedgerTransactionsToTarget(ctx context.Context, userID strin
 }
 
 func (s *Store) linkLedgerTransactionsToTarget(userID string, txnIDs []uuid.UUID, ref LedgerTransactionReference) (int, []uuid.UUID, error) {
-	linked := 0
-	missing := []uuid.UUID{}
+	var (
+		linked  int
+		missing []uuid.UUID
+	)
 	err := s.e.Update(func(txn *badger.Txn) error {
 		target, err := s.links.Target(ref.Type)
 		if err != nil {
@@ -111,33 +113,43 @@ func (s *Store) linkLedgerTransactionsToTarget(userID string, txnIDs []uuid.UUID
 		if !target.Exists(txn, userID, ref.TargetID) {
 			return ErrTargetNotFound
 		}
-		now := time.Now().UTC()
-		for _, id := range link.NormalizeIDs(txnIDs) {
-			ledgerTxn, err := loadLedgerTransaction(txn, userID, id)
-			if errors.Is(err, storage.ErrNotFound) {
-				missing = append(missing, id)
-				continue
-			} else if err != nil {
-				return err
-			}
-			if slices.Contains(ledgerTxn.References, ref) {
-				continue
-			}
-			next := append(slices.Clone(ledgerTxn.References), ref)
-			if err := s.syncLedgerReferences(txn, userID, ledgerTxn.ID, ledgerTxn.References, next); err != nil {
-				if errors.Is(err, storage.ErrNotFound) {
-					return ErrTargetNotFound
-				}
-				return err
-			}
-			ledgerTxn.References = next
-			ledgerTxn.UpdatedAt = now
-			if err := storeLedgerTransaction(txn, userID, ledgerTxn); err != nil {
-				return err
-			}
-			linked++
-		}
-		return nil
+		linked, missing, err = s.addLedgerReferenceTxn(txn, userID, txnIDs, ref)
+		return err
 	})
 	return linked, missing, err
+}
+
+// addLedgerReferenceTxn adds the reference (and the target's back-link) to
+// each transaction that does not have it yet; transactions that no longer
+// exist are returned as missing. The target must exist.
+func (s *Store) addLedgerReferenceTxn(txn *badger.Txn, userID string, txnIDs []uuid.UUID, ref LedgerTransactionReference) (int, []uuid.UUID, error) {
+	linked := 0
+	missing := []uuid.UUID{}
+	now := time.Now().UTC()
+	for _, id := range link.NormalizeIDs(txnIDs) {
+		ledgerTxn, err := loadLedgerTransaction(txn, userID, id)
+		if errors.Is(err, storage.ErrNotFound) {
+			missing = append(missing, id)
+			continue
+		} else if err != nil {
+			return 0, nil, err
+		}
+		if slices.Contains(ledgerTxn.References, ref) {
+			continue
+		}
+		next := append(slices.Clone(ledgerTxn.References), ref)
+		if err := s.syncLedgerReferences(txn, userID, ledgerTxn.ID, ledgerTxn.References, next); err != nil {
+			if errors.Is(err, storage.ErrNotFound) {
+				return 0, nil, ErrTargetNotFound
+			}
+			return 0, nil, err
+		}
+		ledgerTxn.References = next
+		ledgerTxn.UpdatedAt = now
+		if err := storeLedgerTransaction(txn, userID, ledgerTxn); err != nil {
+			return 0, nil, err
+		}
+		linked++
+	}
+	return linked, missing, nil
 }
