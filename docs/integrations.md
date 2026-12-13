@@ -28,18 +28,26 @@ Set `LLM_BASE_URL` and `LLM_MODEL` for an OpenAI-compatible endpoint. `LLM_API_K
 
 ## Email orders and drafts
 
-With `ENCRYPTION_KEY` and the LLM configured, add an IMAP account under **Ledger → Email accounts**. Choose a folder (or Gmail label) for each workflow:
+With `ENCRYPTION_KEY` and the LLM configured, add an IMAP account under **Ledger → Email accounts** and choose one folder (or Gmail label) for it. Put everything with money in it there: order confirmations, receipts, invoices, contract confirmations and subscription notices. You can also upload `.eml` files; they are handled like scanned mail.
 
-| Folder | What happens |
+Per message a router first looks at the sender and subject only and decides what runs:
+
+| Route | What happens |
 | --- | --- |
-| Order emails | Kontor extracts the merchant, items, total, date, payment method, and order ID, then looks for the corresponding bank payment. You can also upload `.eml` files. For a payment in another currency, it links automatically only if exactly one candidate is within 5% of the converted total. |
-| Kontor inbox (optional, separate folder) | File contract confirmations and bills here to receive drafts. An accepted entry links to its source email; a rejected message is remembered and won’t be proposed again. |
+| Order | Kontor extracts the merchant, items, total, date, payment method, and order ID, then looks for the corresponding bank payment. For a payment in another currency, it links automatically only if exactly one candidate is within 5% of the converted total. |
+| Entry | The mail becomes a draft in the Kontor inbox (contract, purchase or vehicle cost, or an unclassified draft when nothing fits). An accepted entry links to its source email; a rejected message is remembered and won't be proposed again. |
+| Both | Both of the above, e.g. a laptop receipt or the invoice of a subscription. If the classifier finds nothing worth an entry, only the order remains. |
+| None | Newsletters, shipping notices and other unrelated mail: the body is never downloaded or sent to the model. |
+
+When unsure, or when the model gives no usable answer, the router picks both. Without an enabled purchases, contracts or auto module only the order side runs. When you accept a draft from a mail whose order is linked to bank payments, the new contract, purchase or cost is linked to those payments, also if the order gets linked later.
 
 **Encryption:** choose TLS (port 993, the default), STARTTLS (port 143) or none. With STARTTLS Kontor upgrades the connection before it logs in and fails if the server doesn't offer STARTTLS; it never falls back to clear text. "None" sends the password and every email unencrypted, so use it only for a mail server or bridge on your own network; the dialog warns about it and the account shows an "Unencrypted" badge. A server that announces `LOGINDISABLED` is never sent the password. Leave the port empty for the default of the chosen mode.
 
-For extraction, only the sender, subject, date, and text body from the chosen folder go to the model. Optional order pre-selection sends only subjects and senders first. Known messages are skipped. Scans run on demand or every `LEDGER_EMAIL_SCAN_INTERVAL` (default `6h`); a timed-out scan or one interrupted by repeated LLM failures resumes after about five minutes with scheduling enabled. After `LEDGER_EMAIL_MAX_EXTRACTION_FAILURES` unusable answers (default `3`), an order message is ignored.
+The router sends only senders and subjects, in batches of 40. For extraction, only the sender, subject, date, and text body from the chosen folder go to the model. Known messages are skipped; a message whose order was stored but whose draft failed is retried for the draft only. Scans run on demand or every `LEDGER_EMAIL_SCAN_INTERVAL` (default `6h`); a timed-out scan or one interrupted by repeated LLM failures resumes after about five minutes with scheduling enabled. After `LEDGER_EMAIL_MAX_EXTRACTION_FAILURES` unusable answers (default `3`), an order message is ignored.
 
-**Processed messages stay in the mailbox by default.** Each folder can instead move or delete messages once an order is processed or a draft accepted or rejected. Delete uses the mail server’s trash when available; without a trash folder it can permanently delete the message. The change applies only going forward. Uploaded files and unreadable messages are untouched. A failed mailbox action is retried up to five times and doesn’t undo the result in Kontor.
+**Processed messages stay in the mailbox by default.** The account can instead move or delete a message once every result of it is final: the order stored or the message found not to be an order, and a draft from it accepted or rejected. A message the router skipped counts as final right away. The move target must be another folder. Delete uses the mail server’s trash when available; without a trash folder it can permanently delete the message. The change applies only going forward. Uploaded files and messages Kontor could not handle (too large, unreadable, or repeatedly unusable for the model) are untouched. A failed mailbox action is retried up to five times and doesn’t undo the result in Kontor.
+
+**Upgrading from two folders:** earlier versions had a separate optional Kontor inbox folder. It is no longer scanned and is dropped from the account (an import of an older export warns about it). Move its mails into the account's folder. Decisions carry over: a mail whose draft was already accepted or rejected is not proposed again and only gets its order side, and pending drafts can still be accepted or rejected; once the decision is made and the mail was scanned in its new folder, the account's action applies to it.
 
 ## Agent access
 

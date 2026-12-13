@@ -6,6 +6,8 @@ Paths are relative to `backend/internal/modules/ledger/` unless they start with 
 
 **Decision:** option B with a header router. One folder per account. A batch call on sender and subject routes each new mail to `order`, `entry`, `both` or `none`, then today's order extraction and today's classifier run as routed. The router replaces the optional pre-classification and is always on. Details in [Decision](#decision); implementation in #108.
 
+**Implemented in #108.** The router prompt of this evaluation was not kept and was rewritten (`emailRouteSystemPrompt` in `email_route.go`); the results of its re-measurement are in the #108 pull request. With the production model `gpt-6-luna` no needed result was lost on the samples, and over 9 runs 1 of 297 header lines lost a needed side with a prompt-injection line in the batch and none without.
+
 ## Current behaviour
 
 The table of the issue holds; the line numbers have moved. Additions found while checking it are marked *new*.
