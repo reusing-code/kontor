@@ -171,6 +171,9 @@ func (s *Store) RecordLedgerEmailRoutes(ctx context.Context, userID string, acco
 	}
 	return retryConflicts(ctx, func() error {
 		return s.e.Update(func(txn *badger.Txn) error {
+			if err := requireLedgerEmailAccountTxn(txn, userID, accountID); err != nil {
+				return err
+			}
 			now := time.Now().UTC()
 			for _, m := range msgs {
 				open := sidesOf(m.Route)

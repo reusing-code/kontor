@@ -233,8 +233,19 @@ func clearUnknownImportedPairs(txns []LedgerTransaction, res *module.ImportResul
 	}
 }
 
-// clearUnknownImportedCategories does what deleting the category would have
-// done: the transaction is back in the review queue without category.
+// clearMissingLedgerCategory does what deleting the category would have done:
+// the transaction is back in the review queue without category.
+func clearMissingLedgerCategory(t *LedgerTransaction) {
+	t.CategoryID = nil
+	// a linked transfer needs no category
+	if t.TransferPairTransactionID == nil {
+		t.CategorizationSource = LedgerCategorizationNone
+		t.ReviewStatus = LedgerTransactionReviewNeedsReview
+	}
+}
+
+// clearUnknownImportedCategories clears the categories that are not in the
+// file.
 func clearUnknownImportedCategories(txns []LedgerTransaction, categories []LedgerCategory, res *module.ImportResult) {
 	known := make(map[uuid.UUID]bool, len(categories))
 	for _, category := range categories {
@@ -246,12 +257,7 @@ func clearUnknownImportedCategories(txns []LedgerTransaction, categories []Ledge
 		if t.CategoryID == nil || known[*t.CategoryID] {
 			continue
 		}
-		t.CategoryID = nil
-		// a linked transfer needs no category
-		if t.TransferPairTransactionID == nil {
-			t.CategorizationSource = LedgerCategorizationNone
-			t.ReviewStatus = LedgerTransactionReviewNeedsReview
-		}
+		clearMissingLedgerCategory(t)
 		cleared++
 	}
 	if cleared > 0 {

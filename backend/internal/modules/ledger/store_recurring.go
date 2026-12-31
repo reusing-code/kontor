@@ -51,9 +51,22 @@ func (s *Store) getRecurringRecord(userID, ref string) (recurringRecord, bool, e
 	return rec, err == nil, err
 }
 
-func (s *Store) putRecurringRecord(userID, ref string, rec recurringRecord) error {
-	return s.e.Update(func(txn *badger.Txn) error {
-		return storage.SetJSON(txn, ledRecurKey(userID, ref), rec)
+// putRecurringRecord stores a detected group; storage.ErrNotFound when one of
+// its transactions was deleted since.
+func (s *Store) putRecurringRecord(ctx context.Context, userID, ref string, rec recurringRecord) error {
+	return retryConflicts(ctx, func() error {
+		return s.e.Update(func(txn *badger.Txn) error {
+			for _, id := range rec.TransactionIDs {
+				exists, err := storage.KeyExists(txn, ledTxnKey(userID, id))
+				if err != nil {
+					return err
+				}
+				if !exists {
+					return storage.ErrNotFound
+				}
+			}
+			return storage.SetJSON(txn, ledRecurKey(userID, ref), rec)
+		})
 	})
 }
 

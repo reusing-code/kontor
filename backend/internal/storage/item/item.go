@@ -40,6 +40,9 @@ type Spec[T any] struct {
 	ID func(T) uuid.UUID
 	// Parent returns the item's parent ID; required with Index.
 	Parent func(T) uuid.UUID
+	// ParentKey is the key of the parent's record; optional, with it
+	// Store.Create refuses an item whose parent does not exist.
+	ParentKey func(userID string, parentID uuid.UUID) []byte
 	// SetParent sets the item's parent ID and records now as the item's
 	// change time (e.g. UpdatedAt); optional, needed for Store.SetParent.
 	SetParent func(item *T, parentID uuid.UUID, now time.Time)
@@ -62,8 +65,8 @@ func New[T any](e *storage.Engine, links *link.Registry, spec Spec[T]) *Store[T]
 	if (spec.Index == "") != (spec.Parent == nil) {
 		panic("item: Index and Parent go together for " + spec.Module + "/" + spec.Kind)
 	}
-	if spec.SetParent != nil && spec.Index == "" {
-		panic("item: SetParent needs Index for " + spec.Module + "/" + spec.Kind)
+	if (spec.SetParent != nil || spec.ParentKey != nil) && spec.Index == "" {
+		panic("item: SetParent and ParentKey need Index for " + spec.Module + "/" + spec.Kind)
 	}
 	s := &Store[T]{e: e, links: links, spec: spec}
 	links.RegisterTarget(spec.RefType, s)
@@ -195,18 +198,33 @@ func (s *Store[T]) Get(_ context.Context, userID string, id uuid.UUID) (T, error
 }
 
 // Create stores a new item with its links as given (import restores them)
-// and its parent index entry.
-func (s *Store[T]) Create(_ context.Context, userID string, item T) error {
-	return s.e.Update(func(txn *badger.Txn) error {
-		if err := s.put(txn, userID, item); err != nil {
-			return err
-		}
-		if !s.indexed() {
-			return nil
-		}
-		return txn.Set(s.indexKey(userID, s.spec.Parent(item), s.spec.ID(item)), []byte{})
+// and its parent index entry. With the spec's ParentKey a missing parent is
+// storage.ErrNotFound; it is read in the same transaction, so a parent
+// deleted meanwhile leaves no item behind.
+func (s *Store[T]) Create(ctx context.Context, userID string, item T) error {
+	return storage.RetryConflicts(ctx, writeAttempts, func() error {
+		return s.e.Update(func(txn *badger.Txn) error {
+			if s.spec.ParentKey != nil {
+				exists, err := storage.KeyExists(txn, s.spec.ParentKey(userID, s.spec.Parent(item)))
+				if err != nil {
+					return err
+				}
+				if !exists {
+					return storage.ErrNotFound
+				}
+			}
+			if err := s.put(txn, userID, item); err != nil {
+				return err
+			}
+			if !s.indexed() {
+				return nil
+			}
+			return txn.Set(s.indexKey(userID, s.spec.Parent(item), s.spec.ID(item)), []byte{})
+		})
 	})
 }
+
+const writeAttempts = 5
 
 // Update replaces a stored item, keeping its stored linked transaction IDs,
 // and moves the index entry when the parent changed. A missing item is

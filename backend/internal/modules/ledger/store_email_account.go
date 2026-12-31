@@ -22,6 +22,17 @@ func loadLedgerEmailAccount(txn *badger.Txn, userID string, id uuid.UUID) (Ledge
 	return stored.account(), nil
 }
 
+// requireLedgerEmailAccountTxn fails with storage.ErrNotFound when the account
+// was deleted. Every write of a scan reads the account in its own transaction,
+// so a scan that outlives its account leaves nothing behind.
+func requireLedgerEmailAccountTxn(txn *badger.Txn, userID string, id uuid.UUID) error {
+	exists, err := storage.KeyExists(txn, ledEmailAccKey(userID, id))
+	if err == nil && !exists {
+		return storage.ErrNotFound
+	}
+	return err
+}
+
 func storeLedgerEmailAccount(txn *badger.Txn, userID string, account LedgerEmailAccount) error {
 	return storage.SetJSON(txn, ledEmailAccKey(userID, account.ID), storableEmailAccount(account))
 }
@@ -118,20 +129,23 @@ func (s *Store) ModifyLedgerEmailAccount(ctx context.Context, userID string, id 
 // RecordLedgerEmailRejection counts how often the server refused to deliver a
 // message and returns the new count.
 func (s *Store) RecordLedgerEmailRejection(ctx context.Context, userID string, accountID uuid.UUID, key string) (int, error) {
-	return s.incrementCounter(ctx, idxLedEmailRejectKey(userID, accountID, key))
+	return s.incrementCounter(ctx, userID, accountID, idxLedEmailRejectKey(userID, accountID, key))
 }
 
 // RecordLedgerEmailExtractionFailure counts how often a message could not be
 // parsed or the model gave no usable answer for it, and returns the new count.
 func (s *Store) RecordLedgerEmailExtractionFailure(ctx context.Context, userID string, accountID uuid.UUID, key string) (int, error) {
-	return s.incrementCounter(ctx, idxLedEmailExtractFailKey(userID, accountID, key))
+	return s.incrementCounter(ctx, userID, accountID, idxLedEmailExtractFailKey(userID, accountID, key))
 }
 
-func (s *Store) incrementCounter(ctx context.Context, k []byte) (int, error) {
+func (s *Store) incrementCounter(ctx context.Context, userID string, accountID uuid.UUID, k []byte) (int, error) {
 	count := 0
 	err := retryConflicts(ctx, func() error {
 		return s.e.Update(func(txn *badger.Txn) error {
 			count = 0
+			if err := requireLedgerEmailAccountTxn(txn, userID, accountID); err != nil {
+				return err
+			}
 			item, err := txn.Get(k)
 			switch {
 			case errors.Is(err, badger.ErrKeyNotFound):
@@ -339,6 +353,9 @@ func (s *Store) markLedgerEmailsSeen(ctx context.Context, userID string, account
 	unhandled := reason == EmailSeenTooLarge || reason == EmailSeenUnreadable
 	return retryConflicts(ctx, func() error {
 		return s.e.Update(func(txn *badger.Txn) error {
+			if err := requireLedgerEmailAccountTxn(txn, userID, accountID); err != nil {
+				return err
+			}
 			for _, m := range msgs {
 				if err := txn.Set(idxLedEmailSeenKey(userID, accountID, m.Key), data); err != nil {
 					return err

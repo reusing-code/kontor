@@ -630,7 +630,7 @@ func TestEmailDraftDecisions_DraftFromBeforeTheMailboxPositionWasStored(t *testi
 	x := newDraftActionTest(t, EmailActionMove, plainMail("a", "Contract"))
 	found := propose(t, x, 1)
 	// as stored by a version that did not keep UID and UIDVALIDITY
-	if err := x.store.putLedgerEmailDraftMessage(testUserID, x.account.ID, "<a@example.org>", ledgerEmailDraftMessage{MessageID: "<a@example.org>"}); err != nil {
+	if err := x.store.putLedgerEmailDraftMessage(t.Context(), testUserID, x.account.ID, "<a@example.org>", ledgerEmailDraftMessage{MessageID: "<a@example.org>"}); err != nil {
 		t.Fatal(err)
 	}
 	x.accept(t, found["a"], drafts.TargetContract, uuid.NewString())

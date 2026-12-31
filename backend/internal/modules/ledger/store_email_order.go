@@ -263,6 +263,9 @@ func (s *Store) CreateScannedLedgerEmailOrder(ctx context.Context, userID string
 
 func (s *Store) createScannedLedgerEmailOrder(userID string, order LedgerEmailOrder, mailbox *emailMailboxRef) error {
 	return s.e.Update(func(txn *badger.Txn) error {
+		if err := requireLedgerEmailAccountTxn(txn, userID, order.EmailAccountID); err != nil {
+			return err
+		}
 		if _, err := txn.Get(ledEmailOrderKey(userID, order.ID)); err == nil {
 			return storage.ErrConflict
 		} else if !errors.Is(err, badger.ErrKeyNotFound) {

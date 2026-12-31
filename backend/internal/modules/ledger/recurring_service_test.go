@@ -296,14 +296,19 @@ func TestRecurringAccept_MissingContractKeepsDraftPending(t *testing.T) {
 
 func TestRecurringAccept_MissingTransactionsAndRecord(t *testing.T) {
 	f := newRecurringFixture(t)
-	ids := f.monthlyPayments(t, "Netflix", 0, 4, 999)
+	ids := f.monthlyPayments(t, "Netflix", 0, 6, 999)
 	contractID := f.addContract(t)
 	hooks := RecurringDraftHooks{store: f.s.Store, logger: slog.New(slog.DiscardHandler)}
 	ref := recurringRef("netflix", RecurringMonthly, ids[0])
-	if err := f.s.Store.putRecurringRecord(testUserID, ref, recurringRecord{
-		TransactionIDs: append(slices.Clone(ids), uuid.New(), uuid.New()), Status: recurringStatusPending,
+	if err := f.s.Store.putRecurringRecord(t.Context(), testUserID, ref, recurringRecord{
+		TransactionIDs: ids, Status: recurringStatusPending,
 	}); err != nil {
 		t.Fatal(err)
+	}
+	for _, id := range ids[4:] {
+		if err := f.s.DeleteLedgerTransaction(t.Context(), testUserID, id); err != nil {
+			t.Fatal(err)
+		}
 	}
 	d := drafts.Draft{ID: uuid.New(), Source: drafts.Source{Kind: drafts.SourceLedger, Ref: ref}}
 	in := drafts.AcceptInput{EntityType: drafts.TargetContract, EntityID: contractID.String()}
@@ -313,7 +318,7 @@ func TestRecurringAccept_MissingTransactionsAndRecord(t *testing.T) {
 		t.Fatalf("warnings = %v, err = %v", warnings, err)
 	}
 	contract, _ := f.s.GetContract(t.Context(), testUserID, contractID)
-	if len(contract.LinkedTransactionIDs) != len(ids) {
+	if len(contract.LinkedTransactionIDs) != 4 {
 		t.Fatalf("contract links = %v", contract.LinkedTransactionIDs)
 	}
 

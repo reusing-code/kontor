@@ -238,7 +238,17 @@ func ledgerFingerprintUsedTxn(txn *badger.Txn, userID, fingerprint string) (bool
 }
 
 // insertLedgerImportedTxn writes txn/, idx/acc_txn/, idx/txn_fp/ and idx/imp_txn/ for one transaction.
+// Its category was matched before; one deleted since is left out.
 func insertLedgerImportedTxn(txn *badger.Txn, userID string, batchID uuid.UUID, t LedgerTransaction) error {
+	if t.CategoryID != nil {
+		exists, err := storage.KeyExists(txn, ledCatKey(userID, *t.CategoryID))
+		if err != nil {
+			return err
+		}
+		if !exists {
+			clearMissingLedgerCategory(&t)
+		}
+	}
 	if err := storeLedgerTransaction(txn, userID, t); err != nil {
 		return err
 	}

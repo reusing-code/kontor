@@ -186,7 +186,7 @@ func TestGetContract_InvalidUUID(t *testing.T) {
 func TestDeleteContract_Success(t *testing.T) {
 	env := newTestEnv(t)
 
-	con := Contract{ID: uuid.New(), Name: "X"}
+	con := Contract{ID: uuid.New(), CategoryID: env.addCategory(t, "Misc").ID, Name: "X"}
 	if err := env.store.Create(t.Context(), testUserID, con); err != nil {
 		t.Fatalf("creating contract: %v", err)
 	}

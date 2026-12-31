@@ -544,8 +544,12 @@ func TestImport_RejectsNonEmptyModule(t *testing.T) {
 
 	dst := newExportHarness(t)
 	now := time.Now().UTC()
+	category := categories.Category{ID: uuid.New(), Name: "Misc"}
+	if err := dst.catStore.Create(t.Context(), exportTestUser, contracts.ModuleID, category); err != nil {
+		t.Fatal(err)
+	}
 	if err := dst.contracts.Store().Create(context.Background(), exportTestUser, contracts.Contract{
-		ID: uuid.New(), CategoryID: uuid.New(), Name: "Existing", StartDate: "2025-01-01", CreatedAt: now, UpdatedAt: now,
+		ID: uuid.New(), CategoryID: category.ID, Name: "Existing", StartDate: "2025-01-01", CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("creating existing contract: %v", err)
 	}

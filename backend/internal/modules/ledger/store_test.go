@@ -10,6 +10,7 @@ import (
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
+	"github.com/reusing-code/kontor/backend/internal/categories"
 	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/module"
 	"github.com/reusing-code/kontor/backend/internal/modules/auto"
@@ -44,7 +45,30 @@ func newTestStore(t *testing.T) *testStores {
 	}
 }
 
+// addCategory creates the category of a new item unless it exists.
+func (s *testStores) addCategory(ctx context.Context, userID, module string, id uuid.UUID) error {
+	store := categories.NewStore(s.e)
+	if _, err := store.Get(ctx, userID, module, id); err == nil {
+		return nil
+	}
+	return store.Create(ctx, userID, module, categories.Category{ID: id, Name: "Misc"})
+}
+
+// addEmailAccount creates an email account to store scan results for.
+func (s *testStores) addEmailAccount(t *testing.T, userID string) uuid.UUID {
+	t.Helper()
+	now := time.Now().UTC()
+	id := uuid.New()
+	if err := s.CreateLedgerEmailAccount(t.Context(), userID, LedgerEmailAccount{ID: id, Name: "M", IMAPHost: "h", IMAPPort: 993, Username: "u", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 func (s *testStores) CreatePurchase(ctx context.Context, userID string, p purchases.Purchase) error {
+	if err := s.addCategory(ctx, userID, purchases.ModuleID, p.CategoryID); err != nil {
+		return err
+	}
 	return s.purchases.Create(ctx, userID, p)
 }
 
@@ -57,6 +81,9 @@ func (s *testStores) DeletePurchase(ctx context.Context, userID string, id uuid.
 }
 
 func (s *testStores) CreateContract(ctx context.Context, userID string, c contracts.Contract) error {
+	if err := s.addCategory(ctx, userID, contracts.ModuleID, c.CategoryID); err != nil {
+		return err
+	}
 	return s.contracts.Create(ctx, userID, c)
 }
 
@@ -744,7 +771,7 @@ func TestLedgerEmailAccount_EncryptedPasswordSurvivesPersistence(t *testing.T) {
 func TestLedgerEmailSeen(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	accountA, accountB := uuid.New(), uuid.New()
+	accountA, accountB := s.addEmailAccount(t, "test-user"), uuid.New()
 	oddKey := "<a/b+c@mail.example.com>"
 
 	has := func(user string, account uuid.UUID, key string) bool {
@@ -851,6 +878,7 @@ func TestCreateScannedLedgerEmailOrder_ConcurrentCreatesStoreOneOrder(t *testing
 	s := newTestStore(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
+	accountID := s.addEmailAccount(t, "test-user")
 	for round := range 30 {
 		key := fmt.Sprintf("<race-%d@example.com>", round)
 		const workers = 6
@@ -858,7 +886,7 @@ func TestCreateScannedLedgerEmailOrder_ConcurrentCreatesStoreOneOrder(t *testing
 		errs := make(chan error, workers)
 		for range workers {
 			go func() {
-				order := LedgerEmailOrder{ID: uuid.New(), EmailAccountID: uuid.New(), ImporterID: LedgerEmailImporterLLM, OrderDate: "2026-04-01", TotalMinor: 100, Currency: "EUR", EmailMessageID: key, CreatedAt: now, UpdatedAt: now}
+				order := LedgerEmailOrder{ID: uuid.New(), EmailAccountID: accountID, ImporterID: LedgerEmailImporterLLM, OrderDate: "2026-04-01", TotalMinor: 100, Currency: "EUR", EmailMessageID: key, CreatedAt: now, UpdatedAt: now}
 				<-start
 				errs <- s.CreateScannedLedgerEmailOrder(ctx, "test-user", order, nil)
 			}()
@@ -899,8 +927,8 @@ func TestRecordLedgerEmailRejection_CountsPerMessageAndIsDeletedWithTheAccount(t
 	if err := s.DeleteLedgerEmailAccount(ctx, "test-user", account.ID); err != nil {
 		t.Fatalf("DeleteLedgerEmailAccount: %v", err)
 	}
-	if got, _ := s.RecordLedgerEmailRejection(ctx, "test-user", account.ID, "uid:1"); got != 1 {
-		t.Errorf("count after account delete = %d, want 1 (counters removed)", got)
+	if left := allKeysWith(t, s.Store, account.ID.String()); len(left) != 0 {
+		t.Errorf("left after the account delete: %q", left)
 	}
 }
 
@@ -945,7 +973,9 @@ func TestRecordLedgerEmailExtractionFailure_CountsPerMessageAndAccountUntilTheMe
 	if err := s.DeleteLedgerEmailAccount(ctx, "test-user", a.ID); err != nil {
 		t.Fatalf("DeleteLedgerEmailAccount: %v", err)
 	}
-	record(a, "<m1@example.com>", 1)
+	if left := allKeysWith(t, s.Store, a.ID.String()); len(left) != 0 {
+		t.Errorf("left after the account delete: %q", left)
+	}
 	record(b, "<m1@example.com>", 2)
 }
 

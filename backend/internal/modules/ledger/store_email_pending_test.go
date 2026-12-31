@@ -2,10 +2,14 @@ package ledger
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
+	"github.com/reusing-code/kontor/backend/internal/storage"
 )
 
 func newPendingTestAccount(t *testing.T, s *Store, action string) LedgerEmailAccount {
@@ -140,7 +144,7 @@ func TestLedgerEmailPending_QueuedOnlyWhenEverySideIsDone(t *testing.T) {
 	closeEntry("<both@example.org>")
 	// entry with a draft: the pending draft holds the action until its decision
 	route("<entry@example.org>", emailRouteEntry)
-	if err := s.putLedgerEmailDraftMessage("test-user", account.ID, "<entry@example.org>",
+	if err := s.putLedgerEmailDraftMessage(t.Context(), "test-user", account.ID, "<entry@example.org>",
 		ledgerEmailDraftMessage{MessageID: "<entry@example.org>", emailMailboxRef: emailMailboxRef{UID: 5, UIDValidity: 9}}); err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +158,7 @@ func TestLedgerEmailPending_QueuedOnlyWhenEverySideIsDone(t *testing.T) {
 	// a draft of the former drafts folder from before positions were kept,
 	// whose message the scan found in the folder (its entry side masked): the
 	// action finds it by its Message-ID
-	if err := s.putLedgerEmailDraftMessage("test-user", account.ID, "<old@example.org>", ledgerEmailDraftMessage{MessageID: "<old@example.org>"}); err != nil {
+	if err := s.putLedgerEmailDraftMessage(t.Context(), "test-user", account.ID, "<old@example.org>", ledgerEmailDraftMessage{MessageID: "<old@example.org>"}); err != nil {
 		t.Fatal(err)
 	}
 	route("<old@example.org>", emailRouteNone)
@@ -166,7 +170,7 @@ func TestLedgerEmailPending_QueuedOnlyWhenEverySideIsDone(t *testing.T) {
 	}
 	// an uploaded message is in no mailbox
 	route("<upload@example.org>", emailRouteEntry)
-	if err := s.putLedgerEmailDraftMessage("test-user", account.ID, "<upload@example.org>", ledgerEmailDraftMessage{Upload: true}); err != nil {
+	if err := s.putLedgerEmailDraftMessage(t.Context(), "test-user", account.ID, "<upload@example.org>", ledgerEmailDraftMessage{Upload: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DecideLedgerEmailDraft(ctx, "test-user", account.ID, "<upload@example.org>", EmailDraftSeenRejected); err != nil {
@@ -243,9 +247,70 @@ func TestLedgerEmailPending_FailureCountClearAndAccountDeletion(t *testing.T) {
 	if got := pendingKeysOf(t, s, "test-user", other); len(got) != 1 {
 		t.Errorf("another account lost its pending actions: %+v", got)
 	}
-	// a scan that ends after its account was deleted queues nothing
-	mark("<late@example.org>")
-	if got := pendingKeysOf(t, s, "test-user", account); len(got) != 0 {
-		t.Errorf("pending action for a deleted account: %+v", got)
+}
+
+// A scan can outlive its account; nothing it still wants to store may stay.
+func TestScanWritesAfterTheAccountWasDeletedLeaveNothing(t *testing.T) {
+	s := newTestStore(t).Store
+	ctx := context.Background()
+	account := newPendingTestAccount(t, s, EmailActionMove)
+	if err := s.DeleteLedgerEmailAccount(ctx, "test-user", account.ID); err != nil {
+		t.Fatal(err)
 	}
+	const key = "<late@example.org>"
+	message := emailProcessed{Key: key, Mailbox: &emailMailboxRef{UID: 1, UIDValidity: 1}}
+	now := time.Now().UTC()
+	for name, write := range map[string]func() error{
+		"processed": func() error {
+			return s.MarkLedgerEmailsProcessed(ctx, "test-user", account.ID, EmailSeenNotOrder, message)
+		},
+		"seen": func() error { return s.MarkLedgerEmailsSeen(ctx, "test-user", account.ID, EmailSeenTooLarge, key) },
+		"routes": func() error {
+			return s.RecordLedgerEmailRoutes(ctx, "test-user", account.ID, []emailRouted{{message, emailRouteBoth}})
+		},
+		"rejection": func() error {
+			_, err := s.RecordLedgerEmailRejection(ctx, "test-user", account.ID, key)
+			return err
+		},
+		"extraction failure": func() error {
+			_, err := s.RecordLedgerEmailExtractionFailure(ctx, "test-user", account.ID, key)
+			return err
+		},
+		"order": func() error {
+			return s.CreateScannedLedgerEmailOrder(ctx, "test-user", LedgerEmailOrder{ID: uuid.New(), EmailAccountID: account.ID, EmailMessageID: key, TotalMinor: 100, Currency: "EUR", CreatedAt: now, UpdatedAt: now}, nil)
+		},
+		"draft message": func() error {
+			return s.putLedgerEmailDraftMessage(ctx, "test-user", account.ID, key, ledgerEmailDraftMessage{Subject: "Late"})
+		},
+		"draft marker": func() error {
+			return s.MarkLedgerEmailDraftSeen(ctx, "test-user", account.ID, EmailSeenUnreadable, key)
+		},
+	} {
+		if err := write(); !errors.Is(err, storage.ErrNotFound) {
+			t.Errorf("%s = %v, want ErrNotFound", name, err)
+		}
+	}
+	if err := s.CloseLedgerEmailSides(ctx, "test-user", account.ID, message, emailSides{Entry: true}); err != nil {
+		t.Errorf("closing sides = %v", err)
+	}
+	if left := allKeysWith(t, s, ""); len(left) != 0 {
+		t.Errorf("left: %q", left)
+	}
+}
+
+// allKeysWith lists the keys of all users that contain sub.
+func allKeysWith(t *testing.T, s *Store, sub string) []string {
+	t.Helper()
+	var keys []string
+	if err := s.e.View(func(txn *badger.Txn) error {
+		return storage.IteratePrefix(txn, []byte("u/"), func(key, _ []byte) error {
+			if strings.Contains(string(key), sub) {
+				keys = append(keys, string(key))
+			}
+			return nil
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return keys
 }

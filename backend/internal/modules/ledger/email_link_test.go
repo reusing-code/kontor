@@ -189,7 +189,7 @@ func TestEmailLinking_MissingTransactionOrEntityIsAWarning(t *testing.T) {
 	// an entity that does not exist (a draft accepted with an unchecked ID)
 	// gets no email link: nothing would ever delete it
 	const key = "<laptop@example.org>"
-	if err := env.store.putLedgerEmailDraftMessage(testUserID, env.account.ID, key, ledgerEmailDraftMessage{MessageID: key}); err != nil {
+	if err := env.store.putLedgerEmailDraftMessage(t.Context(), testUserID, env.account.ID, key, ledgerEmailDraftMessage{MessageID: key}); err != nil {
 		t.Fatal(err)
 	}
 	missing := uuid.NewString()
@@ -211,7 +211,7 @@ func TestEmailLinking_IndexIsPerMessageAndDeletedWithTheAccount(t *testing.T) {
 	const key = "<a/b@example.org>"
 	other := key + "/" + EmailLinkContract + "/" + uuid.NewString()
 	for _, k := range []string{key, other} {
-		if err := env.store.putLedgerEmailDraftMessage(testUserID, env.account.ID, k, ledgerEmailDraftMessage{MessageID: k}); err != nil {
+		if err := env.store.putLedgerEmailDraftMessage(t.Context(), testUserID, env.account.ID, k, ledgerEmailDraftMessage{MessageID: k}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -265,7 +265,7 @@ func TestEmailLinking_OrderLinkedLaterFindsEntitiesOfEveryAccount(t *testing.T) 
 	}
 	const key = "<laptop@example.org>"
 	purchaseID := env.createPurchase(t)
-	if err := env.store.putLedgerEmailDraftMessage(testUserID, second.ID, key, ledgerEmailDraftMessage{MessageID: key}); err != nil {
+	if err := env.store.putLedgerEmailDraftMessage(t.Context(), testUserID, second.ID, key, ledgerEmailDraftMessage{MessageID: key}); err != nil {
 		t.Fatal(err)
 	}
 	if res, err := env.store.AcceptLedgerEmailDraft(ctx, testUserID, second.ID, key, EmailLinkPurchase, purchaseID.String()); err != nil || !res.Linked {
@@ -314,7 +314,7 @@ func TestEmailLinking_ConflictDuringTheAutoLinkIsRetried(t *testing.T) {
 	ctx := context.Background()
 	const key = "<laptop@example.org>"
 	purchaseID := env.createPurchase(t)
-	if err := env.store.putLedgerEmailDraftMessage(testUserID, env.account.ID, key, ledgerEmailDraftMessage{MessageID: key}); err != nil {
+	if err := env.store.putLedgerEmailDraftMessage(t.Context(), testUserID, env.account.ID, key, ledgerEmailDraftMessage{MessageID: key}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := env.store.AcceptLedgerEmailDraft(ctx, testUserID, env.account.ID, key, EmailLinkPurchase, purchaseID.String()); err != nil {

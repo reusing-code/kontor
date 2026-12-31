@@ -312,3 +312,29 @@ func TestRestore_BringsBackATransactionDeletedOnItsOwn(t *testing.T) {
 		t.Fatalf("restored %d transactions, warnings %v", len(txns), res.Warnings)
 	}
 }
+
+// The rows of a file are matched with the categories before they are stored.
+func TestCommitLedgerImport_CategoryDeletedSinceTheMatch(t *testing.T) {
+	s := newTestStore(t)
+	account := addAccount(t, s, "Main")
+	batch, txns := newBatch(account, 2)
+	kept := addCategoryWith(t, s, "Groceries", nil)
+	gone := uuid.New()
+	txns[0].CategoryID, txns[0].CategorizationSource = &kept, LedgerCategorizationKeyword
+	txns[1].CategoryID, txns[1].CategorizationSource = &gone, LedgerCategorizationKeyword
+	if _, err := s.CommitLedgerImportWithBalance(t.Context(), testUserID, batch, txns, nil); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []*uuid.UUID{&kept, nil} {
+		got, err := s.GetLedgerTransaction(t.Context(), testUserID, txns[i].ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (got.CategoryID == nil) != (want == nil) || want != nil && *got.CategoryID != *want {
+			t.Errorf("category of row %d = %v, want %v", i, got.CategoryID, want)
+		}
+		if want == nil && (got.CategorizationSource != LedgerCategorizationNone || got.ReviewStatus != LedgerTransactionReviewNeedsReview) {
+			t.Errorf("row %d = %s, %s", i, got.CategorizationSource, got.ReviewStatus)
+		}
+	}
+}

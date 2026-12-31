@@ -4,13 +4,14 @@ import (
 	"testing"
 
 	"github.com/dgraph-io/badger/v4"
-	"github.com/google/uuid"
 )
 
 // TestStoreKeys_Pinned guards the DB key schema of AGENTS.md.
 func TestStoreKeys_Pinned(t *testing.T) {
-	s, _ := newStoreEnv(t)
-	p := makePurchase(uuid.New(), "Laptop")
+	s, cats := newStoreEnv(t)
+	category := makeCategory("Computers")
+	mustCreateCategory(t, cats, category)
+	p := makePurchase(category.ID, "Laptop")
 	mustCreatePurchase(t, s, p)
 	for _, key := range []string{
 		"u/" + testUserID + "/mod/purchases/pur/" + p.ID.String(),

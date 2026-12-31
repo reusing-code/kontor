@@ -31,6 +31,7 @@ func NewStore(e *storage.Engine, links *link.Registry) *Store {
 			RefType:   link.RefPurchase,
 			ID:        func(p Purchase) uuid.UUID { return p.ID },
 			Parent:    func(p Purchase) uuid.UUID { return p.CategoryID },
+			ParentKey: func(userID string, id uuid.UUID) []byte { return categories.Key(userID, ModuleID, id) },
 			SetParent: func(p *Purchase, id uuid.UUID, now time.Time) { p.CategoryID, p.UpdatedAt = id, now },
 			Links:     func(p *Purchase) *[]uuid.UUID { return &p.LinkedTransactionIDs },
 		}),

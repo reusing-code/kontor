@@ -190,7 +190,7 @@ func TestMigrateEmailSingleFolder_MovedMessages(t *testing.T) {
 	pending := map[string]drafts.Draft{}
 	for _, id := range []string{"early", "late"} {
 		key := "<" + id + "@example.org>"
-		if err := env.store.putLedgerEmailDraftMessage(testUserID, env.account.ID, key, ledgerEmailDraftMessage{MessageID: key, emailMailboxRef: draftsFolderRef}); err != nil {
+		if err := env.store.putLedgerEmailDraftMessage(t.Context(), testUserID, env.account.ID, key, ledgerEmailDraftMessage{MessageID: key, emailMailboxRef: draftsFolderRef}); err != nil {
 			t.Fatal(err)
 		}
 		d, err := drafts.New(drafts.Source{Kind: drafts.SourceEmail, Ref: emailDraftRef(env.account.ID, key), Title: id}, drafts.TargetNone, "", nil, "")

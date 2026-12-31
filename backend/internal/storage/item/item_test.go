@@ -484,3 +484,22 @@ func TestPruneDeadLinks(t *testing.T) {
 		t.Errorf("second prune = %d, %v", pruned, err)
 	}
 }
+
+func TestCreate_RefusesAMissingParent(t *testing.T) {
+	v := newEnv(t, "")
+	spec := thingSpec("p_thg")
+	spec.Kind, spec.RefType = "chd", "child"
+	spec.ParentKey = func(userID string, id uuid.UUID) []byte { return []byte("u/" + userID + "/mod/mod/par/" + id.String()) }
+	s := New(v.e, v.links, spec)
+	th := thing{ID: uuid.New(), ParentID: uuid.New(), Name: "A"}
+	if err := s.Create(t.Context(), user, th); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("create without parent = %v, want ErrNotFound", err)
+	}
+	if list, err := s.List(t.Context(), user); err != nil || len(list) != 0 {
+		t.Fatalf("stored = %+v, %v", list, err)
+	}
+	v.set(t, string(spec.ParentKey(user, th.ParentID)), "{}")
+	if err := s.Create(t.Context(), user, th); err != nil {
+		t.Fatal(err)
+	}
+}

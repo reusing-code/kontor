@@ -229,15 +229,25 @@ func setLedgerEmailDraftSeen(txn *badger.Txn, userID string, accountID uuid.UUID
 	return storage.SetJSON(txn, idxLedEmailDraftSeenKey(userID, accountID, key), ledgerEmailSeen{Reason: reason, At: time.Now().UTC()})
 }
 
-func (s *Store) MarkLedgerEmailDraftSeen(_ context.Context, userID string, accountID uuid.UUID, reason, key string) error {
-	return s.e.Update(func(txn *badger.Txn) error {
-		return setLedgerEmailDraftSeen(txn, userID, accountID, key, reason)
+func (s *Store) MarkLedgerEmailDraftSeen(ctx context.Context, userID string, accountID uuid.UUID, reason, key string) error {
+	return retryConflicts(ctx, func() error {
+		return s.e.Update(func(txn *badger.Txn) error {
+			if err := requireLedgerEmailAccountTxn(txn, userID, accountID); err != nil {
+				return err
+			}
+			return setLedgerEmailDraftSeen(txn, userID, accountID, key, reason)
+		})
 	})
 }
 
-func (s *Store) putLedgerEmailDraftMessage(userID string, accountID uuid.UUID, key string, msg ledgerEmailDraftMessage) error {
-	return s.e.Update(func(txn *badger.Txn) error {
-		return storage.SetJSON(txn, ledEmailDraftMsgKey(userID, accountID, key), msg)
+func (s *Store) putLedgerEmailDraftMessage(ctx context.Context, userID string, accountID uuid.UUID, key string, msg ledgerEmailDraftMessage) error {
+	return retryConflicts(ctx, func() error {
+		return s.e.Update(func(txn *badger.Txn) error {
+			if err := requireLedgerEmailAccountTxn(txn, userID, accountID); err != nil {
+				return err
+			}
+			return storage.SetJSON(txn, ledEmailDraftMsgKey(userID, accountID, key), msg)
+		})
 	})
 }
 

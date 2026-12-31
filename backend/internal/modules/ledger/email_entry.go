@@ -100,7 +100,7 @@ func (s *EmailService) createEmailDraft(ctx context.Context, run *emailScanRun, 
 		msg.emailMailboxRef = *w.Mailbox
 	}
 	accountID := run.account.ID
-	if err := s.store.putLedgerEmailDraftMessage(run.userID, accountID, w.Key, msg); err != nil {
+	if err := s.store.putLedgerEmailDraftMessage(ctx, run.userID, accountID, w.Key, msg); err != nil {
 		return false, err
 	}
 	source := drafts.Source{Kind: drafts.SourceEmail, Ref: emailDraftRef(accountID, w.Key), Title: title}

@@ -105,7 +105,7 @@ func TestSearchPurchases(t *testing.T) {
 	e.purchase(t, userA, tools, "Drill", "Hornbach", "2026-10-01")
 	e.purchase(t, userA, kitchen, "Blender", "Amazon", "2026-05-02")
 	e.purchase(t, userA, kitchen, "Undated thing", "Shop", "")
-	e.purchase(t, userB, tools, "Foreign drill", "Hornbach", "2026-10-01")
+	e.purchase(t, userB, e.category(t, userB, ModuleID, "Tools"), "Foreign drill", "Hornbach", "2026-10-01")
 	cs := e.Connect(t, userA, mcptool.ScopeRead)
 
 	search := func(args map[string]any) searchPurchasesOut {

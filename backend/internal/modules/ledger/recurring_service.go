@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/drafts"
 	"github.com/reusing-code/kontor/backend/internal/module"
+	"github.com/reusing-code/kontor/backend/internal/storage"
 )
 
 var (
@@ -162,9 +163,14 @@ func (s *RecurringService) run(ctx context.Context, userID string) (RecurringRun
 		}
 		// The record is written first: a record without a draft (the create
 		// failed) is refreshed by the next run, a draft never lacks its record.
-		if err := s.store.putRecurringRecord(userID, g.Ref, recurringRecord{
+		err = s.store.putRecurringRecord(ctx, userID, g.Ref, recurringRecord{
 			TransactionIDs: g.TransactionIDs, Status: recurringStatusPending, CreatedAt: time.Now().UTC(),
-		}); err != nil {
+		})
+		if errors.Is(err, storage.ErrNotFound) {
+			result.Skipped++
+			continue
+		}
+		if err != nil {
 			return result, err
 		}
 		err = s.drafts.CreateLimited(ctx, userID, d, recurringMaxPending)

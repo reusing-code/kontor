@@ -116,7 +116,7 @@ func TestSearchContracts(t *testing.T) {
 	other := e.category(t, userA, ModuleID, "Telecom")
 	e.contract(t, userA, cat, "Home insurance", "Allianz")
 	e.contract(t, userA, other, "Mobile plan", "Telekom")
-	e.contract(t, userB, cat, "Foreign contract", "Allianz")
+	e.contract(t, userB, e.category(t, userB, ModuleID, "Insurance"), "Foreign contract", "Allianz")
 	cs := e.Connect(t, userA, mcptool.ScopeRead)
 
 	search := func(args map[string]any) searchContractsOut {

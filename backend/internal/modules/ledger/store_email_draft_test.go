@@ -27,7 +27,7 @@ func TestAcceptLedgerEmailDraft_LinksAndMarks(t *testing.T) {
 	entityID := stores.addContract(t, "test-user").String()
 	date := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
 	const key = "<a/b@example.org>"
-	if err := s.putLedgerEmailDraftMessage("test-user", account.ID, key,
+	if err := s.putLedgerEmailDraftMessage(t.Context(), "test-user", account.ID, key,
 		ledgerEmailDraftMessage{MessageID: key, Subject: "Your contract", From: "Provider", Date: &date}); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestLedgerEmailDraft_RejectAndMissingAccount(t *testing.T) {
 	s := newTestStore(t).Store
 	ctx := context.Background()
 	account := newDraftTestAccount(t, s, "Mail")
-	if err := s.putLedgerEmailDraftMessage("test-user", account.ID, "k", ledgerEmailDraftMessage{Subject: "s"}); err != nil {
+	if err := s.putLedgerEmailDraftMessage(t.Context(), "test-user", account.ID, "k", ledgerEmailDraftMessage{Subject: "s"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DecideLedgerEmailDraft(ctx, "test-user", account.ID, "k", EmailDraftSeenRejected); err != nil {
@@ -99,7 +99,7 @@ func TestDeleteLedgerEmailAccount_RemovesItsDraftData(t *testing.T) {
 	entityID := stores.addPurchase(t, "test-user").String()
 	for _, a := range []LedgerEmailAccount{doomed, kept} {
 		for _, key := range []string{"linked", "pending"} {
-			if err := s.putLedgerEmailDraftMessage("test-user", a.ID, key, ledgerEmailDraftMessage{Subject: key}); err != nil {
+			if err := s.putLedgerEmailDraftMessage(t.Context(), "test-user", a.ID, key, ledgerEmailDraftMessage{Subject: key}); err != nil {
 				t.Fatal(err)
 			}
 		}

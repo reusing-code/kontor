@@ -3,6 +3,7 @@ package auto
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/dgraph-io/badger/v4"
@@ -38,7 +39,10 @@ func NewStore(e *storage.Engine, links *link.Registry) *Store {
 			RefType: link.RefCost,
 			ID:      func(c CostEntry) uuid.UUID { return c.ID },
 			Parent:  func(c CostEntry) uuid.UUID { return c.VehicleID },
-			Links:   func(c *CostEntry) *[]uuid.UUID { return &c.LinkedTransactionIDs },
+			ParentKey: func(userID string, id uuid.UUID) []byte {
+				return fmt.Appendf(nil, "u/%s/mod/%s/veh/%s", userID, ModuleID, id)
+			},
+			Links: func(c *CostEntry) *[]uuid.UUID { return &c.LinkedTransactionIDs },
 		}),
 	}
 }
