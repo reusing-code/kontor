@@ -105,10 +105,10 @@ Migrations are per module: each module supplies its own `Migrations()` list, app
 | `/settings` | User settings |
 | `/inbox` | Draft inbox (with the `llm` capability and paperless configured, or whenever any draft exists, e.g. created by an agent through MCP) |
 | `/contracts` | Contracts dashboard |
-| `/contracts/categories/$categoryId` | Contract category detail |
-| `/contracts/upcoming-renewals` | Upcoming renewals |
+| `/contracts/categories/$categoryId` | Contract category detail, sortable and with a text filter, both kept in the URL (`?sort=&dir=&q=`) |
+| `/contracts/upcoming-renewals` | Upcoming renewals, sortable (`?sort=&dir=`) |
 | `/purchases` | Purchases dashboard |
-| `/purchases/categories/$categoryId` | Purchase category detail |
+| `/purchases/categories/$categoryId` | Purchase category detail, sortable and with a text filter, both kept in the URL (`?sort=&dir=&q=`) |
 | `/auto` | Auto / vehicles dashboard |
 | `/auto/vehicles/$vehicleId` | Vehicle detail with cost entries and headline stats |
 | `/auto/vehicles/$vehicleId/statistics` | Vehicle statistics with charts, yearly breakdowns, and projection |

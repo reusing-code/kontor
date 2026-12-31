@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next"
 import { ChevronRight, ExternalLink, FileText, BookOpen, MoreVertical } from "lucide-react"
 import type { Purchase } from "@/modules/purchases/types"
 import { purchaseFields } from "@/modules/purchases/config/purchase-fields"
+import { purchaseSortValues } from "@/modules/purchases/config/purchase-sort"
+import { SortableTableHead, type TableSorting } from "@/components/sortable-table-head"
 import {
   Table,
   TableBody,
@@ -22,6 +24,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { PaperlessLinksIndicator } from "@/components/paperless/paperless-links-indicator"
 import { usePaperlessLinkIndex } from "@/hooks/use-paperless"
+import { sortRows } from "@/lib/table-sort"
 import { cn } from "@/lib/utils"
 
 const tableColumns = purchaseFields
@@ -34,6 +37,10 @@ interface PurchasesTableProps {
   purchases: Purchase[]
   onEdit: (purchase: Purchase) => void
   onDelete: (purchase: Purchase) => void
+  // Makes the headers sortable; without it the rows keep the given order.
+  sorting?: TableSorting
+  // Shown instead of the rows when there are none.
+  emptyText?: string
 }
 
 function formatCellValue(purchase: Purchase, key: string): string {
@@ -85,10 +92,12 @@ function PurchaseDetailRow({ purchase, colSpan }: PurchaseDetailRowProps) {
   )
 }
 
-export function PurchasesTable({ purchases, onEdit, onDelete }: PurchasesTableProps) {
+export function PurchasesTable({ purchases, onEdit, onDelete, sorting, emptyText }: PurchasesTableProps) {
   const { t } = useTranslation()
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const paperlessLinks = usePaperlessLinkIndex("purchase")
+  const sort = sorting?.sort
+  const rows = sort ? sortRows(purchases, purchaseSortValues[sort.key], sort.direction) : purchases
 
   const totalColumns = tableColumns.length + 3 // +1 chevron, +1 links, +1 actions
 
@@ -103,21 +112,21 @@ export function PurchasesTable({ purchases, onEdit, onDelete }: PurchasesTablePr
           <TableRow>
             <TableHead className="w-10" />
             {tableColumns.map((col) => (
-              <TableHead key={col.key}>{t(col.i18nKey)}</TableHead>
+              <SortableTableHead key={col.key} sortKey={col.key} sorting={sorting}>{t(col.i18nKey)}</SortableTableHead>
             ))}
             <TableHead>{t("purchase.links")}</TableHead>
             <TableHead className="w-12" />
           </TableRow>
         </TableHeader>
         <TableBody>
-          {purchases.length === 0 ? (
+          {rows.length === 0 ? (
             <TableRow>
               <TableCell colSpan={totalColumns} className="text-center text-muted-foreground py-8">
-                {t("purchase.noPurchases")}
+                {emptyText ?? t("purchase.noPurchases")}
               </TableCell>
             </TableRow>
           ) : (
-            purchases.map((purchase) => {
+            rows.map((purchase) => {
               const isExpanded = expandedId === purchase.id
               return (
                 <Fragment key={purchase.id}>

@@ -1,8 +1,10 @@
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
 import { screen, waitFor, within } from "@testing-library/react"
 import { CategoryItemsPage } from "@/components/category-items/category-items-page"
 import { CategorySidebarSection } from "@/components/category-items/category-sidebar-section"
+import type { CategoryItem, CategoryItemConfig } from "@/components/category-items/types"
+import type { TableSearch } from "@/lib/table-sort"
 import { contractItems } from "@/modules/contracts/config/category-items"
 import { purchaseItems } from "@/modules/purchases/config/category-items"
 import { mockApi, pageOf } from "@/test/api-mock"
@@ -22,10 +24,21 @@ const stamp = "2026-05-01T08:00:00Z"
 const category = { id: categoryId, name: "Household", createdAt: stamp, updatedAt: stamp }
 const base = { id: itemId, categoryId, createdAt: stamp, updatedAt: stamp }
 
+// Holds the search params the route keeps in the URL.
+function Page<T extends CategoryItem, F>({ config, initial = {} }: { config: CategoryItemConfig<T, F>; initial?: TableSearch }) {
+  const [search, setSearch] = useState(initial)
+  return (
+    <>
+      <CategoryItemsPage config={config} categoryId={categoryId} search={search} onSearchChange={setSearch} />
+      <output data-testid="search">{JSON.stringify(search)}</output>
+    </>
+  )
+}
+
 const cases = [
   {
     kind: "contracts",
-    render: () => <CategoryItemsPage config={contractItems} categoryId={categoryId} />,
+    render: () => <Page config={contractItems} />,
     item: { ...base, name: "Phone", billingInterval: "monthly", startDate: "2026-01-01", minimumDurationMonths: 12, extensionDurationMonths: 12, noticePeriodMonths: 1, customerPortalUrl: "https://portal.example" },
     name: "Phone",
     iconLink: { name: 'Open the customer portal of "Phone"', href: "https://portal.example" },
@@ -36,7 +49,7 @@ const cases = [
   },
   {
     kind: "purchases",
-    render: () => <CategoryItemsPage config={purchaseItems} categoryId={categoryId} />,
+    render: () => <Page config={purchaseItems} />,
     item: { ...base, itemName: "Kettle", purchaseDate: "2026-01-01", invoiceUrl: "https://shop.example/invoice" },
     name: "Kettle",
     iconLink: { name: 'Open the invoice of "Kettle"', href: "https://shop.example/invoice" },
@@ -80,6 +93,94 @@ describe("CategoryItemsPage", () => {
     expect(api.callsTo("DELETE", `/${c.kind}/${itemId}`)).toHaveLength(0)
     await user.click(within(confirm).getByRole("button", { name: "Delete" }))
     await waitFor(() => expect(api.callsTo("DELETE", `/${c.kind}/${itemId}`)).toHaveLength(1))
+  })
+})
+
+const contracts = [
+  { name: "Phone", company: "Telko AG", price: 15 },
+  { name: "Internet", productName: "Fiber 500", company: "NetCo", price: 40 },
+  { name: "Gym", price: 25 },
+].map((fields, i) => ({ ...cases[0].item, id: `c-${i}`, customerPortalUrl: undefined, ...fields }))
+
+const purchases = [
+  { itemName: "Kettle", brand: "Bosch", dealer: "Teehaus", purchaseDate: "2025-02-01", price: 15 },
+  { itemName: "Desk", type: "Furniture", purchaseDate: "2026-02-01" },
+].map((fields, i) => ({ ...base, id: `p-${i}`, ...fields }))
+
+const itemNames = () => screen.queryAllByRole("link").map((link) => link.textContent)
+
+describe("CategoryItemsPage sort and filter", () => {
+  function setup(initial?: TableSearch) {
+    mockApi({
+      [`GET /modules/contracts/categories/${categoryId}`]: category,
+      [`GET /categories/${categoryId}/contracts?limit=all`]: pageOf(contracts),
+    })
+    return renderWithProviders(<Page config={contractItems} initial={initial} />)
+  }
+
+  it("filters by name, product and company in any case, but not by price", async () => {
+    const { user } = setup()
+    await screen.findByText("Phone")
+    expect(itemNames()).toEqual(["Gym", "Internet", "Phone"])
+
+    const filter = screen.getByRole("searchbox", { name: "Filter contracts" })
+    await user.type(filter, "tELKO")
+    expect(itemNames()).toEqual(["Phone"])
+    expect(screen.getByTestId("search")).toHaveTextContent('{"q":"tELKO"}')
+
+    await user.clear(filter)
+    expect(itemNames()).toEqual(["Gym", "Internet", "Phone"])
+    expect(screen.getByTestId("search")).toHaveTextContent("{}")
+
+    await user.type(filter, "fiber")
+    expect(itemNames()).toEqual(["Internet"])
+
+    await user.clear(filter)
+    await user.type(filter, "15")
+    expect(itemNames()).toEqual([])
+    expect(screen.getByText("No contract matches the filter.")).toBeInTheDocument()
+    expect(screen.queryByText("No contracts in this category yet.")).toBeNull()
+  })
+
+  it("starts with the sort and filter it is given and keeps the filter when sorting", async () => {
+    const { user } = setup({ sort: "price", dir: "desc", q: "n" })
+    await screen.findByText("Phone")
+    expect(itemNames()).toEqual(["Internet", "Phone"])
+
+    await user.click(screen.getByRole("button", { name: "Contract Name" }))
+    expect(itemNames()).toEqual(["Internet", "Phone"])
+    expect(screen.getByTestId("search")).toHaveTextContent('{"q":"n"}')
+
+    await user.click(screen.getByRole("button", { name: "Contract Name" }))
+    expect(itemNames()).toEqual(["Phone", "Internet"])
+    expect(screen.getByTestId("search")).toHaveTextContent('{"sort":"name","dir":"desc","q":"n"}')
+  })
+
+  it("filters purchases by item, type, brand and dealer, newest first", async () => {
+    mockApi({
+      [`GET /modules/purchases/categories/${categoryId}`]: category,
+      [`GET /categories/${categoryId}/purchases?limit=all`]: pageOf(purchases),
+    })
+    const { user } = renderWithProviders(<Page config={purchaseItems} />)
+    await screen.findByText("Kettle")
+    expect(itemNames()).toEqual(["Desk", "Kettle"])
+
+    const filter = screen.getByRole("searchbox", { name: "Filter purchases" })
+    for (const [text, found] of [["bosch", ["Kettle"]], ["teeh", ["Kettle"]], ["furni", ["Desk"]], ["15", []]] as const) {
+      await user.clear(filter)
+      await user.type(filter, text)
+      expect(itemNames()).toEqual(found)
+    }
+  })
+
+  it("keeps the text for an empty category", async () => {
+    mockApi({
+      [`GET /modules/contracts/categories/${categoryId}`]: category,
+      [`GET /categories/${categoryId}/contracts`]: [],
+    })
+    renderWithProviders(<Page config={contractItems} initial={{ q: "x" }} />)
+
+    expect(await screen.findByText("No contracts in this category yet.")).toBeInTheDocument()
   })
 })
 

@@ -1,20 +1,30 @@
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { Plus } from "lucide-react"
 import { useCategory } from "@/hooks/use-categories"
 import { usePageTitle } from "@/hooks/use-page-title"
+import { sortFromSearch, tableSearch, type TableSearch } from "@/lib/table-sort"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog"
 import type { CategoryItem, CategoryItemConfig } from "@/components/category-items/types"
 
 interface CategoryItemsPageProps<T extends CategoryItem, F> {
   config: CategoryItemConfig<T, F>
   categoryId: string
+  // Sort and filter from the URL.
+  search: TableSearch
+  onSearchChange: (search: TableSearch) => void
 }
 
-// The items of one category with create, edit and delete.
-export function CategoryItemsPage<T extends CategoryItem, F>({ config, categoryId }: CategoryItemsPageProps<T, F>) {
+function matches(texts: (string | undefined)[], query: string): boolean {
+  const needle = query.trim().toLowerCase()
+  return texts.some((text) => (text ?? "").toLowerCase().includes(needle))
+}
+
+// The items of one category with sort, filter, create, edit and delete.
+export function CategoryItemsPage<T extends CategoryItem, F>({ config, categoryId, search, onSearchChange }: CategoryItemsPageProps<T, F>) {
   const { t } = useTranslation()
   const { entityType, hooks } = config
   const { data: category } = useCategory(config.kind, categoryId)
@@ -25,9 +35,29 @@ export function CategoryItemsPage<T extends CategoryItem, F>({ config, categoryI
   const updateItem = hooks.useUpdateItem()
   const deleteItem = hooks.useDeleteItem()
 
+  const sort = sortFromSearch(search, config.defaultSort)
+  const urlQuery = search.q ?? ""
+  // The input has its own state because the router applies a new URL
+  // asynchronously; a URL changed by something else (a link to the same
+  // category) wins over it.
+  const [query, setQuery] = useState(urlQuery)
+  const writtenQuery = useRef(urlQuery)
+  useEffect(() => {
+    if (urlQuery === writtenQuery.current) return
+    writtenQuery.current = urlQuery
+    setQuery(urlQuery)
+  }, [urlQuery])
+  const shown = items.filter((item) => matches(config.filterText(item), query))
+
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<T | null>(null)
   const [deleting, setDeleting] = useState<T | null>(null)
+
+  function changeQuery(next: string) {
+    writtenQuery.current = next
+    setQuery(next)
+    onSearchChange(tableSearch(sort, next, config.defaultSort))
+  }
 
   function handleCreate(data: F) {
     return createItem.mutateAsync(data, { onSuccess: () => toast.success(t(`${entityType}.created`)) })
@@ -56,7 +86,22 @@ export function CategoryItemsPage<T extends CategoryItem, F>({ config, categoryI
         </div>
       </div>
 
-      {config.renderTable({ items, onEdit: setEditing, onDelete: setDeleting })}
+      <Input
+        type="search"
+        className="max-w-sm"
+        value={query}
+        onChange={(event) => changeQuery(event.target.value)}
+        placeholder={t(`${entityType}.filterPlaceholder`)}
+        aria-label={t(`${entityType}.filter`)}
+      />
+
+      {config.renderTable({
+        items: shown,
+        onEdit: setEditing,
+        onDelete: setDeleting,
+        sorting: { sort, onSortChange: (next) => onSearchChange(tableSearch(next, query, config.defaultSort)) },
+        emptyText: items.length > 0 ? t(`${entityType}.noMatch`) : undefined,
+      })}
 
       {config.renderDialog({ open: dialogOpen, onOpenChange: setDialogOpen, onSubmit: handleCreate })}
 

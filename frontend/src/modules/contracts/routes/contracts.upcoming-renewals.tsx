@@ -11,11 +11,14 @@ import type { Contract, ContractFormData } from "@/modules/contracts/types"
 import { ContractsTable } from "@/modules/contracts/components/contracts-table"
 import { ContractDialog } from "@/modules/contracts/components/contract-dialog"
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog"
+import { contractSortKeys } from "@/modules/contracts/config/contract-sort"
+import { parseTableSearch, sortFromSearch, tableSearch } from "@/lib/table-sort"
 import { getRenewalRowClass } from "@/lib/utils"
 
 export const contractsUpcomingRenewalsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/contracts/upcoming-renewals",
+  validateSearch: ({ sort, dir }: Record<string, unknown>) => parseTableSearch({ sort, dir }, contractSortKeys),
   beforeLoad: moduleGuard("contracts"),
   component: UpcomingRenewalsPage,
 })
@@ -23,6 +26,8 @@ export const contractsUpcomingRenewalsRoute = createRoute({
 function UpcomingRenewalsPage() {
   const { t } = useTranslation()
   usePageTitle(t("nav.upcomingRenewals"), t("app.title"))
+  const search = contractsUpcomingRenewalsRoute.useSearch()
+  const navigate = contractsUpcomingRenewalsRoute.useNavigate()
   const { data: settings } = useSettings()
   const { data: contracts = [] } = useUpcomingRenewals(settings?.renewalDays)
 
@@ -59,6 +64,10 @@ function UpcomingRenewalsPage() {
         onEdit={(c) => setEditingContract(c)}
         onDelete={(c) => setDeletingContract(c)}
         getRowClassName={getRenewalRowClass}
+        sorting={{
+          sort: sortFromSearch(search),
+          onSortChange: (next) => void navigate({ search: tableSearch(next, ""), replace: true, resetScroll: false }),
+        }}
       />
 
       <ContractDialog

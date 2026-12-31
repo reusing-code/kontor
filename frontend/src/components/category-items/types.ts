@@ -1,5 +1,7 @@
 import type { ReactNode } from "react"
 import type { CategoryItemHooks } from "@/hooks/category-item-hooks"
+import type { TableSorting } from "@/components/sortable-table-head"
+import type { TableSort } from "@/lib/table-sort"
 import type { CategoryKind } from "@/types/category"
 
 export interface CategoryItem {
@@ -12,6 +14,9 @@ export interface ItemTableProps<T> {
   items: T[]
   onEdit: (item: T) => void
   onDelete: (item: T) => void
+  sorting: TableSorting
+  // Shown when no item is left; absent = the table's own text.
+  emptyText?: string
 }
 
 export interface ItemDialogProps<T, F> {
@@ -37,6 +42,9 @@ export interface CategoryItemConfig<T extends CategoryItem, F> {
   // ("contract.created", "purchase.deleteConfirm", ...).
   entityType: "contract" | "purchase"
   itemName: (item: T) => string
+  // The texts the filter of the category page looks at.
+  filterText: (item: T) => (string | undefined)[]
+  defaultSort: TableSort
   hooks: CategoryItemHooks<T, F>
   detailFields: ItemDetailField<T>[]
   renderTable: (props: ItemTableProps<T>) => ReactNode

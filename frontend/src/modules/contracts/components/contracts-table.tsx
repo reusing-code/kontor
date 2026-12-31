@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next"
 import { ChevronRight, ExternalLink, FileText, MoreVertical } from "lucide-react"
 import type { BillingInterval, Contract } from "@/modules/contracts/types"
 import { contractFields } from "@/modules/contracts/config/contract-fields"
+import { contractSortValues } from "@/modules/contracts/config/contract-sort"
+import { SortableTableHead, type TableSorting } from "@/components/sortable-table-head"
 import {
   Table,
   TableBody,
@@ -23,6 +25,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { PaperlessLinksIndicator } from "@/components/paperless/paperless-links-indicator"
 import { usePaperlessLinkIndex } from "@/hooks/use-paperless"
+import { sortRows } from "@/lib/table-sort"
 import { cn } from "@/lib/utils"
 
 const tableColumns = contractFields
@@ -42,6 +45,10 @@ interface ContractsTableProps {
   onEdit: (contract: Contract) => void
   onDelete: (contract: Contract) => void
   getRowClassName?: (contract: Contract) => string | undefined
+  // Makes the headers sortable; without it the rows keep the given order.
+  sorting?: TableSorting
+  // Shown instead of the rows when there are none.
+  emptyText?: string
 }
 
 function formatCellValue(contract: Contract, key: string, t: (key: string) => string): string {
@@ -99,10 +106,12 @@ function ContractDetailRow({ contract, colSpan }: ContractDetailRowProps) {
   )
 }
 
-export function ContractsTable({ contracts, onEdit, onDelete, getRowClassName }: ContractsTableProps) {
+export function ContractsTable({ contracts, onEdit, onDelete, getRowClassName, sorting, emptyText }: ContractsTableProps) {
   const { t } = useTranslation()
   const [expandedId, setExpandedId] = useState<string | null>(null)
   const paperlessLinks = usePaperlessLinkIndex("contract")
+  const sort = sorting?.sort
+  const rows = sort ? sortRows(contracts, contractSortValues[sort.key], sort.direction) : contracts
 
   const totalColumns = tableColumns.length + 4 // +1 chevron, +1 cancellation, +1 links, +1 actions
 
@@ -117,22 +126,22 @@ export function ContractsTable({ contracts, onEdit, onDelete, getRowClassName }:
           <TableRow>
             <TableHead className="w-10" />
             {tableColumns.map((col) => (
-              <TableHead key={col.key}>{t(col.i18nKey)}</TableHead>
+              <SortableTableHead key={col.key} sortKey={col.key} sorting={sorting}>{t(col.i18nKey)}</SortableTableHead>
             ))}
-            <TableHead>{t("contract.cancellationDate")}</TableHead>
+            <SortableTableHead sortKey="cancellationDate" sorting={sorting}>{t("contract.cancellationDate")}</SortableTableHead>
             <TableHead>{t("contract.links")}</TableHead>
             <TableHead className="w-12" />
           </TableRow>
         </TableHeader>
         <TableBody>
-          {contracts.length === 0 ? (
+          {rows.length === 0 ? (
             <TableRow>
               <TableCell colSpan={totalColumns} className="text-center text-muted-foreground py-8">
-                {t("contract.noContracts")}
+                {emptyText ?? t("contract.noContracts")}
               </TableCell>
             </TableRow>
           ) : (
-            contracts.map((contract) => {
+            rows.map((contract) => {
               const rowClass = getRowClassName?.(contract)
               const isExpanded = expandedId === contract.id
               const documents = paperlessLinks?.get(contract.id)

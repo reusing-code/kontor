@@ -22,6 +22,8 @@ for (const [name, value] of Object.entries(elementStubs)) {
     Object.defineProperty(Element.prototype, name, { value, configurable: true, writable: true })
   }
 }
+// The router resets the scroll position; jsdom only logs that it cannot.
+window.scrollTo = () => {}
 window.matchMedia ??= (query: string) => ({
   matches: false,
   media: query,

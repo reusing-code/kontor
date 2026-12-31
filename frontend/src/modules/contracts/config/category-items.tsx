@@ -1,6 +1,7 @@
 import type { CategoryItemConfig } from "@/components/category-items/types"
 import { ContractDialog } from "@/modules/contracts/components/contract-dialog"
 import { ContractsTable } from "@/modules/contracts/components/contracts-table"
+import { contractDefaultSort } from "@/modules/contracts/config/contract-sort"
 import { contractHooks } from "@/modules/contracts/hooks/use-contracts"
 import type { Contract, ContractFormData } from "@/modules/contracts/types"
 
@@ -8,6 +9,8 @@ export const contractItems: CategoryItemConfig<Contract, ContractFormData> = {
   kind: "contracts",
   entityType: "contract",
   itemName: (contract) => contract.name,
+  filterText: (c) => [c.name, c.productName, c.company],
+  defaultSort: contractDefaultSort,
   hooks: contractHooks,
   detailFields: [
     { labelKey: "fields.company", value: (c) => c.company },

@@ -1,5 +1,5 @@
 import { lazy } from "react"
-import { createRoute, createRouter, isRedirect, redirect } from "@tanstack/react-router"
+import { createRoute, createRouter, isRedirect, redirect, type RouterHistory } from "@tanstack/react-router"
 import { rootRoute } from "./__root"
 import { indexRoute } from "./index"
 import { loginRoute } from "./login"
@@ -53,7 +53,12 @@ const routeTree = rootRoute.addChildren([
   inboxRoute,
 ])
 
-export const router = createRouter({ routeTree })
+// Without a history the router uses the browser's; tests pass a memory history.
+export function createAppRouter(history?: RouterHistory) {
+  return createRouter({ routeTree, history })
+}
+
+export const router = createAppRouter()
 
 declare module "@tanstack/react-router" {
   interface Register {
