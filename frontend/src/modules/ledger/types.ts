@@ -278,7 +278,6 @@ export interface LedgerTransferLinkResult {
 export interface LedgerTransactionDetailsInput {
   note?: string
   links: string[]
-  references: LedgerTransactionReference[]
 }
 
 export interface LedgerImportBatch {

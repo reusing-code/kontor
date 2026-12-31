@@ -232,6 +232,10 @@ export async function addLedgerTransactionReference(id: string, reference: Ledge
   return post<LedgerTransaction>(`/ledger/transactions/${id}/references`, reference)
 }
 
+export async function removeLedgerTransactionReference(id: string, { type, targetId }: LedgerTransactionReference): Promise<LedgerTransaction> {
+  return delJson<LedgerTransaction>(`/ledger/transactions/${id}/references/${type}/${targetId}`)
+}
+
 export async function getLedgerTransferCandidates(id: string): Promise<LedgerTransferCandidatesResult> {
   return get<LedgerTransferCandidatesResult>(`/ledger/transactions/${id}/transfer-candidates`)
 }

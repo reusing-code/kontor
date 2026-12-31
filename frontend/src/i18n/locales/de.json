@@ -423,6 +423,7 @@
     "transactionDetails": "Transaktionsdetails",
     "additionalInformation": "Zusatzinformationen",
     "transactionDetailsSaved": "Transaktionsdetails gespeichert.",
+    "unsavedChanges": "Nicht gespeicherte Änderungen",
     "note": "Notiz",
     "links": "Links",
     "crossReferences": "Querverweise",
@@ -430,6 +431,9 @@
     "selectReferenceTarget": "Ziel auswählen",
     "addReference": "Verweis hinzufügen",
     "noReferences": "Noch keine Verweise verknüpft.",
+    "referenceAdded": "Verweis hinzugefügt.",
+    "referenceRemoved": "Verweis entfernt.",
+    "removeDisabledReferenceConfirm": "Das Modul dieses Eintrags ist deaktiviert. Der Verweis kann erst wieder hinzugefügt werden, wenn du es aktivierst.",
     "linkedTransactions": "Verknüpfte Transaktionen",
     "noLinkedTransactions": "Keine verknüpften Transaktionen.",
     "copyTransactionLink": "Link kopieren",
@@ -743,7 +747,7 @@
       "continue_other": "Weiter mit {{count}} Artikeln",
       "purchasesCreated_one": "{{count}} Anschaffung erstellt und verknüpft.",
       "purchasesCreated_other": "{{count}} Anschaffungen erstellt und verknüpft.",
-      "linkFailed": "Der Eintrag wurde erstellt, konnte aber nicht verknüpft werden: {{message}}. Speichere die Transaktion, um ihn zu verknüpfen."
+      "linkFailed": "Der Eintrag wurde erstellt, konnte aber nicht verknüpft werden: {{message}}. Füge ihn als Verweis hinzu, um ihn zu verknüpfen."
     },
     "bankImport": {
       "title": "Bankverbindungen",
@@ -1233,6 +1237,7 @@
     "select": "Auswählen",
     "selected": "Ausgewählt",
     "close": "Schließen",
+    "undo": "Rückgängig",
     "delete": "Löschen",
     "edit": "Bearbeiten",
     "actions": "Aktionen",

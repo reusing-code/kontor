@@ -28,7 +28,7 @@ export function LedgerTransactionPage() {
 
   return (
     <div className="space-y-6">
-      <LedgerTransactionDetailsCard transaction={transaction} />
+      <LedgerTransactionDetailsCard key={transaction.id} transaction={transaction} />
       <PaperlessDocumentsSection
         entityType="transaction"
         entityId={transaction.id}

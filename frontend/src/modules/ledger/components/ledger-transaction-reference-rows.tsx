@@ -9,14 +9,15 @@ import { moduleReferenceToPath, REFERENCE_NAV_KEY, vehiclePath } from "@/modules
 import type { LedgerTransactionReference } from "@/modules/ledger/types"
 import { Button } from "@/components/ui/button"
 
-function ReferenceRowShell({ reference, label, description, hint, path = moduleReferenceToPath(reference), onRemove }: {
+type RemoveProps = { removing: boolean; onRemove: () => void }
+
+function ReferenceRowShell({ reference, label, description, hint, path = moduleReferenceToPath(reference), removing, onRemove }: {
   reference: LedgerTransactionReference
   label: string
   description?: string
   hint?: string
   path?: string | null
-  onRemove: () => void
-}) {
+} & RemoveProps) {
   const { t } = useTranslation()
 
   return (
@@ -34,41 +35,41 @@ function ReferenceRowShell({ reference, label, description, hint, path = moduleR
         )}
         {description ? <div className="truncate text-xs text-muted-foreground">{description}</div> : null}
       </div>
-      <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
+      <Button type="button" variant="ghost" size="sm" onClick={onRemove} disabled={removing}>
         {t("common.delete")}
       </Button>
     </div>
   )
 }
 
-function PurchaseReferenceRow({ reference, onRemove }: { reference: LedgerTransactionReference; onRemove: () => void }) {
+function PurchaseReferenceRow({ reference, ...remove }: { reference: LedgerTransactionReference } & RemoveProps) {
   const { t } = useTranslation()
   const { data: purchases = [] } = usePurchases()
   const purchase = purchases.find((item) => item.id === reference.targetId)
   const label = purchase?.itemName ?? `${t("nav.purchases")} ${reference.targetId}`
   const description = purchase ? [purchase.dealer, purchase.purchaseDate].filter(Boolean).join(" • ") : undefined
-  return <ReferenceRowShell reference={reference} label={label} description={description} onRemove={onRemove} />
+  return <ReferenceRowShell reference={reference} label={label} description={description} {...remove} />
 }
 
-function ContractReferenceRow({ reference, onRemove }: { reference: LedgerTransactionReference; onRemove: () => void }) {
+function ContractReferenceRow({ reference, ...remove }: { reference: LedgerTransactionReference } & RemoveProps) {
   const { t } = useTranslation()
   const { data: contracts = [] } = useContracts()
   const contract = contracts.find((item) => item.id === reference.targetId)
   const label = contract?.name ?? `${t("nav.contracts")} ${reference.targetId}`
   const description = contract ? [contract.company, contract.startDate].filter(Boolean).join(" • ") : undefined
-  return <ReferenceRowShell reference={reference} label={label} description={description} onRemove={onRemove} />
+  return <ReferenceRowShell reference={reference} label={label} description={description} {...remove} />
 }
 
-function VehicleReferenceRow({ reference, onRemove }: { reference: LedgerTransactionReference; onRemove: () => void }) {
+function VehicleReferenceRow({ reference, ...remove }: { reference: LedgerTransactionReference } & RemoveProps) {
   const { t } = useTranslation()
   const { data: vehicles = [] } = useVehicles()
   const vehicle = vehicles.find((item) => item.id === reference.targetId)
   const label = vehicle?.name ?? `${t("nav.auto")} ${reference.targetId}`
   const description = vehicle ? [vehicle.make, vehicle.model, vehicle.licensePlate].filter(Boolean).join(" • ") : undefined
-  return <ReferenceRowShell reference={reference} label={label} description={description} onRemove={onRemove} />
+  return <ReferenceRowShell reference={reference} label={label} description={description} {...remove} />
 }
 
-function CostReferenceRow({ reference, onRemove }: { reference: LedgerTransactionReference; onRemove: () => void }) {
+function CostReferenceRow({ reference, ...remove }: { reference: LedgerTransactionReference } & RemoveProps) {
   const { t } = useTranslation()
   const { data: cost } = useCostEntry(reference.targetId)
   const { data: vehicles = [] } = useVehicles()
@@ -87,31 +88,30 @@ function CostReferenceRow({ reference, onRemove }: { reference: LedgerTransactio
       label={label}
       description={description}
       path={cost ? vehiclePath(cost.vehicleId) : null}
-      onRemove={onRemove}
+      {...remove}
     />
   )
 }
 
-export function ReferenceRow({ reference, enabled, onRemove }: {
+export function ReferenceRow({ reference, enabled, ...remove }: {
   reference: LedgerTransactionReference
   enabled: boolean
-  onRemove: () => void
-}) {
+} & RemoveProps) {
   const { t } = useTranslation()
 
   if (!enabled) {
     const label = `${t(REFERENCE_NAV_KEY[reference.type])} ${reference.targetId}`
-    return <ReferenceRowShell reference={reference} label={label} hint={t("modules.disabledHint")} onRemove={onRemove} />
+    return <ReferenceRowShell reference={reference} label={label} hint={t("modules.disabledHint")} {...remove} />
   }
 
   switch (reference.type) {
     case "purchase":
-      return <PurchaseReferenceRow reference={reference} onRemove={onRemove} />
+      return <PurchaseReferenceRow reference={reference} {...remove} />
     case "contract":
-      return <ContractReferenceRow reference={reference} onRemove={onRemove} />
+      return <ContractReferenceRow reference={reference} {...remove} />
     case "vehicle":
-      return <VehicleReferenceRow reference={reference} onRemove={onRemove} />
+      return <VehicleReferenceRow reference={reference} {...remove} />
     case "cost":
-      return <CostReferenceRow reference={reference} onRemove={onRemove} />
+      return <CostReferenceRow reference={reference} {...remove} />
   }
 }

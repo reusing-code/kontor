@@ -423,6 +423,7 @@
     "transactionDetails": "Transaction details",
     "additionalInformation": "Additional information",
     "transactionDetailsSaved": "Transaction details saved.",
+    "unsavedChanges": "Unsaved changes",
     "note": "Note",
     "links": "Links",
     "crossReferences": "Cross references",
@@ -430,6 +431,9 @@
     "selectReferenceTarget": "Select target",
     "addReference": "Add reference",
     "noReferences": "No references linked yet.",
+    "referenceAdded": "Reference added.",
+    "referenceRemoved": "Reference removed.",
+    "removeDisabledReferenceConfirm": "The module of this entry is disabled, so the reference cannot be added again until you enable it.",
     "linkedTransactions": "Linked transactions",
     "noLinkedTransactions": "No linked transactions.",
     "copyTransactionLink": "Copy link",
@@ -743,7 +747,7 @@
       "continue_other": "Continue with {{count}} items",
       "purchasesCreated_one": "{{count}} purchase created and linked.",
       "purchasesCreated_other": "{{count}} purchases created and linked.",
-      "linkFailed": "The entry was created but could not be linked: {{message}}. Save the transaction to link it."
+      "linkFailed": "The entry was created but could not be linked: {{message}}. Add it as a reference to link it."
     },
     "bankImport": {
       "title": "Bank connections",
@@ -1233,6 +1237,7 @@
     "select": "Select",
     "selected": "Selected",
     "close": "Close",
+    "undo": "Undo",
     "delete": "Delete",
     "edit": "Edit",
     "actions": "Actions",

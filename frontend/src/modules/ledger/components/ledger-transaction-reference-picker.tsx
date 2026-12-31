@@ -76,20 +76,24 @@ function CostTargetSelect(props: TargetSelectProps) {
 
 export function LedgerTransactionReferencePicker({ availableTypes, onAdd }: {
   availableTypes: ReferenceType[]
-  onAdd: (reference: LedgerTransactionReference) => void
+  // Resolves to false when it failed; the chosen target stays selected then.
+  onAdd: (reference: LedgerTransactionReference) => Promise<boolean>
 }) {
   const { t } = useTranslation()
   const [referenceType, setReferenceType] = useState<ReferenceType>("purchase")
   const [referenceTargetId, setReferenceTargetId] = useState("")
+  const [adding, setAdding] = useState(false)
 
   const effectiveReferenceType = availableTypes.includes(referenceType) ? referenceType : availableTypes[0]
 
-  function handleAddReference() {
+  async function handleAddReference() {
     if (!effectiveReferenceType || !referenceTargetId) {
       return
     }
-    onAdd({ type: effectiveReferenceType, targetId: referenceTargetId })
-    setReferenceTargetId("")
+    setAdding(true)
+    const added = await onAdd({ type: effectiveReferenceType, targetId: referenceTargetId })
+    setAdding(false)
+    if (added) setReferenceTargetId((current) => (current === referenceTargetId ? "" : current))
   }
 
   if (effectiveReferenceType === undefined) {
@@ -123,7 +127,7 @@ export function LedgerTransactionReferencePicker({ availableTypes, onAdd }: {
       {effectiveReferenceType === "cost" && (
         <CostTargetSelect value={referenceTargetId} onChange={setReferenceTargetId} placeholder={t("ledger.selectReferenceTarget")} />
       )}
-      <Button type="button" variant="outline" onClick={handleAddReference}>{t("ledger.addReference")}</Button>
+      <Button type="button" variant="outline" onClick={() => void handleAddReference()} disabled={adding}>{t("ledger.addReference")}</Button>
     </div>
   )
 }

@@ -1,14 +1,16 @@
+import i18n from "@/i18n"
 import { useAddLedgerTransactionReference } from "@/modules/ledger/hooks/use-ledger-transactions"
 import type { LedgerTransactionReference } from "@/modules/ledger/types"
 
 // Links a newly created entity to the transaction. Resolves to false when the
-// link failed; the reference is still kept locally so Save can retry it.
+// link failed; the error toast says that the entry exists all the same.
 export type TransactionLinker = (reference: LedgerTransactionReference) => Promise<boolean>
 
-export function useTransactionLinker(transactionId: string, onLinked: (reference: LedgerTransactionReference) => void): TransactionLinker {
-  const addReference = useAddLedgerTransactionReference()
+export function useTransactionLinker(transactionId: string): TransactionLinker {
+  const addReference = useAddLedgerTransactionReference({
+    errorMessage: (e) => i18n.t("ledger.createFromTransaction.linkFailed", { message: e.message }),
+  })
   return async (reference) => {
-    onLinked(reference)
     try {
       await addReference.mutateAsync({ id: transactionId, reference })
       return true

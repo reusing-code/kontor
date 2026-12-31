@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
-import i18n from "@/i18n"
+import type { KontorMutationMeta } from "@/lib/query-client"
 import { vehicleKeys } from "@/modules/auto/keys"
 import { contractKeys } from "@/modules/contracts/keys"
 import { ledgerKeys } from "@/modules/ledger/keys"
@@ -11,6 +11,7 @@ import {
   getLedgerTransactions,
   getLedgerTransferCandidates,
   linkLedgerTransfer,
+  removeLedgerTransactionReference,
   setLedgerTransactionSplits,
   unlinkLedgerTransfer,
   updateLedgerTransactionDetails,
@@ -97,13 +98,21 @@ export function useSetLedgerTransactionSplits() {
   })
 }
 
-// Links one target right away (the card's Save would send the whole list).
-export function useAddLedgerTransactionReference() {
+export function useAddLedgerTransactionReference(meta?: KontorMutationMeta) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, reference }: { id: string; reference: LedgerTransactionReference }) =>
       addLedgerTransactionReference(id, reference),
-    meta: { errorMessage: (e) => i18n.t("ledger.createFromTransaction.linkFailed", { message: e.message }) },
+    meta,
+    onSuccess: (transaction) => invalidateTransactionDetails(qc, transaction),
+  })
+}
+
+export function useRemoveLedgerTransactionReference() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, reference }: { id: string; reference: LedgerTransactionReference }) =>
+      removeLedgerTransactionReference(id, reference),
     onSuccess: (transaction) => invalidateTransactionDetails(qc, transaction),
   })
 }
