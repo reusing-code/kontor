@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 
 	"github.com/google/uuid"
@@ -164,6 +165,36 @@ func TestPutConfig_NoEncryptionKey(t *testing.T) {
 	rec := do(mux, "PUT", "/api/v1/paperless/config", jsonBody(map[string]string{"baseUrl": "https://p.example", "token": "t"}))
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status = %d, want 500", rec.Code)
+	}
+}
+
+func TestDeleteConfig_KeepsLinksUnlessPurged(t *testing.T) {
+	for _, tt := range []struct {
+		query  string
+		status int
+		left   []string
+	}{
+		{"", http.StatusNoContent, []string{"link/contract/c1/7", "pipeline"}},
+		{"?purge=false", http.StatusNoContent, []string{"link/contract/c1/7", "pipeline"}},
+		{"?purge=true", http.StatusNoContent, []string{}},
+		{"?purge=yes", http.StatusBadRequest, []string{"config", "link/contract/c1/7", "pipeline"}},
+	} {
+		mux, store := newHandlerMux(t, testEncryptionKey)
+		putConfig(t, mux, "https://p.example", "secret")
+		if err := store.PutPipelineSettings(t.Context(), testUserID, DefaultPipelineSettings()); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.ImportLinks(t.Context(), testUserID, []Link{makeLink(EntityContract, "c1", 7)}); err != nil {
+			t.Fatal(err)
+		}
+
+		rec := do(mux, "DELETE", "/api/v1/paperless/config"+tt.query, nil)
+		if rec.Code != tt.status {
+			t.Errorf("%q: status = %d, want %d", tt.query, rec.Code, tt.status)
+		}
+		if got := paperlessKeys(t, store, testUserID); !slices.Equal(got, tt.left) {
+			t.Errorf("%q: keys left = %q, want %q", tt.query, got, tt.left)
+		}
 	}
 }
 

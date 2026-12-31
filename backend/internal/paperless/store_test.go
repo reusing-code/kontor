@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/storage"
 	"github.com/reusing-code/kontor/backend/internal/storage/link"
@@ -86,6 +89,90 @@ func TestDeleteConfig(t *testing.T) {
 	_, err := s.GetConfig(ctx, storeTestUser)
 	if !errors.Is(err, storage.ErrNotFound) {
 		t.Fatalf("expected ErrNotFound after delete, got %v", err)
+	}
+}
+
+func paperlessKeys(t *testing.T, s *Store, userID string) []string {
+	t.Helper()
+	keys := []string{}
+	if err := s.e.View(func(txn *badger.Txn) error {
+		return storage.IteratePrefix(txn, userPrefix(userID), func(key, _ []byte) error {
+			keys = append(keys, strings.TrimPrefix(string(key), string(userPrefix(userID))))
+			return nil
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return keys
+}
+
+// connect stores a connection, pipeline settings and more links than one
+// transaction deletes.
+func connect(t *testing.T, s *Store, userID string) {
+	t.Helper()
+	ctx := t.Context()
+	if err := s.PutConfig(ctx, userID, Config{BaseURL: "https://p.example", EncryptedToken: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutPipelineSettings(ctx, userID, PipelineSettings{Enabled: true, InboxTag: "in", DoneTag: "done"}); err != nil {
+		t.Fatal(err)
+	}
+	links := make([]Link, 0, 1200)
+	for i := range cap(links) {
+		links = append(links, makeLink([]string{EntityContract, EntityTransaction}[i%2], uuid.NewString(), i+1))
+	}
+	if err := s.ImportLinks(ctx, userID, links); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPurge(t *testing.T) {
+	s := newTestStore(t)
+	// the second ID starts with the first
+	users := []string{storeTestUser, storeTestUser + "2"}
+	for _, user := range users {
+		connect(t, s, user)
+	}
+	other := paperlessKeys(t, s, users[1])
+
+	if err := s.Purge(t.Context(), users[0]); err != nil {
+		t.Fatal(err)
+	}
+	if got := paperlessKeys(t, s, users[0]); len(got) != 0 {
+		t.Errorf("%d keys left, first %q", len(got), got[0])
+	}
+	if got := paperlessKeys(t, s, users[1]); !slices.Equal(got, other) {
+		t.Errorf("another user has %d keys, want %d", len(got), len(other))
+	}
+	if err := s.Purge(t.Context(), users[0]); err != nil {
+		t.Errorf("purge without anything stored: %v", err)
+	}
+}
+
+// Without a connection the settings page has no button to try again.
+func TestPurge_KeepsTheConnectionUntilTheEnd(t *testing.T) {
+	s := newTestStore(t)
+	connect(t, s, storeTestUser)
+	writes := 0
+	s.e.SetWriteFault(func() error {
+		if writes++; writes == 2 {
+			return errors.New("disk full")
+		}
+		return nil
+	})
+	err := s.Purge(t.Context(), storeTestUser)
+	s.e.SetWriteFault(nil)
+	if err == nil {
+		t.Fatal("purge succeeded")
+	}
+	if got := paperlessKeys(t, s, storeTestUser); len(got) < 2 || got[0] != "config" {
+		t.Errorf("after a failure %d keys are left, want the connection and some links", len(got))
+	}
+	if err := s.Purge(t.Context(), storeTestUser); err != nil {
+		t.Fatal(err)
+	}
+	if got := paperlessKeys(t, s, storeTestUser); len(got) != 0 {
+		t.Errorf("%d keys left after the second run", len(got))
 	}
 }
 

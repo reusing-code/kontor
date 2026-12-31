@@ -1,6 +1,7 @@
 package paperless
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -43,6 +44,10 @@ func pipelineKey(userID string) []byte {
 	return []byte(fmt.Sprintf("u/%s/paperless/pipeline", userID))
 }
 
+func userPrefix(userID string) []byte {
+	return []byte(fmt.Sprintf("u/%s/paperless/", userID))
+}
+
 func linkKey(userID, entityType, entityID string, documentID int) []byte {
 	return []byte(fmt.Sprintf("u/%s/paperless/link/%s/%s/%d", userID, entityType, entityID, documentID))
 }
@@ -81,6 +86,18 @@ func (s *Store) DeleteConfig(_ context.Context, userID string) error {
 		}
 		return err
 	})
+}
+
+// Purge deletes the connection, the pipeline settings and all document links.
+// The connection goes last: the settings page offers this only while there is
+// one, so an interrupted run can be repeated.
+func (s *Store) Purge(ctx context.Context, userID string) error {
+	config := configKey(userID)
+	if _, err := s.e.DeletePrefix(ctx, userPrefix(userID), func(key []byte) bool { return bytes.Equal(key, config) }); err != nil {
+		return err
+	}
+	_, err := s.e.DeletePrefix(ctx, userPrefix(userID), nil)
+	return err
 }
 
 // GetPipelineSettings returns the defaults when nothing is stored.

@@ -295,7 +295,7 @@ All endpoints under `/api/v1/`. JSON request/response with camelCase field names
 - `PUT /api/v1/settings/email` — Change the email address (`{currentPassword, newEmail}`; normalized, 400 `invalid email`, a wrong current password is 400 `current password is incorrect`, an address of another user 409 `email already registered`); returns the user, sessions stay valid; JWT only
 - `GET /api/v1/paperless/config` — Paperless integration status (`{configured, baseUrl}`; the token is never returned)
 - `PUT /api/v1/paperless/config` — Save paperless base URL + API token (token optional on update; encrypted with `ENCRYPTION_KEY`; a base URL with query, fragment or user info is a 400)
-- `DELETE /api/v1/paperless/config` — Remove the paperless connection (document links are kept)
+- `DELETE /api/v1/paperless/config` — Remove the paperless connection (document links and pipeline settings are kept); `?purge=true` deletes them too (`Store.Purge`, the connection last, so an interrupted run can be repeated from the settings page; nothing changes in paperless), any other value than `true`/`false` is a 400
 - `POST /api/v1/paperless/config/test` — Test the stored paperless connection (502 with a fixed text on upstream failure, like every paperless proxy route)
 - `GET /api/v1/paperless/search?query=&page=` — Proxy full-text document search (empty query lists recent documents)
 - `GET /api/v1/paperless/documents/{documentId}/thumb` — Proxy document thumbnail (authenticated stream)

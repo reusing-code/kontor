@@ -187,7 +187,7 @@ An invalid value is a 400 that names the parameter. With a filter, `pageBalance`
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET/PUT/DELETE | `/paperless/config` | Paperless-ngx connection (per user; token stored encrypted) |
+| GET/PUT/DELETE | `/paperless/config` | Paperless-ngx connection (per user; token stored encrypted). Deleting it keeps the document links and pipeline settings; `?purge=true` deletes them too |
 | POST | `/paperless/config/test` | Test the paperless connection |
 | GET | `/paperless/search` | Proxied paperless document search |
 | GET | `/paperless/documents/{id}/thumb` | Proxied document thumbnail |

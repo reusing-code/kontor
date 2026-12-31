@@ -18,8 +18,9 @@ export async function updatePaperlessConfig(input: PaperlessConfigInput): Promis
   return put<PaperlessConfig>("/paperless/config", input)
 }
 
-export async function deletePaperlessConfig(): Promise<void> {
-  return del("/paperless/config")
+// purge also deletes every document link and the pipeline settings.
+export async function deletePaperlessConfig(purge: boolean): Promise<void> {
+  return del(purge ? "/paperless/config?purge=true" : "/paperless/config")
 }
 
 export async function testPaperlessConfig(): Promise<{ ok: boolean }> {

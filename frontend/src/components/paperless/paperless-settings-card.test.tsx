@@ -64,6 +64,28 @@ describe("PaperlessSettingsCard remove", () => {
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
   })
 
+  it("deletes the document links only when that is ticked, and never as a leftover choice", async () => {
+    const api = mockApi({ ...baseRoutes, "DELETE /paperless/config": undefined })
+    const { user } = renderWithProviders(<PaperlessSettingsCard />)
+    const open = async () => {
+      await user.click(await screen.findByRole("button", { name: "Remove connection" }))
+      return within(await screen.findByRole("alertdialog"))
+    }
+
+    let dialog = await open()
+    expect(dialog.getByRole("checkbox")).not.toBeChecked()
+    await user.click(dialog.getByRole("checkbox", { name: /^Also delete all document links/ }))
+    await user.click(dialog.getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
+
+    dialog = await open()
+    expect(dialog.getByRole("checkbox")).not.toBeChecked()
+    await user.click(dialog.getByRole("checkbox"))
+    await user.click(dialog.getByRole("button", { name: "Remove connection and links" }))
+    expect(await screen.findByText("Paperless connection and all document links removed")).toBeInTheDocument()
+    expect(api.calls.filter((c) => c.method === "DELETE").map((c) => c.path)).toEqual(["/paperless/config?purge=true"])
+  })
+
   it("sends nothing when removing is cancelled", async () => {
     const api = mockApi({ ...baseRoutes, "DELETE /paperless/config": undefined })
     const { user } = renderWithProviders(<PaperlessSettingsCard />)

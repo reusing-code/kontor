@@ -90,8 +90,19 @@ func (h *Handler) PutConfig(w http.ResponseWriter, r *http.Request) {
 	httputil.WriteJSON(h.logger, w, http.StatusOK, configResponse{Configured: true, BaseURL: cfg.BaseURL})
 }
 
+// DeleteConfig keeps the document links and the pipeline settings unless the
+// request says purge=true. In paperless nothing changes either way.
 func (h *Handler) DeleteConfig(w http.ResponseWriter, r *http.Request) {
-	if err := h.store.DeleteConfig(r.Context(), middleware.GetUserID(r.Context())); err != nil {
+	remove := h.store.DeleteConfig
+	switch r.URL.Query().Get("purge") {
+	case "", "false":
+	case "true":
+		remove = h.store.Purge
+	default:
+		httputil.Error(h.logger, w, http.StatusBadRequest, "purge must be true or false")
+		return
+	}
+	if err := remove(r.Context(), middleware.GetUserID(r.Context())); err != nil {
 		httputil.StoreError(h.logger, w, err)
 		return
 	}

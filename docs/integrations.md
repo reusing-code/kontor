@@ -14,6 +14,8 @@ After an import, Kontor looks for outgoing EUR payments to the same counterparty
 
 Set `ENCRYPTION_KEY` on the server, then connect your paperless-ngx URL and API token in **Settings**. Search your archive from Kontor and attach documents to entries. Kontor stores the link and writes a back-link to the document’s **Kontor** URL field. A paperclip in lists shows which entries have documents. Manual attachment works without an LLM.
 
+Removing the connection keeps the document links, and they work again once you connect the same paperless-ngx. Tick the option in the dialog to delete them and the draft pipeline settings as well. Neither changes anything in paperless: the **Kontor** field and the tags stay on the documents.
+
 With an LLM configured, enable the draft pipeline in Settings and tag a document `kontor-inbox` in paperless. Kontor reads its OCR text and proposes a purchase, contract, or vehicle cost. Accepting creates the entry, links the document, and replaces the inbox tag with `kontor`; rejecting removes the inbox tag. Both tag names are configurable. The server checks every `PAPERLESS_PIPELINE_INTERVAL` (default `15m`; `0` disables polling).
 
 In the inbox, review one draft in a prefilled form or select several to accept as they are. A draft that fails validation stays pending with its reason; retrying an accept doesn’t duplicate entries. Accepted and rejected drafts are deleted after 90 days (`DRAFTS_RETENTION`).

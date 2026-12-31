@@ -39,8 +39,9 @@ export function useUpdatePaperlessConfig() {
 export function useDeletePaperlessConfig() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: deletePaperlessConfig,
-    onSuccess: () => qc.invalidateQueries({ queryKey: paperlessKeys.all }),
+    mutationFn: ({ purge }: { purge: boolean }) => deletePaperlessConfig(purge),
+    // A failed purge can have deleted a part of the links.
+    onSettled: () => qc.invalidateQueries({ queryKey: paperlessKeys.all }),
   })
 }
 

@@ -12,6 +12,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { useCapabilities } from "@/hooks/use-capabilities"
 import { PaperlessPipelineSection } from "@/components/paperless/paperless-pipeline-section"
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog"
@@ -30,6 +31,7 @@ export function PaperlessSettingsCard() {
   const [token, setToken] = useState("")
   const [testResult, setTestResult] = useState<TestResult | null>(null)
   const [confirmingRemove, setConfirmingRemove] = useState(false)
+  const [purge, setPurge] = useState(false)
 
   const configured = config?.configured ?? false
   const displayBaseUrl = baseUrl ?? config?.baseUrl ?? ""
@@ -63,9 +65,14 @@ export function PaperlessSettingsCard() {
     })
   }
 
+  function handleConfirmingRemove(open: boolean) {
+    setPurge(false)
+    setConfirmingRemove(open)
+  }
+
   async function handleRemove() {
-    await deleteConfig.mutateAsync()
-    toast.success(t("paperless.removed"))
+    await deleteConfig.mutateAsync({ purge })
+    toast.success(purge ? t("paperless.purged") : t("paperless.removed"))
     setBaseUrl(null)
     setToken("")
     setTestResult(null)
@@ -116,7 +123,7 @@ export function PaperlessSettingsCard() {
                 <Button type="button" variant="outline" onClick={handleTest} disabled={testConfig.isPending}>
                   {testConfig.isPending ? t("paperless.testing") : t("paperless.testConnection")}
                 </Button>
-                <Button type="button" variant="destructive" onClick={() => setConfirmingRemove(true)} disabled={deleteConfig.isPending}>
+                <Button type="button" variant="destructive" onClick={() => handleConfirmingRemove(true)} disabled={deleteConfig.isPending}>
                   {t("paperless.remove")}
                 </Button>
               </>
@@ -139,11 +146,16 @@ export function PaperlessSettingsCard() {
         {configured && llm && <PaperlessPipelineSection />}
         <DeleteConfirmDialog
           open={confirmingRemove}
-          onOpenChange={setConfirmingRemove}
+          onOpenChange={handleConfirmingRemove}
           description={t("paperless.removeConfirm")}
-          actionLabel={t("paperless.remove")}
+          actionLabel={purge ? t("paperless.purge") : t("paperless.remove")}
           onConfirm={handleRemove}
-        />
+        >
+          <label className="flex cursor-pointer items-start gap-3 rounded-md border p-3 text-sm">
+            <Checkbox checked={purge} onCheckedChange={(checked) => setPurge(checked === true)} disabled={deleteConfig.isPending} />
+            <span>{t("paperless.purgeOption")}</span>
+          </label>
+        </DeleteConfirmDialog>
       </CardContent>
     </Card>
   )
