@@ -21,7 +21,6 @@ import (
 	"github.com/reusing-code/kontor/backend/internal/drafts"
 	"github.com/reusing-code/kontor/backend/internal/extraction"
 	"github.com/reusing-code/kontor/backend/internal/fx"
-	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/llm"
 )
 
@@ -488,6 +487,11 @@ func (s *EmailService) ListOrderCandidates(ctx context.Context, userID string, o
 	return result, nil
 }
 
+// maxUndatedOrderPayments bounds the newest payments compared with an order
+// without a date: no charge window limits them, and the search for split
+// payments grows with the fourth power of their number.
+const maxUndatedOrderPayments = 500
+
 // autoLinkOrder links the order to the payment matching rule. Transactions in
 // the order's currency must match exactly (alone or as a split payment); only
 // when none does, transactions in another currency are compared with the
@@ -496,24 +500,18 @@ func (s *EmailService) autoLinkOrder(ctx context.Context, userID string, rule ma
 	if rule.Pattern == nil {
 		return false, nil, nil
 	}
-	transactions, err := s.store.ListLedgerTransactionsFiltered(ctx, userID, LedgerTransactionListOptions{Page: httputil.PageRequest{Limit: 500}})
+	payments, err := s.store.ListLedgerOrderPayments(ctx, userID, order.OrderDate, rule.Window)
 	if err != nil {
 		return false, nil, err
+	}
+	if order.OrderDate == "" {
+		payments = payments[:min(len(payments), maxUndatedOrderPayments)]
 	}
 	orderCurrency := normalizeCurrency(order.Currency)
 	candidates := make([]LedgerTransaction, 0)
 	foreign := make([]LedgerTransaction, 0)
-	for _, txn := range transactions.Items {
-		if txn.AmountMinor >= 0 {
-			continue
-		}
-		if len(txn.EmailOrderIDs) > 0 {
-			continue
-		}
+	for _, txn := range payments {
 		if !rule.Pattern.MatchString(strings.TrimSpace(txn.CounterpartyName + "\n" + txn.Purpose)) {
-			continue
-		}
-		if !rule.Window.Contains(txn.BookingDate, order.OrderDate) {
 			continue
 		}
 		if normalizeCurrency(txn.Currency) == orderCurrency {

@@ -3,6 +3,7 @@ package ledger
 import (
 	"context"
 	"errors"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -144,6 +145,35 @@ func loadLedgerEmailOrderByMessageID(txn *badger.Txn, userID, messageID string) 
 	return loadLedgerEmailOrder(txn, userID, id)
 }
 
+// collectLedgerOrderPayments returns the transactions that may pay an order:
+// outgoing, not linked to an email order yet and booked within window around
+// the order date.
+func collectLedgerOrderPayments(txn *badger.Txn, userID, orderDate string, window ChargeWindow) ([]LedgerTransaction, error) {
+	transactions, err := collectLedgerTransactions(txn, userID)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(transactions, func(t LedgerTransaction) bool {
+		return t.AmountMinor >= 0 || len(t.EmailOrderIDs) > 0 || !window.Contains(t.BookingDate, orderDate)
+	}), nil
+}
+
+// ListLedgerOrderPayments returns the possible payments of an order from all
+// accounts, newest first.
+func (s *Store) ListLedgerOrderPayments(_ context.Context, userID, orderDate string, window ChargeWindow) ([]LedgerTransaction, error) {
+	var payments []LedgerTransaction
+	err := s.e.View(func(txn *badger.Txn) error {
+		var err error
+		payments, err = collectLedgerOrderPayments(txn, userID, orderDate, window)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	sortLedgerTransactions(payments)
+	return payments, nil
+}
+
 const ledgerEmailOrderCandidateLimit = 100
 
 // ListLedgerEmailOrderCandidates returns outgoing transactions from all
@@ -162,17 +192,11 @@ func (s *Store) ListLedgerEmailOrderCandidates(_ context.Context, userID string,
 		for _, account := range accounts {
 			accountNameByID[account.ID] = account.Name
 		}
-		transactions, err := collectLedgerTransactions(txn, userID)
+		payments, err := collectLedgerOrderPayments(txn, userID, order.OrderDate, window)
 		if err != nil {
 			return err
 		}
-		for _, candidate := range transactions {
-			if candidate.AmountMinor >= 0 || len(candidate.EmailOrderIDs) > 0 {
-				continue
-			}
-			if !window.Contains(candidate.BookingDate, order.OrderDate) {
-				continue
-			}
+		for _, candidate := range payments {
 			_, comparable := targets[normalizeCurrency(candidate.Currency)]
 			item := LedgerEmailOrderCandidate{Transaction: candidate, AccountName: accountNameByID[candidate.AccountID], AmountComparable: comparable}
 			if delta, ok := ledgerSignedDateDeltaDays(candidate.BookingDate, order.OrderDate); ok {
