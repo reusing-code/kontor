@@ -516,7 +516,11 @@
         "shown": {
           "move": "Processed emails are moved to {{folder}}",
           "delete": "Processed emails are deleted"
-        }
+        },
+        "givenUp_one": "{{count}} processed message could not be moved or deleted",
+        "givenUp_other": "{{count}} processed messages could not be moved or deleted",
+        "retry": "Try again",
+        "retryStarted": "Trying again in the background."
       },
       "loadFolders": "Load folders",
       "foldersNone": "The mail server lists no folders. Enter the folder name by hand.",

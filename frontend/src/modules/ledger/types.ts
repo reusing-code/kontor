@@ -66,6 +66,9 @@ export interface LedgerEmailAccount {
   lastScanAt?: string
   lastScanStatusMessage?: string
   scanResumePending?: boolean
+  // processed emails the mail server refused to move or delete until Kontor
+  // stopped trying
+  mailboxActionsGivenUp: number
   createdAt: string
   updatedAt: string
 }

@@ -14,6 +14,7 @@ import {
   linkLedgerEmailOrder,
   listLedgerEmailFolders,
   rejectLedgerEmailOrder,
+  retryLedgerEmailMailboxActions,
   startLedgerEmailScan,
   testLedgerEmailAccount,
   type LedgerEmailFoldersRequest,
@@ -70,6 +71,14 @@ export function useDeleteLedgerEmailAccount() {
 export function useTestLedgerEmailAccount() {
   return useMutation({
     mutationFn: (id: string) => testLedgerEmailAccount(id),
+  })
+}
+
+export function useRetryLedgerEmailMailboxActions() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => retryLedgerEmailMailboxActions(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ledgerKeys.emailAccounts() }),
   })
 }
 

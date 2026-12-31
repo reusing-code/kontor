@@ -516,7 +516,11 @@
         "shown": {
           "move": "Verarbeitete E-Mails werden nach {{folder}} verschoben",
           "delete": "Verarbeitete E-Mails werden gelöscht"
-        }
+        },
+        "givenUp_one": "{{count}} verarbeitete Nachricht konnte nicht verschoben oder gelöscht werden",
+        "givenUp_other": "{{count}} verarbeitete Nachrichten konnten nicht verschoben oder gelöscht werden",
+        "retry": "Erneut versuchen",
+        "retryStarted": "Neuer Versuch läuft im Hintergrund."
       },
       "loadFolders": "Ordner laden",
       "foldersNone": "Der Mailserver listet keine Ordner. Gib den Ordnernamen von Hand ein.",

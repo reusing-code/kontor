@@ -1,10 +1,11 @@
 import { useRef, useState } from "react"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
-import { Pencil, Play, Trash2, Wifi } from "lucide-react"
+import { Pencil, Play, RotateCcw, Trash2, Wifi } from "lucide-react"
 import {
   useDeleteLedgerEmailAccount,
   useLedgerEmailScanStatus,
+  useRetryLedgerEmailMailboxActions,
   useStartLedgerEmailScan,
   useTestLedgerEmailAccount,
   useUploadLedgerEmailMessages,
@@ -38,6 +39,7 @@ export function LedgerEmailAccountCard({ account, llmOff, onEdit }: LedgerEmailA
   const { t } = useTranslation()
   const deleteAccount = useDeleteLedgerEmailAccount()
   const testAccount = useTestLedgerEmailAccount()
+  const retryActions = useRetryLedgerEmailMailboxActions()
   const startScan = useStartLedgerEmailScan()
   const upload = useUploadLedgerEmailMessages()
   const [confirmingDelete, setConfirmingDelete] = useState(false)
@@ -94,6 +96,22 @@ export function LedgerEmailAccountCard({ account, llmOff, onEdit }: LedgerEmailA
         {account.folder ? null : <div className="text-sm text-amber-600 dark:text-amber-400">{t("ledger.email.folderMissing")}</div>}
         {account.processedAction === "move" || account.processedAction === "delete" ? (
           <div className="text-sm text-muted-foreground">{t(`ledger.email.processed.shown.${account.processedAction}`, { folder: account.processedFolder })}</div>
+        ) : null}
+        {account.mailboxActionsGivenUp > 0 ? (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-amber-600 dark:text-amber-400">
+            {t("ledger.email.processed.givenUp", { count: account.mailboxActionsGivenUp })}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={retryActions.isPending}
+              onClick={() => retryActions.mutate(account.id, {
+                onSuccess: () => toast.success(t("ledger.email.processed.retryStarted")),
+              })}
+            >
+              <RotateCcw className="mr-2 h-4 w-4" />{t("ledger.email.processed.retry")}
+            </Button>
+          </div>
         ) : null}
         <div className="text-xs text-muted-foreground">{t("ledger.email.lastScan")}: {account.lastScanAt ? formatDateTime(account.lastScanAt) : "-"}</div>
         {scan ? <LedgerEmailScanSummary scan={scan} /> : null}

@@ -14,6 +14,7 @@ const account = {
   security: "tls",
   folder: "Orders",
   scanSince: "2026-01-01",
+  mailboxActionsGivenUp: 0,
   createdAt: "2026-01-01T00:00:00Z",
   updatedAt: "2026-01-01T00:00:00Z",
 }
@@ -108,6 +109,29 @@ describe("LedgerEmailAccountsPanel last scan", () => {
     await queryClient.invalidateQueries({ queryKey: ["ledger", "email-scan", account.id] })
     // on the card and as a toast
     await waitFor(() => expect(screen.getAllByText(text)).toHaveLength(2))
+  })
+})
+
+describe("LedgerEmailAccountsPanel given-up mailbox actions", () => {
+  it("shows nothing without any", async () => {
+    renderPanel()
+    expect(await screen.findByText("Mail")).toBeInTheDocument()
+    expect(screen.queryByText(/could not be moved or deleted/)).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument()
+  })
+
+  it("shows the count, retries and refetches the account", async () => {
+    const { user, api } = renderPanel([{ ...account, processedAction: "move", processedFolder: "Done", mailboxActionsGivenUp: 2 }])
+    expect(await screen.findByText("2 processed messages could not be moved or deleted")).toBeInTheDocument()
+
+    const retryPath = `/ledger/email-accounts/${account.id}/mailbox-actions/retry`
+    api.routes[`POST ${retryPath}`] = account
+    api.routes["GET /ledger/email-accounts"] = [account]
+    await user.click(screen.getByRole("button", { name: "Try again" }))
+    await waitFor(() => expect(screen.queryByText(/could not be moved or deleted/)).not.toBeInTheDocument())
+    expect(api.callsTo("POST", retryPath)).toHaveLength(1)
+    expect(api.callsTo("GET", "/ledger/email-accounts")).toHaveLength(2)
+    expect(screen.getByText("Trying again in the background.")).toBeInTheDocument()
   })
 })
 

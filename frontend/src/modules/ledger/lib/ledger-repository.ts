@@ -77,6 +77,10 @@ export async function testLedgerEmailAccount(id: string): Promise<{ ok: boolean 
   return post<{ ok: boolean }>(`/ledger/email-accounts/${id}/test`, {})
 }
 
+export async function retryLedgerEmailMailboxActions(id: string): Promise<LedgerEmailAccount> {
+  return post<LedgerEmailAccount>(`/ledger/email-accounts/${id}/mailbox-actions/retry`, {})
+}
+
 export interface LedgerEmailFoldersRequest {
   accountId?: string
   imapHost: string
