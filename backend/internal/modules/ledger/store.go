@@ -24,11 +24,13 @@ type Store struct {
 	links *link.Registry
 }
 
-// NewStore builds the ledger store and registers it as the transaction side
-// of the link registry.
+// NewStore builds the ledger store and registers it with the link registry: as
+// the transaction side and, for the source emails it keeps about entities, as
+// a dependent.
 func NewStore(e *storage.Engine, links *link.Registry) *Store {
 	s := &Store{e: e, links: links}
 	links.SetTransactionSide(s)
+	links.AddDependent(s)
 	return s
 }
 

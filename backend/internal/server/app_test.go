@@ -350,8 +350,7 @@ func TestPATAttachesPaperlessDocuments(t *testing.T) {
 		t.Fatalf("paperless config = %d %s", status, body)
 	}
 
-	entityID := uuid.NewString()
-	path := "/api/v1/paperless/links/purchase/" + entityID
+	path := "/api/v1/paperless/links/purchase/" + a.entities(t, userID, jwt)["purchase"]
 	payload := `{"entityUrl":"https://kontor.example.com/purchases/x","documents":[{"id":7,"title":"Invoice"}]}`
 
 	if status, body := a.request(t, "POST", path, readTok, payload); status != http.StatusForbidden || !strings.Contains(body, "insufficient_scope") {
@@ -363,6 +362,12 @@ func TestPATAttachesPaperlessDocuments(t *testing.T) {
 	status, body = a.request(t, "GET", path, readTok, "")
 	if status != 200 || !strings.Contains(body, `"documentId":7`) {
 		t.Fatalf("list links = %d %s", status, body)
+	}
+
+	// a link to an entity that does not exist would never be removed
+	path = "/api/v1/paperless/links/purchase/" + uuid.NewString()
+	if status, body := a.request(t, "POST", path, linkTok, payload); status != http.StatusNotFound {
+		t.Fatalf("attach to an unknown purchase = %d %s, want 404", status, body)
 	}
 }
 

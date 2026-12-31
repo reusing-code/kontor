@@ -20,10 +20,11 @@ func newDraftTestAccount(t *testing.T, s *Store, name string) LedgerEmailAccount
 }
 
 func TestAcceptLedgerEmailDraft_LinksAndMarks(t *testing.T) {
-	s := newTestStore(t).Store
+	stores := newTestStore(t)
+	s := stores.Store
 	ctx := context.Background()
 	account := newDraftTestAccount(t, s, "Mail")
-	entityID := uuid.NewString()
+	entityID := stores.addContract(t, "test-user").String()
 	date := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
 	const key = "<a/b@example.org>"
 	if err := s.putLedgerEmailDraftMessage("test-user", account.ID, key,
@@ -55,7 +56,7 @@ func TestAcceptLedgerEmailDraft_LinksAndMarks(t *testing.T) {
 	}
 
 	// a second accept finds no message data: marker only
-	res, err = s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, key, EmailLinkContract, uuid.NewString())
+	res, err = s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, key, EmailLinkContract, entityID)
 	if err != nil || res.Linked {
 		t.Fatalf("accept without message data = %+v, %v", res, err)
 	}
@@ -91,10 +92,11 @@ func TestLedgerEmailDraft_RejectAndMissingAccount(t *testing.T) {
 }
 
 func TestDeleteLedgerEmailAccount_RemovesItsDraftData(t *testing.T) {
-	s := newTestStore(t).Store
+	stores := newTestStore(t)
+	s := stores.Store
 	ctx := context.Background()
 	doomed, kept := newDraftTestAccount(t, s, "A"), newDraftTestAccount(t, s, "B")
-	entityID := uuid.NewString()
+	entityID := stores.addPurchase(t, "test-user").String()
 	for _, a := range []LedgerEmailAccount{doomed, kept} {
 		for _, key := range []string{"linked", "pending"} {
 			if err := s.putLedgerEmailDraftMessage("test-user", a.ID, key, ledgerEmailDraftMessage{Subject: key}); err != nil {
@@ -123,7 +125,7 @@ func TestDeleteLedgerEmailAccount_RemovesItsDraftData(t *testing.T) {
 	if seen, _ := s.HasLedgerEmailDraftSeen(ctx, "test-user", doomed.ID, "linked"); seen {
 		t.Error("marker of the deleted account survived")
 	}
-	if res, _ := s.AcceptLedgerEmailDraft(ctx, "test-user", doomed.ID, "pending", EmailLinkPurchase, uuid.NewString()); res.Linked {
+	if res, _ := s.AcceptLedgerEmailDraft(ctx, "test-user", doomed.ID, "pending", EmailLinkPurchase, entityID); res.Linked {
 		t.Error("pending message data of the deleted account survived")
 	}
 }

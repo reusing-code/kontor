@@ -21,6 +21,7 @@ import (
 	"github.com/reusing-code/kontor/backend/internal/paperless/paperlesstest"
 	"github.com/reusing-code/kontor/backend/internal/pat"
 	"github.com/reusing-code/kontor/backend/internal/storage"
+	"github.com/reusing-code/kontor/backend/internal/storage/link"
 )
 
 const (
@@ -52,7 +53,7 @@ func newEnv(t *testing.T, mutate ...func(*Deps)) *env {
 	t.Cleanup(func() { engine.Close() })
 
 	e := &env{
-		store:    paperless.NewStore(engine),
+		store:    paperless.NewStore(engine, link.NewRegistry()),
 		fake:     paperlesstest.New(t),
 		pats:     pat.NewStore(engine, logger),
 		disabled: map[string]bool{},

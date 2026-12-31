@@ -134,13 +134,17 @@ func (s *Server) buildModules() (*services, error) {
 	}, s.logger)
 	svc.registry = module.NewRegistry(contractsMod, purchasesMod, autoMod, svc.ledger)
 
-	if err := svc.coreStore.NormalizeEmailKeys(context.Background(), s.logger); err != nil {
-		return nil, fmt.Errorf("normalizing email keys: %w", err)
-	}
+	// registers the document links with the link registry, which the core
+	// migrations need
+	paperlessStore := paperless.NewStore(engine, links)
+
 	for _, m := range svc.registry.All() {
 		if err := migration.RunModule(engine.DB(), s.logger, m.ID(), m.Migrations()); err != nil {
 			return nil, fmt.Errorf("running %s migrations: %w", m.ID(), err)
 		}
+	}
+	if err := svc.coreStore.Migrate(context.Background(), s.logger, links); err != nil {
+		return nil, fmt.Errorf("running core migrations: %w", err)
 	}
 
 	if s.cfg.BackupDir == "" {
@@ -157,7 +161,6 @@ func (s *Server) buildModules() (*services, error) {
 	svc.coreHandler.SetBackground(svc.background)
 	svc.coreHandler.SetCapabilities(core.Capabilities{LLM: extractor.Enabled(), LLMVision: s.cfg.LLMVisionEnabled(), BankImport: svc.ledger.BankImportEnabled()})
 
-	paperlessStore := paperless.NewStore(engine)
 	svc.paperless = paperless.NewService(paperlessStore, s.logger, s.cfg.EncryptionKey)
 	svc.paperlessHandler = paperless.NewHandler(svc.paperless, s.logger)
 	svc.coreHandler.SetPaperlessLinks(paperlessStore)

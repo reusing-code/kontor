@@ -16,26 +16,36 @@ import (
 	"github.com/reusing-code/kontor/backend/internal/storage/link"
 )
 
-func (e *emailScanTest) createPurchase(t *testing.T) uuid.UUID {
+func (s *testStores) addPurchase(t *testing.T, userID string) uuid.UUID {
 	t.Helper()
 	now := time.Now().UTC()
 	id := uuid.New()
-	if err := e.stores.CreatePurchase(context.Background(), testUserID, purchases.Purchase{ID: id, CategoryID: uuid.New(), ItemName: "Laptop", CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := s.CreatePurchase(context.Background(), userID, purchases.Purchase{ID: id, CategoryID: uuid.New(), ItemName: "Laptop", CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	return id
 }
 
-func (e *emailScanTest) createContract(t *testing.T) uuid.UUID {
+func (s *testStores) addContract(t *testing.T, userID string) uuid.UUID {
 	t.Helper()
 	now := time.Now().UTC()
 	id := uuid.New()
-	if err := e.stores.CreateContract(context.Background(), testUserID, contracts.Contract{
+	if err := s.CreateContract(context.Background(), userID, contracts.Contract{
 		ID: id, CategoryID: uuid.New(), Name: "Music", BillingInterval: contracts.BillingMonthly, StartDate: "2026-11-01", CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	return id
+}
+
+func (e *emailScanTest) createPurchase(t *testing.T) uuid.UUID {
+	t.Helper()
+	return e.stores.addPurchase(t, testUserID)
+}
+
+func (e *emailScanTest) createContract(t *testing.T) uuid.UUID {
+	t.Helper()
+	return e.stores.addContract(t, testUserID)
 }
 
 func (e *emailScanTest) transaction(t *testing.T, accountID uuid.UUID, amountMinor int64) uuid.UUID {
@@ -177,9 +187,21 @@ func TestEmailLinking_MissingTransactionOrEntityIsAWarning(t *testing.T) {
 	}
 
 	// an entity that does not exist (a draft accepted with an unchecked ID)
-	res, err := env.store.AcceptLedgerEmailDraft(ctx, testUserID, env.account.ID, "<laptop@example.org>", EmailLinkContract, uuid.NewString())
-	if err != nil || !res.EntityMissing || res.MissingTransactions != 0 {
+	// gets no email link: nothing would ever delete it
+	const key = "<laptop@example.org>"
+	if err := env.store.putLedgerEmailDraftMessage(testUserID, env.account.ID, key, ledgerEmailDraftMessage{MessageID: key}); err != nil {
+		t.Fatal(err)
+	}
+	missing := uuid.NewString()
+	res, err := env.store.AcceptLedgerEmailDraft(ctx, testUserID, env.account.ID, key, EmailLinkContract, missing)
+	if err != nil || !res.EntityMissing || res.Linked || res.MissingTransactions != 0 {
 		t.Fatalf("accept of a missing entity = %+v, %v", res, err)
+	}
+	if links, err := env.store.ListLedgerEmailLinks(ctx, testUserID, EmailLinkContract, missing); err != nil || len(links) != 0 {
+		t.Errorf("links of the missing entity = %+v, %v", links, err)
+	}
+	if seen, _ := env.store.HasLedgerEmailDraftSeen(ctx, testUserID, env.account.ID, key); !seen {
+		t.Error("the decided message has no marker")
 	}
 }
 
@@ -193,11 +215,11 @@ func TestEmailLinking_IndexIsPerMessageAndDeletedWithTheAccount(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	entityID := uuid.NewString()
+	entityID := env.createPurchase(t).String()
 	if _, err := env.store.AcceptLedgerEmailDraft(ctx, testUserID, env.account.ID, key, EmailLinkPurchase, entityID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.store.AcceptLedgerEmailDraft(ctx, testUserID, env.account.ID, other, EmailLinkCost, uuid.NewString()); err != nil {
+	if _, err := env.store.AcceptLedgerEmailDraft(ctx, testUserID, env.account.ID, other, EmailLinkContract, env.createContract(t).String()); err != nil {
 		t.Fatal(err)
 	}
 	var got []ledgerEmailLinkedEntity

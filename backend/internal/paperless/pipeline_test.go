@@ -17,6 +17,7 @@ import (
 	"github.com/reusing-code/kontor/backend/internal/llm/llmtest"
 	"github.com/reusing-code/kontor/backend/internal/paperless/paperlesstest"
 	"github.com/reusing-code/kontor/backend/internal/storage"
+	"github.com/reusing-code/kontor/backend/internal/storage/link"
 )
 
 const (
@@ -47,7 +48,7 @@ func newPipelineEnv(t *testing.T) *pipelineEnv {
 	env := &pipelineEnv{
 		fake:    paperlesstest.New(t),
 		llm:     llmtest.New(),
-		svc:     NewService(NewStore(e), logger, testEncryptionKey),
+		svc:     NewService(NewStore(e, link.NewRegistry()), logger, testEncryptionKey),
 		drafts:  drafts.NewStore(e),
 		enabled: map[string]bool{drafts.TargetPurchase: true, drafts.TargetContract: true, drafts.TargetCost: true},
 	}

@@ -88,3 +88,17 @@ func List[T any](txn *badger.Txn, prefix []byte) ([]T, error) {
 	}
 	return out, nil
 }
+
+// KeyExists reports whether key is stored; a read failure is an error, not a
+// missing key.
+func KeyExists(txn *badger.Txn, key []byte) (bool, error) {
+	_, err := txn.Get(key)
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.Is(err, badger.ErrKeyNotFound):
+		return false, nil
+	default:
+		return false, err
+	}
+}

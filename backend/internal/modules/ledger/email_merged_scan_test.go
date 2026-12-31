@@ -373,7 +373,7 @@ func TestMergedScan_EndToEnd(t *testing.T) {
 	}
 
 	// accept: the entity gets the email reference, the message is done
-	entityID := uuid.NewString()
+	entityID := env.createContract(t).String()
 	rec := post("/api/v1/drafts/"+contract.ID.String()+"/accept", map[string]string{
 		"entityType": "contract", "entityId": entityID, "entityUrl": "https://kontor.example/contracts/" + entityID,
 	})
@@ -514,7 +514,7 @@ func TestEmailLinksRoute(t *testing.T) {
 		return rec
 	}
 
-	entityID := uuid.NewString()
+	entityID := env.createPurchase(t).String()
 	if _, err := env.store.AcceptLedgerEmailDraft(context.Background(), testUserID, env.account.ID, "<a@example.org>", EmailLinkPurchase, entityID); err != nil {
 		t.Fatal(err)
 	}

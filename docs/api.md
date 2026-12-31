@@ -183,7 +183,7 @@ An invalid value is a 400 that names the parameter. With a filter, `pageBalance`
 | GET | `/paperless/search` | Proxied paperless document search |
 | GET | `/paperless/documents/{id}/thumb` | Proxied document thumbnail |
 | GET | `/paperless/links/{entityType}` | All paperless document links of one entity type (for the list indicators) |
-| GET/POST | `/paperless/links/{entityType}/{entityId}` | List / attach paperless document links |
+| GET/POST | `/paperless/links/{entityType}/{entityId}` | List / attach paperless document links (attach: 404 when the entity does not exist); deleting the entity deletes its links |
 | DELETE | `/paperless/links/{entityType}/{entityId}/{documentId}` | Detach a document link |
 | GET/PUT | `/paperless/pipeline` | Draft pipeline settings (on/off, inbox and done tag) |
 | POST | `/paperless/pipeline/run` | Run the draft pipeline for the current user now |

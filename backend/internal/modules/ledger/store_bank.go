@@ -294,18 +294,6 @@ func (s *Store) CommitLedgerSync(ctx context.Context, userID string, batch Ledge
 	return result, nil
 }
 
-func keyExists(txn *badger.Txn, key []byte) (bool, error) {
-	_, err := txn.Get(key)
-	switch {
-	case err == nil:
-		return true, nil
-	case errors.Is(err, badger.ErrKeyNotFound):
-		return false, nil
-	default:
-		return false, err
-	}
-}
-
 // pendingSyncRows drops rows that are already known by fingerprint or
 // absorption and rows repeated within the call.
 func pendingSyncRows(txn *badger.Txn, userID string, txns []LedgerTransaction, result *LedgerSyncCommitResult) ([]LedgerTransaction, error) {
@@ -316,13 +304,13 @@ func pendingSyncRows(txn *badger.Txn, userID string, txns []LedgerTransaction, r
 		known := seen[t.Fingerprint]
 		if !known {
 			var err error
-			if known, err = keyExists(txn, idxLedTxnFPKey(userID, t.Fingerprint)); err != nil {
+			if known, err = storage.KeyExists(txn, idxLedTxnFPKey(userID, t.Fingerprint)); err != nil {
 				return nil, err
 			}
 		}
 		if !known {
 			var err error
-			if known, err = keyExists(txn, idxLedXDupKey(userID, t.Fingerprint)); err != nil {
+			if known, err = storage.KeyExists(txn, idxLedXDupKey(userID, t.Fingerprint)); err != nil {
 				return nil, err
 			}
 		}
@@ -384,7 +372,7 @@ func absorbCrossSource(txn *badger.Txn, userID string, pending []LedgerTransacti
 			if t.SourceType == string(SourceEnableBanking) {
 				continue
 			}
-			absorbed, err := keyExists(txn, idxLedXAbsKey(userID, t.ID))
+			absorbed, err := storage.KeyExists(txn, idxLedXAbsKey(userID, t.ID))
 			if err != nil {
 				return nil, err
 			}

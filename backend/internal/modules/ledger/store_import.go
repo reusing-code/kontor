@@ -213,7 +213,7 @@ func storeLedgerImportRowsTxn(txn *badger.Txn, userID string, batch *LedgerImpor
 // ledgerFingerprintKnownTxn reports whether the row was imported before, also
 // when its transaction was deleted since.
 func ledgerFingerprintKnownTxn(txn *badger.Txn, userID, fingerprint string) (bool, error) {
-	return keyExists(txn, idxLedTxnFPKey(userID, fingerprint))
+	return storage.KeyExists(txn, idxLedTxnFPKey(userID, fingerprint))
 }
 
 // ledgerFingerprintUsedTxn reports whether a stored transaction has the
@@ -234,7 +234,7 @@ func ledgerFingerprintUsedTxn(txn *badger.Txn, userID, fingerprint string) (bool
 	if err != nil {
 		return false, err
 	}
-	return keyExists(txn, ledTxnKey(userID, id))
+	return storage.KeyExists(txn, ledTxnKey(userID, id))
 }
 
 // insertLedgerImportedTxn writes txn/, idx/acc_txn/, idx/txn_fp/ and idx/imp_txn/ for one transaction.

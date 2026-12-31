@@ -20,6 +20,11 @@ const (
 	RefCost     = "cost"
 )
 
+// RefTransaction names a ledger transaction where an entity of any module is
+// meant (Entity); transactions are the other side of the references, not a
+// Target.
+const RefTransaction = "transaction"
+
 // Target is implemented by module stores whose items can be referenced by
 // ledger transactions.
 type Target interface {
@@ -30,7 +35,7 @@ type Target interface {
 	// are tolerated.
 	RemoveLink(txn *badger.Txn, userID string, targetID, transactionID uuid.UUID) error
 	// Exists reports whether the target item exists.
-	Exists(txn *badger.Txn, userID string, targetID uuid.UUID) bool
+	Exists(txn *badger.Txn, userID string, targetID uuid.UUID) (bool, error)
 }
 
 // TransactionSide is implemented by the ledger store to strip references
@@ -38,12 +43,13 @@ type Target interface {
 type TransactionSide interface {
 	RemoveReferences(txn *badger.Txn, userID string, transactionIDs []uuid.UUID, refType string, targetID uuid.UUID) error
 	// TransactionExists reports whether a ledger transaction exists.
-	TransactionExists(txn *badger.Txn, userID string, id uuid.UUID) bool
+	TransactionExists(txn *badger.Txn, userID string, id uuid.UUID) (bool, error)
 }
 
 type Registry struct {
-	targets map[string]Target
-	txnSide TransactionSide
+	targets    map[string]Target
+	txnSide    TransactionSide
+	dependents []Dependent
 }
 
 func NewRegistry() *Registry {
@@ -74,9 +80,9 @@ func (r *Registry) HasTarget(refType string) bool {
 
 // TransactionExists reports whether a ledger transaction exists; false when
 // no transaction side is registered.
-func (r *Registry) TransactionExists(txn *badger.Txn, userID string, id uuid.UUID) bool {
+func (r *Registry) TransactionExists(txn *badger.Txn, userID string, id uuid.UUID) (bool, error) {
 	if r.txnSide == nil {
-		return false
+		return false, nil
 	}
 	return r.txnSide.TransactionExists(txn, userID, id)
 }

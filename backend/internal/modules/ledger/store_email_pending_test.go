@@ -101,7 +101,8 @@ func TestLedgerEmailPending_NothingQueuedWhileTheActionIsKeep(t *testing.T) {
 
 // The action waits until every result of the message is final.
 func TestLedgerEmailPending_QueuedOnlyWhenEverySideIsDone(t *testing.T) {
-	s := newTestStore(t).Store
+	stores := newTestStore(t)
+	s := stores.Store
 	ctx := context.Background()
 	account := newPendingTestAccount(t, s, EmailActionDelete)
 	ref := &emailMailboxRef{UID: 4, UIDValidity: 9}
@@ -147,7 +148,7 @@ func TestLedgerEmailPending_QueuedOnlyWhenEverySideIsDone(t *testing.T) {
 	if _, queued := pending()["<entry@example.org>"]; queued {
 		t.Fatal("queued while its draft is pending")
 	}
-	if res, err := s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, "<entry@example.org>", EmailLinkContract, uuid.NewString()); err != nil || !res.Linked {
+	if res, err := s.AcceptLedgerEmailDraft(ctx, "test-user", account.ID, "<entry@example.org>", EmailLinkContract, stores.addContract(t, "test-user").String()); err != nil || !res.Linked {
 		t.Fatalf("accept = %+v, %v", res, err)
 	}
 	// a draft of the former drafts folder from before positions were kept,

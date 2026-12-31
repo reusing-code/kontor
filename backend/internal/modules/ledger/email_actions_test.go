@@ -577,7 +577,7 @@ func TestEmailDraftDecisions_FailingActionKeepsTheDecisionAndIsRetried(t *testin
 	x := newDraftActionTest(t, EmailActionMove, plainMail("a", "Contract SECRETSUBJECT"), plainMail("b", "Bill"))
 	found := propose(t, x, 2)
 	x.imap.setRefuse("UID MOVE", true)
-	entityID := uuid.NewString()
+	entityID := x.createContract(t).String()
 	if warnings := x.accept(t, found["a"], drafts.TargetContract, entityID); len(warnings) != 0 {
 		t.Fatalf("OnAccept warnings = %q", warnings)
 	}

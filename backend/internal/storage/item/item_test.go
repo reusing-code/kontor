@@ -57,8 +57,8 @@ func (f *fakeSide) RemoveReferences(_ *badger.Txn, _ string, ids []uuid.UUID, re
 	return nil
 }
 
-func (f *fakeSide) TransactionExists(_ *badger.Txn, _ string, id uuid.UUID) bool {
-	return f.existing[id]
+func (f *fakeSide) TransactionExists(_ *badger.Txn, _ string, id uuid.UUID) (bool, error) {
+	return f.existing[id], nil
 }
 
 type env struct {
@@ -451,8 +451,10 @@ func TestLinkTarget(t *testing.T) {
 		t.Errorf("RemoveLink unknown = %v", err)
 	}
 	if err := v.e.View(func(txn *badger.Txn) error {
-		if !v.s.Exists(txn, user, th.ID) || v.s.Exists(txn, user, uuid.New()) {
-			t.Error("Exists wrong")
+		for id, want := range map[uuid.UUID]bool{th.ID: true, uuid.New(): false} {
+			if got, err := v.s.Exists(txn, user, id); err != nil || got != want {
+				t.Errorf("Exists = %v, %v, want %v", got, err, want)
+			}
 		}
 		return nil
 	}); err != nil {

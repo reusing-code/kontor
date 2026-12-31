@@ -59,7 +59,7 @@ func newExportHarness(t *testing.T) *exportHarness {
 	registry := module.NewRegistry(contractsMod, purchasesMod, autoMod, ledgerMod)
 
 	handler := core.NewHandler(coreStore, logger, []byte("export-test-secret"), nil, nil, registry)
-	paperlessStore := paperless.NewStore(engine)
+	paperlessStore := paperless.NewStore(engine, links)
 	handler.SetPaperlessLinks(paperlessStore)
 
 	mux := http.NewServeMux()

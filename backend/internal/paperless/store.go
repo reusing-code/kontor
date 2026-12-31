@@ -8,15 +8,22 @@ import (
 	"time"
 
 	"github.com/dgraph-io/badger/v4"
+	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/storage"
+	"github.com/reusing-code/kontor/backend/internal/storage/link"
 )
 
 type Store struct {
-	e *storage.Engine
+	e     *storage.Engine
+	links *link.Registry
 }
 
-func NewStore(e *storage.Engine) *Store {
-	return &Store{e: e}
+// NewStore builds the paperless store and registers it with the link registry
+// for the document links it keeps about entities.
+func NewStore(e *storage.Engine, links *link.Registry) *Store {
+	s := &Store{e: e, links: links}
+	links.AddDependent(s)
+	return s
 }
 
 // storableConfig includes EncryptedToken for persistence (Config has json:"-" on it).
@@ -111,16 +118,54 @@ func (s *Store) ListLinks(_ context.Context, userID, entityType, entityID string
 	return s.listLinks(linkEntityPrefix(userID, entityType, entityID))
 }
 
-// ListLinksByType returns every link of one entity type in one prefix scan,
-// including links of entities that were deleted since.
+// ListLinksByType returns every link of one entity type in one prefix scan.
 func (s *Store) ListLinksByType(_ context.Context, userID, entityType string) ([]Link, error) {
 	return s.listLinks(linkTypePrefix(userID, entityType))
 }
 
-func (s *Store) PutLink(_ context.Context, userID string, l Link) error {
-	return s.e.Update(func(txn *badger.Txn) error {
-		return storage.SetJSON(txn, linkKey(userID, l.EntityType, l.EntityID, l.DocumentID), l)
+// PutLink stores a link; ErrNotFound when its entity does not exist (anymore),
+// because nothing would ever remove such a link.
+func (s *Store) PutLink(ctx context.Context, userID string, l Link) error {
+	id, err := uuid.Parse(l.EntityID)
+	if err != nil {
+		return err
+	}
+	return storage.RetryConflicts(ctx, linkRetries, func() error {
+		return s.e.Update(func(txn *badger.Txn) error {
+			missing, err := s.links.EntityMissing(txn, userID, link.Entity{Type: l.EntityType, ID: id})
+			if err != nil {
+				return err
+			}
+			if missing {
+				return storage.ErrNotFound
+			}
+			return storage.SetJSON(txn, linkKey(userID, l.EntityType, l.EntityID, l.DocumentID), l)
+		})
 	})
+}
+
+const linkRetries = 10
+
+// DeleteEntity implements link.Dependent.
+func (s *Store) DeleteEntity(txn *badger.Txn, userID, refType string, id uuid.UUID) error {
+	var keys [][]byte
+	if err := storage.IteratePrefix(txn, linkEntityPrefix(userID, refType, id.String()), func(key, _ []byte) error {
+		keys = append(keys, key)
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if err := txn.Delete(key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Entities implements link.Dependent.
+func (s *Store) Entities(txn *badger.Txn, userID string) []link.Entity {
+	return link.EntitiesUnder(txn, linkPrefix(userID))
 }
 
 // DeleteLink removes a link and returns it, so callers can clean up the

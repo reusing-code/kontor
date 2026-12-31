@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/storage"
+	"github.com/reusing-code/kontor/backend/internal/storage/link"
 )
 
 const storeTestUser = "test-user"
@@ -20,7 +21,7 @@ func newTestStore(t *testing.T) *Store {
 		t.Fatalf("opening engine: %v", err)
 	}
 	t.Cleanup(func() { e.Close() })
-	return NewStore(e)
+	return NewStore(e, link.NewRegistry())
 }
 
 func makeLink(entityType, entityID string, docID int) Link {

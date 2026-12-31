@@ -41,8 +41,8 @@ func (f *fakeTxnSide) RemoveReferences(_ *badger.Txn, _ string, transactionIDs [
 	return nil
 }
 
-func (f *fakeTxnSide) TransactionExists(_ *badger.Txn, _ string, id uuid.UUID) bool {
-	return f.existing[id]
+func (f *fakeTxnSide) TransactionExists(_ *badger.Txn, _ string, id uuid.UUID) (bool, error) {
+	return f.existing[id], nil
 }
 
 func (f *fakeTxnSide) removedFor(refType string, targetID uuid.UUID) (removedRefs, bool) {
@@ -450,11 +450,10 @@ func TestStore_LinkTargets(t *testing.T) {
 			}
 
 			if err := env.engine.View(func(txn *badger.Txn) error {
-				if !target.Exists(txn, storeUser, tt.id) {
-					t.Error("Exists = false for an existing target")
-				}
-				if target.Exists(txn, storeUser, uuid.New()) {
-					t.Error("Exists = true for an unknown target")
+				for id, want := range map[uuid.UUID]bool{tt.id: true, uuid.New(): false} {
+					if got, err := target.Exists(txn, storeUser, id); err != nil || got != want {
+						t.Errorf("Exists = %v, %v, want %v", got, err, want)
+					}
 				}
 				return nil
 			}); err != nil {

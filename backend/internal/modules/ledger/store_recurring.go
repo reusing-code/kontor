@@ -110,7 +110,11 @@ func (s *Store) linkLedgerTransactionsToTarget(userID string, txnIDs []uuid.UUID
 		if err != nil {
 			return err
 		}
-		if !target.Exists(txn, userID, ref.TargetID) {
+		exists, err := target.Exists(txn, userID, ref.TargetID)
+		if err != nil {
+			return err
+		}
+		if !exists {
 			return ErrTargetNotFound
 		}
 		linked, missing, err = s.addLedgerReferenceTxn(txn, userID, txnIDs, ref)

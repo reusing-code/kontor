@@ -8,7 +8,8 @@
 //   - Update and SetParent keep the stored links; they only change through
 //     AddLink and RemoveLink, which the link registry calls.
 //   - Every delete, including the cascade by parent, strips the ledger
-//     references to the deleted items in the same badger transaction.
+//     references to the deleted items and what other stores keep about them
+//     (link.Dependent) in the same badger transaction.
 package item
 
 import (
@@ -286,6 +287,9 @@ func (s *Store[T]) DeleteTxn(txn *badger.Txn, userID string, id uuid.UUID) error
 	if err := s.links.RemoveReferencesTo(txn, userID, *s.spec.Links(&item), s.spec.RefType, id); err != nil {
 		return err
 	}
+	if err := s.links.EntityDeleted(txn, userID, s.spec.RefType, id); err != nil {
+		return err
+	}
 	if err := txn.Delete(s.key(userID, id)); err != nil {
 		return err
 	}
@@ -308,6 +312,9 @@ func (s *Store[T]) DeleteByParentTxn(txn *badger.Txn, userID string, parentID uu
 				return err
 			}
 		case !errors.Is(err, storage.ErrNotFound):
+			return err
+		}
+		if err := s.links.EntityDeleted(txn, userID, s.spec.RefType, id); err != nil {
 			return err
 		}
 		if err := txn.Delete(s.key(userID, id)); err != nil {
@@ -349,9 +356,8 @@ func (s *Store[T]) RemoveLink(txn *badger.Txn, userID string, targetID, transact
 }
 
 // Exists implements link.Target.
-func (s *Store[T]) Exists(txn *badger.Txn, userID string, targetID uuid.UUID) bool {
-	_, err := txn.Get(s.key(userID, targetID))
-	return err == nil
+func (s *Store[T]) Exists(txn *badger.Txn, userID string, targetID uuid.UUID) (bool, error) {
+	return storage.KeyExists(txn, s.key(userID, targetID))
 }
 
 // PruneDeadLinks drops linked transaction IDs that do not resolve to an
@@ -377,7 +383,11 @@ func (s *Store[T]) PruneDeadLinksTxn(txn *badger.Txn, userID string) (int, error
 		links := s.spec.Links(&item)
 		kept := make([]uuid.UUID, 0, len(*links))
 		for _, id := range *links {
-			if s.links.TransactionExists(txn, userID, id) {
+			exists, err := s.links.TransactionExists(txn, userID, id)
+			if err != nil {
+				return 0, err
+			}
+			if exists {
 				kept = append(kept, id)
 			}
 		}

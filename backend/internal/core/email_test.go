@@ -19,6 +19,7 @@ import (
 	"github.com/reusing-code/kontor/backend/internal/config"
 	"github.com/reusing-code/kontor/backend/internal/middleware"
 	"github.com/reusing-code/kontor/backend/internal/storage"
+	"github.com/reusing-code/kontor/backend/internal/storage/link"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -196,7 +197,7 @@ func TestNormalizeEmailKeys_MovesVerbatimKey(t *testing.T) {
 	u := createRawUser(t, s, "A@x.org", "password123")
 	same := createRawUser(t, s, "b@x.org", "password123")
 
-	if err := s.NormalizeEmailKeys(t.Context(), slog.New(slog.DiscardHandler)); err != nil {
+	if err := s.Migrate(t.Context(), slog.New(slog.DiscardHandler), link.NewRegistry()); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.GetUserByEmail(t.Context(), "a@x.org")
@@ -223,7 +224,7 @@ func TestNormalizeEmailKeys_MovesVerbatimKey(t *testing.T) {
 			version = binary.BigEndian.Uint64(val)
 			return nil
 		})
-	}); err != nil || version != 1 {
+	}); err != nil || version != 2 {
 		t.Fatalf("_meta/schema/core = %d, %v", version, err)
 	}
 }
@@ -236,7 +237,7 @@ func TestNormalizeEmailKeys_KeyAlreadyOwnedBySameUser(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.NormalizeEmailKeys(t.Context(), slog.New(slog.DiscardHandler)); err != nil {
+	if err := s.Migrate(t.Context(), slog.New(slog.DiscardHandler), link.NewRegistry()); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{"usr_email/a@x.org": u.ID.String()}
@@ -258,7 +259,7 @@ func TestNormalizeEmailKeys_CollisionKeepsBothAccounts(t *testing.T) {
 
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&logs, nil))
-	if err := s.NormalizeEmailKeys(t.Context(), logger); err != nil {
+	if err := s.Migrate(t.Context(), logger, link.NewRegistry()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -310,11 +311,11 @@ func TestNormalizeEmailKeys_SecondRunChangesNothing(t *testing.T) {
 	createRawUser(t, s, "b@x.org", "password123")
 	logger := slog.New(slog.DiscardHandler)
 
-	if err := s.NormalizeEmailKeys(t.Context(), logger); err != nil {
+	if err := s.Migrate(t.Context(), logger, link.NewRegistry()); err != nil {
 		t.Fatal(err)
 	}
 	after := dumpUsers(t, s)
-	if err := s.NormalizeEmailKeys(t.Context(), logger); err != nil {
+	if err := s.Migrate(t.Context(), logger, link.NewRegistry()); err != nil {
 		t.Fatal(err)
 	}
 	// also without the version key

@@ -82,7 +82,7 @@ func setupServerWith(t *testing.T, extractor llm.Extractor, rates fx.Rates) (*ht
 	mux.HandleFunc("PUT /api/v1/modules/{module}/categories/{id}", catGate(catHandler.Update))
 	mux.HandleFunc("DELETE /api/v1/modules/{module}/categories/{id}", catGate(catHandler.Delete))
 
-	paperlessService := paperless.NewService(paperless.NewStore(engine), logger, testEncryptionKey)
+	paperlessService := paperless.NewService(paperless.NewStore(engine, links), logger, testEncryptionKey)
 	draftStore := drafts.NewStore(engine)
 	draftHandler := drafts.NewHandler(draftStore, logger)
 	draftHandler.RegisterSource(drafts.SourcePaperless, paperless.NewDraftHooks(paperlessService))

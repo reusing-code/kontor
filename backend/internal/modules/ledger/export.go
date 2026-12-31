@@ -117,8 +117,13 @@ func (m *Module) ImportSection(ctx context.Context, userID string, data json.Raw
 			refs := section.Transactions[i].References
 			kept := refs[:0:0]
 			for _, ref := range refs {
-				target, err := m.store.links.Target(ref.Type)
-				if err != nil || !target.Exists(txn, userID, ref.TargetID) {
+				exists := false
+				if target, err := m.store.links.Target(ref.Type); err == nil {
+					if exists, err = target.Exists(txn, userID, ref.TargetID); err != nil {
+						return err
+					}
+				}
+				if !exists {
 					stripped++
 					continue
 				}

@@ -51,9 +51,8 @@ func (s *Store) syncLedgerReferences(txn *badger.Txn, userID string, transaction
 }
 
 // TransactionExists implements link.TransactionSide.
-func (s *Store) TransactionExists(txn *badger.Txn, userID string, id uuid.UUID) bool {
-	_, err := loadLedgerTransaction(txn, userID, id)
-	return err == nil
+func (s *Store) TransactionExists(txn *badger.Txn, userID string, id uuid.UUID) (bool, error) {
+	return storage.KeyExists(txn, ledTxnKey(userID, id))
 }
 
 // RemoveReferences implements link.TransactionSide: strips references to a

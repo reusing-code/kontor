@@ -12,6 +12,7 @@ import (
 	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/storage"
+	"github.com/reusing-code/kontor/backend/internal/storage/link"
 )
 
 func loadLedgerAccountTxn(txn *badger.Txn, userID string, id uuid.UUID) (LedgerAccount, error) {
@@ -281,6 +282,9 @@ func (s *Store) deleteLedgerTransactionTxn(txn *badger.Txn, userID string, accou
 		if err := freeLedgerFingerprintsTxn(txn, userID, t); err != nil {
 			return err
 		}
+	}
+	if err := s.links.EntityDeleted(txn, userID, link.RefTransaction, t.ID); err != nil {
+		return err
 	}
 	for _, key := range [][]byte{
 		idxLedXAbsKey(userID, t.ID),

@@ -27,7 +27,9 @@ func (f *fakeTxnSide) RemoveReferences(_ *badger.Txn, _ string, transactionIDs [
 	return nil
 }
 
-func (f *fakeTxnSide) TransactionExists(*badger.Txn, string, uuid.UUID) bool { return true }
+func (f *fakeTxnSide) TransactionExists(*badger.Txn, string, uuid.UUID) (bool, error) {
+	return true, nil
+}
 
 func newLinkedStoreEnv(t *testing.T) (*Store, *categories.Store, *fakeTxnSide) {
 	t.Helper()

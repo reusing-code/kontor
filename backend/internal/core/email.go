@@ -11,6 +11,7 @@ import (
 	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/storage"
+	"github.com/reusing-code/kontor/backend/internal/storage/link"
 	"github.com/reusing-code/kontor/backend/internal/storage/migration"
 )
 
@@ -39,7 +40,7 @@ func normalizeEmail(raw string) (string, error) {
 // loginEmailKeys lists the index keys a login or a reset tries: the
 // normalized address, then the address exactly as sent when it differs, which
 // only an account kept on its old spelling by a collision in
-// NormalizeEmailKeys still has. An address that does not parse gives no key.
+// normalizeEmailKeys still has. An address that does not parse gives no key.
 func loginEmailKeys(raw string) []string {
 	n, err := normalizeEmail(raw)
 	if err != nil {
@@ -109,19 +110,48 @@ func (s *Store) ChangeEmail(ctx context.Context, id, email string) (User, error)
 // modules' keys.
 const coreSchemaID = "core"
 
-// NormalizeEmailKeys moves the email index and User.Email of every user to
-// the normalized address once, tracked by _meta/schema/core. An account whose
-// normalized address another user already owns keeps its key and logs in
-// with its exact spelling. One whose address does not parse keeps it too but
-// cannot log in until the operator fixes it. The warnings name only user IDs.
-func (s *Store) NormalizeEmailKeys(ctx context.Context, logger *slog.Logger) error {
-	return migration.RunModule(s.e.DB(), logger, coreSchemaID, []migration.Migration{{
-		Version:     1,
-		Description: "normalize email keys",
-		Run:         func(*badger.DB) error { return s.normalizeEmailKeys(ctx, logger) },
-	}})
+// Migrate runs core's own migrations, tracked by _meta/schema/core. It must run
+// after the modules' migrations, because it looks up their entities by key,
+// and with every link target and dependent registered in links.
+func (s *Store) Migrate(ctx context.Context, logger *slog.Logger, links *link.Registry) error {
+	return migration.RunModule(s.e.DB(), logger, coreSchemaID, []migration.Migration{
+		{
+			Version:     1,
+			Description: "normalize email keys",
+			Run:         func(*badger.DB) error { return s.normalizeEmailKeys(ctx, logger) },
+		},
+		{
+			Version:     2,
+			Description: "delete links of deleted entities",
+			Run:         func(*badger.DB) error { return s.deleteOrphanedLinks(ctx, logger, links) },
+		},
+	})
 }
 
+// deleteOrphanedLinks sweeps the paperless and email links that entity deletes
+// left behind before they removed them.
+func (s *Store) deleteOrphanedLinks(ctx context.Context, logger *slog.Logger, links *link.Registry) error {
+	users, err := s.ListUsers(ctx)
+	if err != nil {
+		return err
+	}
+	total := 0
+	for _, u := range users {
+		n, err := links.DeleteOrphans(ctx, s.e, u.ID.String())
+		if err != nil {
+			return fmt.Errorf("user %s: %w", u.ID, err)
+		}
+		total += n
+	}
+	logger.Info("deleted links of deleted entities", "entities", total)
+	return nil
+}
+
+// normalizeEmailKeys moves the email index and User.Email of every user to
+// the normalized address. An account whose normalized address another user
+// already owns keeps its key and logs in with its exact spelling. One whose
+// address does not parse keeps it too but cannot log in until the operator
+// fixes it. The warnings name only user IDs.
 func (s *Store) normalizeEmailKeys(ctx context.Context, logger *slog.Logger) error {
 	users, err := s.ListUsers(ctx)
 	if err != nil {

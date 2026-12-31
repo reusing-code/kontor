@@ -44,14 +44,14 @@ func (h EmailDraftHooks) OnAccept(ctx context.Context, userID string, d drafts.D
 	}
 	h.actions.Kick(userID, accountID)
 	warnings := []string{}
-	if !res.Linked {
+	switch {
+	case res.EntityMissing:
+		warnings = append(warnings, "the entity was not found, so the email and the transactions of its order were not linked to it")
+	case !res.Linked:
 		warnings = append(warnings, emailDraftNotLinkedWarning)
 	}
 	if res.MissingTransactions > 0 {
 		warnings = append(warnings, fmt.Sprintf("%d transaction(s) of the email's order no longer exist and were not linked", res.MissingTransactions))
-	}
-	if res.EntityMissing {
-		warnings = append(warnings, "the entity was not found, so the transactions of the email's order were not linked to it")
 	}
 	return warnings, nil
 }
