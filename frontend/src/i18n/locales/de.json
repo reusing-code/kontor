@@ -656,6 +656,17 @@
       "deleting": "Wird gelöscht…",
       "done": "{{name}} gelöscht."
     },
+    "transactionDelete": {
+      "button": "Transaktion löschen",
+      "description": "Die Transaktion {{name}} vom {{date}} über {{amount}} löschen? Sie ist endgültig weg: Ein erneuter Import der Datei oder die nächste Banksynchronisierung holt sie nicht zurück.",
+      "unnamed": "ohne Gegenpartei",
+      "references_one": "Die Verknüpfung zu {{count}} Vertrag, Kauf oder Fahrzeug wird entfernt; das Element selbst bleibt.",
+      "references_other": "Die Verknüpfungen zu {{count}} Verträgen, Käufen oder Fahrzeugen werden entfernt; die Elemente selbst bleiben.",
+      "transfer": "Sie ist eine Seite einer internen Umbuchung; die Gegenseite muss erneut geprüft werden.",
+      "emailOrders_one": "Die Verknüpfung von {{count}} E-Mail-Bestellung wird entfernt; die Bestellung kann erneut verknüpft werden.",
+      "emailOrders_other": "Die Verknüpfungen von {{count}} E-Mail-Bestellungen werden entfernt; die Bestellungen können erneut verknüpft werden.",
+      "done": "Transaktion gelöscht."
+    },
     "accountDialog": {
       "create": "Konto anlegen",
       "namePlaceholder": "z. B. Girokonto",

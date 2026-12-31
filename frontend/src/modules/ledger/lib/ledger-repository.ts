@@ -272,6 +272,10 @@ export async function deleteLedgerAccount(id: string): Promise<void> {
   return del(`/ledger/accounts/${id}`)
 }
 
+export async function deleteLedgerTransaction(id: string): Promise<void> {
+  return del(`/ledger/transactions/${id}`)
+}
+
 export async function getLedgerCategories(): Promise<LedgerCategory[]> {
   return get<LedgerCategory[]>("/ledger/categories")
 }

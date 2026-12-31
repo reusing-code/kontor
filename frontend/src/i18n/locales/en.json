@@ -656,6 +656,17 @@
       "deleting": "Deleting…",
       "done": "{{name}} deleted."
     },
+    "transactionDelete": {
+      "button": "Delete transaction",
+      "description": "Delete the transaction {{name}} of {{date}} over {{amount}}? It is gone for good: importing the file again or the next bank sync does not bring it back.",
+      "unnamed": "without a counterparty",
+      "references_one": "The link to {{count}} contract, purchase or vehicle is removed; the item itself stays.",
+      "references_other": "The links to {{count}} contracts, purchases or vehicles are removed; the items themselves stay.",
+      "transfer": "It is one side of an internal transfer; the other side goes back to review.",
+      "emailOrders_one": "The link of {{count}} email order is removed; the order can be linked again.",
+      "emailOrders_other": "The links of {{count}} email orders are removed; the orders can be linked again.",
+      "done": "Transaction deleted."
+    },
     "accountDialog": {
       "create": "Create account",
       "namePlaceholder": "e.g. Checking account",
