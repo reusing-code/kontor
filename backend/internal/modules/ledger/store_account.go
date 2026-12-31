@@ -58,14 +58,35 @@ func (s *Store) UpdateLedgerAccount(ctx context.Context, userID string, id uuid.
 // LedgerAccountDeleteSummary is what deleting an account removes, for the
 // confirmation.
 type LedgerAccountDeleteSummary struct {
+	ledgerDeleteCounts
+	Imports      int                        `json:"imports"`
+	BankAccounts []LedgerAccountBankMapping `json:"bankAccounts"`
+}
+
+// ledgerDeleteCounts is what goes with a set of deleted transactions.
+type ledgerDeleteCounts struct {
 	Transactions int `json:"transactions"`
-	Imports      int `json:"imports"`
 	// links to contracts, purchases, vehicles and costs
 	References int `json:"references"`
 	// internal transfers paired with another account
-	Transfers    int                        `json:"transfers"`
-	EmailOrders  int                        `json:"emailOrders"`
-	BankAccounts []LedgerAccountBankMapping `json:"bankAccounts"`
+	Transfers   int `json:"transfers"`
+	EmailOrders int `json:"emailOrders"`
+}
+
+func countLedgerDeletes(txns []LedgerTransaction) ledgerDeleteCounts {
+	counts := ledgerDeleteCounts{Transactions: len(txns)}
+	orders := map[uuid.UUID]bool{}
+	for _, t := range txns {
+		counts.References += len(t.References)
+		if t.TransferPairTransactionID != nil {
+			counts.Transfers++
+		}
+		for _, orderID := range t.EmailOrderIDs {
+			orders[orderID] = true
+		}
+	}
+	counts.EmailOrders = len(orders)
+	return counts
 }
 
 // LedgerAccountBankMapping names a bank account mapped to the ledger account.
@@ -83,29 +104,11 @@ func (s *Store) LedgerAccountDeleteSummary(_ context.Context, userID string, id 
 		if _, err := loadLedgerAccountTxn(txn, userID, id); err != nil {
 			return err
 		}
-		ids, err := accountTransactionIDs(txn, userID, id, 0)
+		txns, err := accountLedgerTransactions(txn, userID, id)
 		if err != nil {
 			return err
 		}
-		orders := map[uuid.UUID]bool{}
-		for _, txnID := range ids {
-			t, err := loadLedgerTransaction(txn, userID, txnID)
-			if errors.Is(err, storage.ErrNotFound) {
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			summary.Transactions++
-			summary.References += len(t.References)
-			if t.TransferPairTransactionID != nil {
-				summary.Transfers++
-			}
-			for _, orderID := range t.EmailOrderIDs {
-				orders[orderID] = true
-			}
-		}
-		summary.EmailOrders = len(orders)
+		summary.ledgerDeleteCounts = countLedgerDeletes(txns)
 		batches, err := accountImportBatches(txn, userID, id)
 		if err != nil {
 			return err
@@ -371,7 +374,18 @@ func (s *Store) deleteLedgerAccountRecordTxn(txn *badger.Txn, userID string, id 
 // accountTransactionIDs lists up to limit transaction IDs of an account from
 // its booking-date index (limit 0: all).
 func accountTransactionIDs(txn *badger.Txn, userID string, accountID uuid.UUID, limit int) ([]uuid.UUID, error) {
-	prefix := idxLedAccTxnPrefix(userID, accountID)
+	return trailingTransactionIDs(txn, idxLedAccTxnPrefix(userID, accountID), limit)
+}
+
+// importTransactionIDs lists up to limit transaction IDs of an import batch
+// (limit 0: all).
+func importTransactionIDs(txn *badger.Txn, userID string, batchID uuid.UUID, limit int) ([]uuid.UUID, error) {
+	return trailingTransactionIDs(txn, idxLedImpTxnPrefix(userID, batchID), limit)
+}
+
+// trailingTransactionIDs reads the transaction IDs the index keys under prefix
+// end in.
+func trailingTransactionIDs(txn *badger.Txn, prefix []byte, limit int) ([]uuid.UUID, error) {
 	opts := badger.DefaultIteratorOptions
 	opts.PrefetchValues = false
 	opts.Prefix = prefix

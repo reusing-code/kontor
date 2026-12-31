@@ -52,6 +52,12 @@ func accountLedgerTransactions(txn *badger.Txn, userID string, accountID uuid.UU
 	if err != nil {
 		return nil, err
 	}
+	return loadPresentLedgerTransactions(txn, userID, ids)
+}
+
+// loadPresentLedgerTransactions loads the transactions of an index, leaving
+// out entries without a record.
+func loadPresentLedgerTransactions(txn *badger.Txn, userID string, ids []uuid.UUID) ([]LedgerTransaction, error) {
 	txns := make([]LedgerTransaction, 0, len(ids))
 	for _, id := range ids {
 		t, err := loadLedgerTransaction(txn, userID, id)

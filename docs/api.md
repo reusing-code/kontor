@@ -86,6 +86,8 @@ The contract, purchase and cost imports take a `multipart/form-data` request wit
 | POST | `/ledger/accounts/{id}/balance` | Set the account balance by hand (`{amountMinor, asOf?}`; JWT only) |
 | DELETE | `/ledger/accounts/{id}/balance/{asOf}` | Delete a balance set by hand (JWT only) |
 | GET | `/ledger/imports` | List ledger import batches |
+| GET | `/ledger/imports/{id}/delete-summary` | What undoing the import removes: `transactions`, `references`, `transfers`, `emailOrders`, `reviewed`, `split` (JWT only) |
+| DELETE | `/ledger/imports/{id}` | Undo a file import: its remaining transactions with their links, the balance it stored and the import itself, so the file can be imported again (transactions deleted on their own stay deleted); repeatable after an interruption; 409 `bank_sync_batch` for a bank sync; JWT only |
 | POST | `/ledger/imports/preview` | Preview a ledger import file |
 | POST | `/ledger/imports/{previewId}/commit` | Commit a previewed ledger import; after an interruption the same call continues where it stopped, for as long as the preview exists (15 minutes). 409 with a `code`: `import_running`, `import_incomplete` (an earlier import of this file stopped halfway, undo it first; also from the preview), `import_undone` |
 
@@ -110,7 +112,7 @@ The contract, purchase and cost imports take a `multipart/form-data` request wit
 | GET | `/ledger/review-queue` | Review queue for ledger transactions ([paged](#paging), newest first) |
 | GET | `/ledger/transactions/{id}` | Get ledger transaction details |
 | PUT | `/ledger/transactions/{id}` | Update note and links (`{note, links}`). The cross references stay as they are and have their own calls below; a body with `references`, as older versions accepted, is answered with 400 `invalid request body` and changes nothing |
-| DELETE | `/ledger/transactions/{id}` | Delete one transaction with its links; it stays deleted, a later import or bank sync counts its row as a duplicate |
+| DELETE | `/ledger/transactions/{id}` | Delete one transaction with its links; it stays deleted, a later import or bank sync counts its row as a duplicate (JWT only) |
 | POST | `/ledger/transactions/{id}/references` | Add one cross reference (`{type, targetId}`, type `purchase`, `contract`, `vehicle` or `cost`; idempotent, never removes anything; `links` scope) |
 | DELETE | `/ledger/transactions/{id}/references/{type}/{targetId}` | Remove one cross reference and the link back from its target; answers the transaction, also when the reference was not there. Works while the target's module is disabled; not reachable with a personal access token |
 | GET | `/ledger/transactions/{id}/transfer-candidates` | List matching internal transfer candidates |

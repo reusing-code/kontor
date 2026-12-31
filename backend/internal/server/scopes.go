@@ -22,6 +22,8 @@ var routeRules = map[string]middleware.Rule{
 	"PUT /api/v1/settings/email":    middleware.RuleJWTOnly,
 	// spends Enable Banking quota
 	"GET /api/v1/ledger/bank/aspsps": middleware.RuleJWTOnly,
+	// only of use for the undo, which no token may run
+	"GET /api/v1/ledger/imports/{importId}/delete-summary": middleware.RuleJWTOnly,
 
 	// drafts scope
 	"POST /api/v1/drafts/{id}/accept": middleware.RuleDrafts,
@@ -126,6 +128,7 @@ var routeRules = map[string]middleware.Rule{
 	"POST /api/v1/ledger/email-accounts/{emailAccountId}/test":            middleware.RuleDenied,
 	"POST /api/v1/ledger/email-orders/{emailOrderId}/link":                middleware.RuleDenied,
 	"POST /api/v1/ledger/email-orders/{emailOrderId}/reject":              middleware.RuleDenied,
+	"DELETE /api/v1/ledger/imports/{importId}":                            middleware.RuleDenied,
 	"POST /api/v1/ledger/imports/preview":                                 middleware.RuleDenied,
 	"POST /api/v1/ledger/imports/{previewId}/commit":                      middleware.RuleDenied,
 	"POST /api/v1/ledger/recurring/run":                                   middleware.RuleDenied,

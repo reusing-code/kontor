@@ -81,6 +81,8 @@ func newMux(h *Handler) http.Handler {
 	mux.HandleFunc("GET /api/v1/ledger/analysis/net-worth", h.GetLedgerNetWorthAnalysis)
 	mux.HandleFunc("GET /api/v1/ledger/analysis/category-breakdown", h.GetLedgerCategoryBreakdownAnalysis)
 	mux.HandleFunc("POST /api/v1/ledger/imports/{previewId}/commit", h.LedgerImportCommit)
+	mux.HandleFunc("GET /api/v1/ledger/imports/{importId}/delete-summary", h.GetLedgerImportDeleteSummary)
+	mux.HandleFunc("DELETE /api/v1/ledger/imports/{importId}", h.UndoLedgerImport)
 	mux.HandleFunc("POST /api/v1/ledger/email-accounts/folders", h.ListLedgerEmailFolders)
 	mux.HandleFunc("POST /api/v1/ledger/email-accounts", h.CreateLedgerEmailAccount)
 	mux.HandleFunc("PUT /api/v1/ledger/email-accounts/{emailAccountId}", h.UpdateLedgerEmailAccount)

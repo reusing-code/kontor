@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/middleware"
 )
@@ -112,10 +113,49 @@ func (h *Handler) ListLedgerImports(w http.ResponseWriter, r *http.Request) {
 	httputil.WriteJSON(h.logger, w, http.StatusOK, imports)
 }
 
-// importError answers a failed preview or commit: problems with the request
-// or the file get 400 with their message, an import that is running,
-// incomplete or undone 409 with a code, everything else (missing preview or
-// account, duplicate file, store failures) goes through storeError.
+func (h *Handler) importID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
+	id, err := uuid.Parse(r.PathValue("importId"))
+	if err != nil {
+		httputil.Error(h.logger, w, http.StatusBadRequest, "invalid importId")
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
+func (h *Handler) GetLedgerImportDeleteSummary(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.importID(w, r)
+	if !ok {
+		return
+	}
+	summary, err := h.store.LedgerImportDeleteSummary(r.Context(), middleware.GetUserID(r.Context()), id)
+	if err != nil {
+		h.importError(w, err)
+		return
+	}
+	httputil.WriteJSON(h.logger, w, http.StatusOK, summary)
+}
+
+func (h *Handler) UndoLedgerImport(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.importID(w, r)
+	if !ok {
+		return
+	}
+	userID := middleware.GetUserID(r.Context())
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), deleteAccountTimeout)
+	defer cancel()
+	if err := h.store.UndoLedgerImport(ctx, userID, id); err != nil {
+		h.importError(w, err)
+		return
+	}
+	h.logger.Info("ledger import undone", "user_id", userID, "import_id", id)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// importError answers a failed preview, commit or undo: problems with the
+// request or the file get 400 with their message, an import that is running,
+// incomplete or undone and a bank sync 409 with a code, everything else
+// (missing preview, account or batch, duplicate file, store failures) goes
+// through storeError.
 func (h *Handler) importError(w http.ResponseWriter, err error) {
 	if _, ok := errors.AsType[importInputError](err); ok {
 		httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
@@ -129,6 +169,8 @@ func (h *Handler) importError(w http.ResponseWriter, err error) {
 		code = "import_running"
 	case errors.Is(err, ErrLedgerImportUndone):
 		code = "import_undone"
+	case errors.Is(err, ErrLedgerImportBankSync):
+		code = "bank_sync_batch"
 	default:
 		h.storeError(w, err)
 		return

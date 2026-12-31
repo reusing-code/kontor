@@ -18,6 +18,8 @@ func TestDeleteRoutesNeedASession(t *testing.T) {
 
 	for _, route := range []struct{ method, path string }{
 		{"DELETE", "/api/v1/ledger/transactions/" + uuid.NewString()},
+		{"GET", "/api/v1/ledger/imports/" + uuid.NewString() + "/delete-summary"},
+		{"DELETE", "/api/v1/ledger/imports/" + uuid.NewString()},
 	} {
 		if status, body := a.request(t, route.method, route.path, allTok, ""); status != http.StatusForbidden || !strings.Contains(body, "insufficient_scope") {
 			t.Errorf("%s %s with a token = %d %s", route.method, route.path, status, body)
