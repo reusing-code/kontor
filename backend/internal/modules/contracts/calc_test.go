@@ -24,102 +24,48 @@ func TestCancellationDate_WithEndDate_ReturnsNil(t *testing.T) {
 	}
 }
 
-func TestCancellationDate_NoExtension(t *testing.T) {
-	// Start 6 months ago, 12 month minimum, 3 month notice, no extension
-	// minEnd = 6 months from now, cancellation = 3 months from now
-	c := Contract{
-		StartDate:               monthsAgo(6),
-		MinimumDurationMonths:   12,
-		NoticePeriodMonths:      3,
-		ExtensionDurationMonths: 0,
-	}
-	got := c.CancellationDate()
-	if got == nil {
-		t.Fatal("expected non-nil cancellation date")
-	}
-	want := monthsFromNow(3)
-	if *got != want {
-		t.Errorf("got %s, want %s", *got, want)
-	}
-}
+func TestCancellationDateAt(t *testing.T) {
+	tests := []struct {
+		name                       string
+		today, start               string
+		minimum, notice, extension int
+		want                       string
+	}{
+		{"no extension", "2026-06-15", "2025-12-15", 12, 3, 0, "2026-09-15"},
+		{"no extension, deadline passed: today", "2026-06-15", "2024-06-15", 12, 3, 0, "2026-06-15"},
+		{"extension, minimum still running", "2026-06-15", "2025-12-15", 24, 3, 12, "2027-09-15"},
+		{"extension, minimum over", "2026-06-15", "2023-12-15", 12, 3, 12, "2026-09-15"},
+		{"extension, notice of this period passed", "2026-06-15", "2024-08-15", 12, 3, 12, "2027-05-15"},
+		{"deadline is today", "2026-06-15", "2025-09-15", 12, 3, 12, "2026-06-15"},
+		{"notice longer than the extension", "2026-06-15", "2025-01-10", 12, 3, 1, "2026-07-10"},
 
-func TestCancellationDate_NoExtension_PastMinEnd(t *testing.T) {
-	// Start 24 months ago, 12 month minimum, 3 month notice, no extension
-	// minEnd = 12 months ago, cancellation = 15 months ago (past) → clamp to today
-	c := Contract{
-		StartDate:               monthsAgo(24),
-		MinimumDurationMonths:   12,
-		NoticePeriodMonths:      3,
-		ExtensionDurationMonths: 0,
+		{"notice ends in a shorter month", "2026-12-31", "2026-08-31", 12, 2, 0, "2027-06-30"},
+		{"notice ends in February", "2026-12-31", "2026-03-31", 12, 1, 0, "2027-02-28"},
+		{"notice ends in February of a leap year", "2027-12-31", "2027-03-31", 12, 1, 0, "2028-02-29"},
+		{"start on 29 February", "2026-06-15", "2024-02-29", 12, 1, 12, "2027-01-28"},
+		{"monthly extensions keep the day of the start", "2026-03-05", "2026-01-31", 1, 0, 1, "2026-03-31"},
+		{"across the turn of the year", "2026-12-31", "2026-01-31", 12, 2, 12, "2027-11-30"},
 	}
-	got := c.CancellationDate()
-	if got == nil {
-		t.Fatal("expected non-nil cancellation date")
-	}
-	if *got != today() {
-		t.Errorf("got %s, want today %s", *got, today())
-	}
-}
-
-func TestCancellationDate_WithExtension_FutureMinEnd(t *testing.T) {
-	// Start 6 months ago, 24 month minimum, 3 month notice, 12 month extension
-	// minEnd = 18 months from now (future), periodEnd = minEnd
-	// cancellation = 15 months from now
-	c := Contract{
-		StartDate:               monthsAgo(6),
-		MinimumDurationMonths:   24,
-		NoticePeriodMonths:      3,
-		ExtensionDurationMonths: 12,
-	}
-	got := c.CancellationDate()
-	if got == nil {
-		t.Fatal("expected non-nil cancellation date")
-	}
-	want := monthsFromNow(15)
-	if *got != want {
-		t.Errorf("got %s, want %s", *got, want)
-	}
-}
-
-func TestCancellationDate_WithExtension_PastMinEnd(t *testing.T) {
-	// Start 30 months ago, 12 month minimum, 3 month notice, 12 month extension
-	// minEnd = 18 months ago
-	// periodEnd advances: -18, -6, +6 (first future)
-	// cancellation = +6 - 3 = +3
-	c := Contract{
-		StartDate:               monthsAgo(30),
-		MinimumDurationMonths:   12,
-		NoticePeriodMonths:      3,
-		ExtensionDurationMonths: 12,
-	}
-	got := c.CancellationDate()
-	if got == nil {
-		t.Fatal("expected non-nil cancellation date")
-	}
-	want := monthsFromNow(3)
-	if *got != want {
-		t.Errorf("got %s, want %s", *got, want)
-	}
-}
-
-func TestCancellationDate_WithExtension_NoticePastToday(t *testing.T) {
-	// Start 22 months ago, 12 month minimum, 3 month notice, 12 month extension
-	// minEnd = 10 months ago
-	// periodEnd advances: -10, +2 (first future)
-	// cancellation = +2 - 3 = -1 (past!) → advance one more: +14 - 3 = +11
-	c := Contract{
-		StartDate:               monthsAgo(22),
-		MinimumDurationMonths:   12,
-		NoticePeriodMonths:      3,
-		ExtensionDurationMonths: 12,
-	}
-	got := c.CancellationDate()
-	if got == nil {
-		t.Fatal("expected non-nil cancellation date")
-	}
-	want := monthsFromNow(11)
-	if *got != want {
-		t.Errorf("got %s, want %s", *got, want)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			today, err := time.Parse(dateFormat, tt.today)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := Contract{
+				StartDate:               tt.start,
+				MinimumDurationMonths:   tt.minimum,
+				NoticePeriodMonths:      tt.notice,
+				ExtensionDurationMonths: tt.extension,
+			}
+			got := c.cancellationDateAt(today)
+			if got == nil {
+				t.Fatal("expected a cancellation date")
+			}
+			if *got != tt.want {
+				t.Errorf("got %s, want %s", *got, tt.want)
+			}
+		})
 	}
 }
 
