@@ -536,6 +536,16 @@
       "scanning": "Scanning…",
       "scanPartial": "The scan was incomplete; skipped emails are retried on the next scan.",
       "scanPartialResumes": "The scan was incomplete; it continues automatically in a few minutes.",
+      "scanMore": "The folder has more emails. Scan again to continue with the next ones.",
+      "scanMoreResumes": "The folder has more emails; the scan continues with them automatically in a few minutes.",
+      "scanResult": {
+        "done": "Last run {{time}}: complete",
+        "partial": "Last run {{time}}: incomplete",
+        "failed": "Last run {{time}}: failed, {{error}}",
+        "counts": "{{scanned}} emails read, {{created}} new orders",
+        "skipped_one": "{{count}} email could not be processed yet",
+        "skipped_other": "{{count}} emails could not be processed yet"
+      },
       "scanProgress": "Scanning… {{scanned}} emails read, {{created}} new orders",
       "scanFailed": "The scan failed: {{error}}",
       "paymentMethod": {
@@ -547,7 +557,7 @@
         "unknown": "Unknown"
       },
       "scanSince": "Scan since",
-      "lastScan": "Last scan",
+      "lastScan": "Last complete scan",
       "scanNow": "Scan folder",
       "testConnection": "Test connection",
       "scanUpload": "Upload .eml files",

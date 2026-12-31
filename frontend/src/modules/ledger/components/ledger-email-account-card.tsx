@@ -14,8 +14,9 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog"
-
-const MAX_SHOWN_WARNINGS = 5
+import { formatDateTime } from "@/lib/format"
+import { LedgerEmailScanSummary } from "@/modules/ledger/components/ledger-email-scan-summary"
+import { incompleteScanText, shownScanWarnings } from "@/modules/ledger/lib/email-scan"
 
 interface ScanReport {
   ordersNew: number
@@ -23,6 +24,7 @@ interface ScanReport {
   routedOut: number
   warnings?: string[]
   incomplete: boolean
+  more?: boolean
   resumes?: boolean
 }
 
@@ -48,14 +50,12 @@ export function LedgerEmailAccountCard({ account, llmOff, onEdit }: LedgerEmailA
     ]
     toast.success(t("ledger.email.scanSuccess", { count: report.ordersNew }), details.length ? { description: details.join(" • ") } : undefined)
     if (report.warnings?.length) {
-      const shown = report.warnings.slice(0, MAX_SHOWN_WARNINGS)
-      const more = report.warnings.length - shown.length
       toast.warning(t("ledger.email.scanWarnings", { count: report.warnings.length }), {
-        description: <span className="whitespace-pre-line">{[...shown, ...(more > 0 ? [t("ledger.email.scanWarningsMore", { count: more })] : [])].join("\n")}</span>,
+        description: <span className="whitespace-pre-line">{shownScanWarnings(t, report.warnings).join("\n")}</span>,
       })
     }
     if (report.incomplete) {
-      toast.warning(t(report.resumes ? "ledger.email.scanPartialResumes" : "ledger.email.scanPartial"))
+      toast.warning(incompleteScanText(t, report))
     }
   }
 
@@ -74,6 +74,7 @@ export function LedgerEmailAccountCard({ account, llmOff, onEdit }: LedgerEmailA
       routedOut: status.routedOut,
       warnings: status.warnings,
       incomplete: status.state === "partial",
+      more: status.more,
       resumes: status.resumes,
     })
   })
@@ -94,7 +95,8 @@ export function LedgerEmailAccountCard({ account, llmOff, onEdit }: LedgerEmailA
         {account.processedAction === "move" || account.processedAction === "delete" ? (
           <div className="text-sm text-muted-foreground">{t(`ledger.email.processed.shown.${account.processedAction}`, { folder: account.processedFolder })}</div>
         ) : null}
-        <div className="text-xs text-muted-foreground">{t("ledger.email.lastScan")}: {account.lastScanAt ?? "-"}</div>
+        <div className="text-xs text-muted-foreground">{t("ledger.email.lastScan")}: {account.lastScanAt ? formatDateTime(account.lastScanAt) : "-"}</div>
+        {scan ? <LedgerEmailScanSummary scan={scan} /> : null}
         {scanning ? (
           <output className="block text-sm">
             {t("ledger.email.scanProgress", { scanned: scan.emailsScanned, created: scan.ordersNew })}

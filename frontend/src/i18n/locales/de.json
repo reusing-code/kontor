@@ -536,6 +536,16 @@
       "scanning": "Scan läuft…",
       "scanPartial": "Der Scan war unvollständig; übersprungene E-Mails werden beim nächsten Scan erneut versucht.",
       "scanPartialResumes": "Der Scan war unvollständig; er wird in wenigen Minuten automatisch fortgesetzt.",
+      "scanMore": "Der Ordner enthält weitere E-Mails. Starte den Scan erneut, um mit den nächsten weiterzumachen.",
+      "scanMoreResumes": "Der Ordner enthält weitere E-Mails; der Scan macht in wenigen Minuten automatisch mit ihnen weiter.",
+      "scanResult": {
+        "done": "Letzter Lauf {{time}}: vollständig",
+        "partial": "Letzter Lauf {{time}}: unvollständig",
+        "failed": "Letzter Lauf {{time}}: fehlgeschlagen, {{error}}",
+        "counts": "{{scanned}} E-Mails gelesen, {{created}} neue Bestellungen",
+        "skipped_one": "{{count}} E-Mail konnte noch nicht verarbeitet werden",
+        "skipped_other": "{{count}} E-Mails konnten noch nicht verarbeitet werden"
+      },
       "scanProgress": "Scan läuft… {{scanned}} E-Mails gelesen, {{created}} neue Bestellungen",
       "scanFailed": "Der Scan ist fehlgeschlagen: {{error}}",
       "paymentMethod": {
@@ -547,7 +557,7 @@
         "unknown": "Unbekannt"
       },
       "scanSince": "Scannen ab",
-      "lastScan": "Letzter Scan",
+      "lastScan": "Letzter vollständiger Scan",
       "scanNow": "Ordner scannen",
       "testConnection": "Verbindung testen",
       "scanUpload": ".eml-Dateien hochladen",

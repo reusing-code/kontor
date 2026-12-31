@@ -65,6 +65,52 @@ describe("LedgerEmailAccountsPanel scan counts", () => {
   })
 })
 
+describe("LedgerEmailAccountsPanel last scan", () => {
+  const finished = { ...idle, trigger: "scheduled", startedAt: "2026-05-04T09:58:00Z", finishedAt: "2026-05-04T10:00:00Z" }
+
+  it("shows the stored last scan after a reload, without reporting it again", async () => {
+    renderPanel([account], { ...finished, state: "done", emailsScanned: 50, ordersNew: 1, draftsCreated: 2, routedOut: 30 })
+    expect(await screen.findByText(/^Last run .*2026.*: complete$/)).toBeInTheDocument()
+    expect(screen.getByText("50 emails read, 1 new orders • 2 drafts for the Kontor inbox • 30 unrelated emails skipped")).toBeInTheDocument()
+    expect(screen.queryByText("Processed emails and created 1 order(s).")).not.toBeInTheDocument()
+  })
+
+  it("shows skipped emails and the first warnings of an incomplete scan", async () => {
+    const warnings = ["uid 1: a", "uid 2: b", "uid 3: c", "uid 4: d", "uid 5: e", "uid 6: f", "uid 7: g"]
+    renderPanel([account], { ...finished, state: "partial", emailsScanned: 7, skipped: 7, warnings })
+    expect(await screen.findByText(/: incomplete$/)).toBeInTheDocument()
+    expect(screen.getByText("7 emails read, 0 new orders • 7 emails could not be processed yet")).toBeInTheDocument()
+    expect(screen.getByText("The scan was incomplete; skipped emails are retried on the next scan.")).toBeInTheDocument()
+    expect(screen.getByText("7 warnings during the scan")).toBeInTheDocument()
+    expect(screen.getByText(/uid 5: e\s+… and 2 more/)).toBeInTheDocument()
+    expect(screen.queryByText(/uid 6/)).not.toBeInTheDocument()
+  })
+
+  it("shows why a scan failed", async () => {
+    renderPanel([account], { ...finished, state: "failed", error: "interrupted" })
+    expect(await screen.findByText(/: failed, interrupted$/)).toBeInTheDocument()
+  })
+
+  it("shows nothing before the first scan", async () => {
+    renderPanel()
+    expect(await screen.findByText("Mail")).toBeInTheDocument()
+    expect(screen.queryByText(/Last run/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    [true, "The folder has more emails; the scan continues with them automatically in a few minutes."],
+    [false, "The folder has more emails. Scan again to continue with the next ones."],
+  ])("says that more emails follow (resumes: %s)", async (resumes, text) => {
+    const running = { ...idle, state: "running", trigger: "manual", emailsScanned: 40 }
+    const { api, queryClient } = renderPanel([account], running)
+    await screen.findByText(/40 emails read/)
+    api.routes[`GET ${scanPath}`] = { ...finished, state: "partial", emailsScanned: 250, more: true, resumes }
+    await queryClient.invalidateQueries({ queryKey: ["ledger", "email-scan", account.id] })
+    // on the card and as a toast
+    await waitFor(() => expect(screen.getAllByText(text)).toHaveLength(2))
+  })
+})
+
 describe("LedgerEmailAccountsPanel delete", () => {
   const deletePath = `/ledger/email-accounts/${account.id}`
 

@@ -169,6 +169,9 @@ export interface LedgerEmailScanStatus {
   routedOut: number
   warnings: string[]
   error?: string
+  // the folder has more emails than one scan reads; the next scan continues
+  more?: boolean
+  // the scheduler continues the scan shortly
   resumes?: boolean
 }
 
