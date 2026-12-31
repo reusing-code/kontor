@@ -455,6 +455,15 @@ export interface LedgerAccountDeleteSummary {
   bankAccounts: Array<{ connectionId: string; bank: string; uid: string; name: string; iban: string }>
 }
 
+export interface LedgerImportDeleteSummary {
+  transactions: number
+  references: number
+  transfers: number
+  emailOrders: number
+  reviewed: number
+  split: number
+}
+
 // accountId and newAccount are mutually exclusive
 export interface LedgerCommitRequest {
   accountId?: string

@@ -20,6 +20,7 @@ export const ledgerKeys = {
   transaction: (id: string) => [...all, "transactions", id] as const,
   transferCandidates: (id: string) => [...all, "transactions", id, "transfer-candidates"] as const,
   imports: () => [...all, "imports"] as const,
+  importDeleteSummary: (id: string) => [...all, "imports", id, "delete-summary"] as const,
   categories: () => [...all, "categories"] as const,
   review: () => [...all, "review"] as const,
   reviewQueue: (limit: number | "all") => [...all, "review", { limit }] as const,

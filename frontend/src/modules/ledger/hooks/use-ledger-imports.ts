@@ -3,8 +3,15 @@ import i18n from "@/i18n"
 import { ApiError } from "@/lib/api"
 import { defaultErrorMessage, type KontorMutationMeta } from "@/lib/query-client"
 import { draftKeys } from "@/lib/query-keys"
+import { invalidateAllExcept } from "@/modules/ledger/hooks/invalidate-all-except"
 import { ledgerKeys } from "@/modules/ledger/keys"
-import { commitLedgerImport, getLedgerImports, previewLedgerImport } from "@/modules/ledger/lib/ledger-repository"
+import {
+  commitLedgerImport,
+  getLedgerImportDeleteSummary,
+  getLedgerImports,
+  previewLedgerImport,
+  undoLedgerImport,
+} from "@/modules/ledger/lib/ledger-repository"
 import type { LedgerCommitRequest, LedgerFileSourceType } from "@/modules/ledger/types"
 
 export function useLedgerImports() {
@@ -45,5 +52,28 @@ export function useLedgerCommitImport() {
           draftKeys.all,
         ].map((queryKey) => qc.invalidateQueries({ queryKey })),
       ),
+  })
+}
+
+export function useLedgerImportDeleteSummary(importId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ledgerKeys.importDeleteSummary(importId),
+    queryFn: () => getLedgerImportDeleteSummary(importId),
+    enabled,
+    staleTime: 0,
+  })
+}
+
+// The undo changes balances, the analyses, email orders, transfer partners and
+// the items the transactions were linked to; also after a failure, because a
+// part of the transactions may be gone.
+export function useUndoLedgerImport() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => undoLedgerImport(id),
+    meta: importErrorMeta,
+    onSettled: (_data, _error, id) => {
+      void invalidateAllExcept(qc, ledgerKeys.importDeleteSummary(id))
+    },
   })
 }

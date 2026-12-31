@@ -1,7 +1,8 @@
-import { hashKey, keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import type { KontorMutationMeta } from "@/lib/query-client"
 import { vehicleKeys } from "@/modules/auto/keys"
 import { contractKeys } from "@/modules/contracts/keys"
+import { invalidateAllExcept } from "@/modules/ledger/hooks/invalidate-all-except"
 import { ledgerKeys } from "@/modules/ledger/keys"
 import { purchaseKeys } from "@/modules/purchases/keys"
 import {
@@ -91,18 +92,13 @@ export function useUpdateLedgerTransactionDetails() {
 }
 
 // Deleting a transaction changes balances, the analyses, email orders, the
-// other side of a transfer and the items it was linked to, so every query is
-// refreshed, except those of the deleted transaction itself, which the page
-// still shows.
+// other side of a transfer and the items it was linked to.
 export function useDeleteLedgerTransaction() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => deleteLedgerTransaction(id),
     onSuccess: (_, id) => {
-      const deleted = hashKey(ledgerKeys.transaction(id))
-      void qc.invalidateQueries({
-        predicate: ({ queryKey }) => hashKey(queryKey.slice(0, ledgerKeys.transaction(id).length)) !== deleted,
-      })
+      void invalidateAllExcept(qc, ledgerKeys.transaction(id))
     },
   })
 }

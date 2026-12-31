@@ -27,6 +27,7 @@ import type {
   LedgerCommitRequest,
   LedgerCommitResult,
   LedgerImportBatch,
+  LedgerImportDeleteSummary,
   LedgerManualBalanceInput,
   LedgerNetWorthAnalysis,
   LedgerPreviewResult,
@@ -146,6 +147,14 @@ export async function uploadLedgerEmailMessages(id: string, files: File[]): Prom
 
 export async function getLedgerImports(): Promise<LedgerImportBatch[]> {
   return get<LedgerImportBatch[]>("/ledger/imports")
+}
+
+export async function getLedgerImportDeleteSummary(id: string): Promise<LedgerImportDeleteSummary> {
+  return get<LedgerImportDeleteSummary>(`/ledger/imports/${id}/delete-summary`)
+}
+
+export async function undoLedgerImport(id: string): Promise<void> {
+  return del(`/ledger/imports/${id}`)
 }
 
 function transactionListParams(filter: LedgerTransactionFilter, limit: number, offset: number): URLSearchParams {

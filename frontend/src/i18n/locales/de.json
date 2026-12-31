@@ -661,6 +661,19 @@
       "deleting": "Wird gelöscht…",
       "done": "{{name}} gelöscht."
     },
+    "importUndo": {
+      "button": "Import rückgängig machen",
+      "undoFile": "Import von {{file}} rückgängig machen",
+      "description": "Den Import von {{file}} in {{account}} rückgängig machen? Endgültig gelöscht werden:",
+      "reviewed_one": "{{count}} davon ist bereits geprüft",
+      "reviewed_other": "{{count}} davon sind bereits geprüft",
+      "split_one": "{{count}} davon ist aufgeteilt",
+      "split_other": "{{count}} davon sind aufgeteilt",
+      "afterwards": "Das Konto bleibt, der Kontostand aus der Datei wird entfernt, und die Datei kann erneut importiert werden.",
+      "done": "Import rückgängig gemacht.",
+      "incomplete": "Unvollständig",
+      "incompleteHint": "Nur ein Teil der Zeilen ist gespeichert. Mach den Import rückgängig und importiere die Datei dann erneut."
+    },
     "transactionDelete": {
       "button": "Transaktion löschen",
       "description": "Die Transaktion {{name}} vom {{date}} über {{amount}} löschen? Sie ist endgültig weg: Ein erneuter Import der Datei oder die nächste Banksynchronisierung holt sie nicht zurück.",

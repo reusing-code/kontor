@@ -112,7 +112,7 @@ Migrations are per module: each module supplies its own `Migrations()` list, app
 | `/auto` | Auto / vehicles dashboard |
 | `/auto/vehicles/$vehicleId` | Vehicle detail with cost entries and headline stats |
 | `/auto/vehicles/$vehicleId/statistics` | Vehicle statistics with charts, yearly breakdowns, and projection |
-| `/ledger` | Ledger dashboard with the current net worth (link to the analysis), accounts (link to all transactions), imports, categories, and review queue |
+| `/ledger` | Ledger dashboard with the current net worth (link to the analysis), accounts (link to all transactions), imports (with undo), categories, and review queue |
 | `/ledger/accounts/$accountId` | Ledger account detail with the balance (current, source, drift warning, set or remove a balance by hand) and the transactions, 100 per page with page controls and filters (`?page=N` and the filters of `/ledger/transactions`), with the balance after and before each page (newest first only); rename (name, bank) and delete the account with its transactions and imports |
 | `/ledger/transactions` | Transactions of all accounts combined, newest first by default, with an account column, 100 per page with page controls, an account filter, filters (text, category with subcategories or uncategorized, review state, booking dates, amounts, direction) and a sort order, all kept in the URL (`?accounts=[...]&page=N`, `q`, `categoryId`, `uncategorized`, `reviewStatus`, `dateFrom`, `dateTo`, `minAmount`, `maxAmount`, `direction`, `sort`; no account selected = all, another selection or filter starts at page 1) |
 | `/ledger/categories` | Ledger category tree manager |
