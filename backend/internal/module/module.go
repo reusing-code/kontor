@@ -57,6 +57,33 @@ type Module interface {
 	// call can be repeated. A *BlockedError when the user has to do something
 	// first.
 	DeleteData(ctx context.Context, userID string) error
+	// Checkpoint remembers the user's data of this module before an import
+	// writes to it.
+	Checkpoint(userID string) (RollbackFunc, error)
+}
+
+// RollbackFunc brings a module back to its checkpoint: it deletes what was
+// added since like DeleteData does and writes back what was changed or
+// deleted. It can be repeated.
+type RollbackFunc func(ctx context.Context) error
+
+// NewCheckpoint is the Checkpoint of a module whose data is below prefix.
+// deleteData deletes everything keep refuses. Records exclude accepts (nil:
+// none) are neither remembered nor touched.
+func NewCheckpoint(e *storage.Engine, prefix []byte, exclude func(key []byte) bool, deleteData func(ctx context.Context, keep func(key []byte) bool) error) (RollbackFunc, error) {
+	before, err := e.Snapshot(prefix, exclude)
+	if err != nil {
+		return nil, err
+	}
+	keep := func(key []byte) bool {
+		return before.Has(key) || exclude != nil && exclude(key)
+	}
+	return func(ctx context.Context) error {
+		if err := deleteData(ctx, keep); err != nil {
+			return err
+		}
+		return before.Restore(ctx)
+	}, nil
 }
 
 // BlockedError refuses an operation until the user did something else first;

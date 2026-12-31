@@ -84,6 +84,16 @@ describe("SettingsPage restore", () => {
     expect(screen.getByRole("button", { name: "Restore from export" })).toBeEnabled()
   })
 
+  it("says that a failed restore changed nothing", async () => {
+    const { user } = setup({ restoreError: apiError(500, "the import failed; nothing was changed", "import_failed") })
+    await renewalDaysInput()
+
+    await user.upload(screen.getByLabelText("Restore from export"), exportFile())
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Restore" }))
+
+    await waitFor(() => expect(errorToasts()).toEqual(["The import failed. Nothing was changed."]))
+  })
+
   it("sends nothing and shows one error toast for a file that is no JSON", async () => {
     const { api, user } = setup()
     await renewalDaysInput()

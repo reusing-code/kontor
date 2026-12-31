@@ -13,6 +13,8 @@ type Engine struct {
 	db     *badger.DB
 	logger *slog.Logger
 	done   chan struct{}
+	// writeFault is only set by tests.
+	writeFault func() error
 }
 
 type badgerLogger struct {
@@ -48,7 +50,18 @@ func (e *Engine) Logger() *slog.Logger { return e.logger }
 
 func (e *Engine) View(fn func(txn *badger.Txn) error) error { return e.db.View(fn) }
 
-func (e *Engine) Update(fn func(txn *badger.Txn) error) error { return e.db.Update(fn) }
+func (e *Engine) Update(fn func(txn *badger.Txn) error) error {
+	if e.writeFault != nil {
+		if err := e.writeFault(); err != nil {
+			return err
+		}
+	}
+	return e.db.Update(fn)
+}
+
+// SetWriteFault lets a test fail single writes: fault is asked before every
+// Update, whose error it returns; nil ends that. Set it while nothing writes.
+func (e *Engine) SetWriteFault(fault func() error) { e.writeFault = fault }
 
 func (e *Engine) runGC() {
 	ticker := time.NewTicker(5 * time.Minute)

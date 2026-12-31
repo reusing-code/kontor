@@ -68,6 +68,7 @@ func newExportHarness(t *testing.T) *exportHarness {
 	mux.HandleFunc("POST /api/v1/import", handler.Import)
 	mux.HandleFunc("GET /api/v1/modules/{module}/export", handler.ExportModule)
 	mux.HandleFunc("POST /api/v1/modules/{module}/import", handler.ImportModule)
+	mux.HandleFunc("DELETE /api/v1/modules/{module}/data", handler.DeleteModuleData)
 	wrapped := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := middleware.SetUserID(r.Context(), exportTestUser)
 		mux.ServeHTTP(w, r.WithContext(ctx))
@@ -92,15 +93,12 @@ func (h *exportHarness) modules() []module.Module {
 
 func (h *exportHarness) do(t *testing.T, method, path string, body []byte) *httptest.ResponseRecorder {
 	t.Helper()
-	var reader *bytes.Reader
-	if body == nil {
-		reader = bytes.NewReader(nil)
-	} else {
-		reader = bytes.NewReader(body)
-	}
+	return h.doContext(t.Context(), method, path, body)
+}
+
+func (h *exportHarness) doContext(ctx context.Context, method, path string, body []byte) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(method, path, reader)
-	h.mux.ServeHTTP(rec, req)
+	h.mux.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, method, path, bytes.NewReader(body)))
 	return rec
 }
 

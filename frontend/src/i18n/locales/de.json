@@ -294,7 +294,9 @@
     "moduleWiped": "Alle Daten in {{module}} gelöscht.",
     "dataErrors": {
       "bank_connected": "Eine Bank ist noch verbunden. Trenne sie auf der Seite der Bankverbindungen und lösche die Daten danach.",
-      "data_run_active": "Ein Import oder eine Löschung deiner Daten läuft noch. Warte einen Moment und versuche es dann noch einmal."
+      "data_run_active": "Ein Import oder eine Löschung deiner Daten läuft noch. Warte einen Moment und versuche es dann noch einmal.",
+      "import_failed": "Der Import ist fehlgeschlagen. Es wurde nichts geändert.",
+      "import_left_data": "Der Import ist fehlgeschlagen und ein Teil der Daten ist noch da. Lösche die Daten der Module aus der Datei und importiere sie dann noch einmal."
     }
   },
   "import": {

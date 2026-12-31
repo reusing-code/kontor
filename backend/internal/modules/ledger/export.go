@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -313,8 +314,23 @@ func (m *Module) DeleteData(ctx context.Context, userID string) error {
 			return &module.BlockedError{Code: "bank_connected", Message: "disconnect the bank connections before deleting the ledger data"}
 		}
 	}
-	keep := func(key []byte) bool { return isBankConnectionKey(userID, key) }
+	return m.deleteData(ctx, userID, func(key []byte) bool { return isBankConnectionKey(userID, key) })
+}
+
+// Checkpoint leaves out the bank connections and pending consents: a sync or
+// a consent can change them during the import, and an old session could not
+// be used anymore. An account added since is unmapped when it is deleted.
+func (m *Module) Checkpoint(userID string) (module.RollbackFunc, error) {
+	exclude := func(key []byte) bool {
+		return isBankConnectionKey(userID, key) || bytes.HasPrefix(key, ledBankStatePrefix(userID))
+	}
+	return module.NewCheckpoint(m.store.e, m.Prefix(userID), exclude, func(ctx context.Context, keep func([]byte) bool) error {
+		return m.deleteData(ctx, userID, keep)
+	})
+}
+
+func (m *Module) deleteData(ctx context.Context, userID string, keep func(key []byte) bool) error {
 	return module.DeleteAll(ctx, m.store.e, m.Prefix(userID), keep, func() error {
-		return m.store.deleteTransactionData(ctx, userID, nil)
+		return m.store.deleteTransactionData(ctx, userID, keep)
 	})
 }

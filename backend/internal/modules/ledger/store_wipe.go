@@ -11,16 +11,15 @@ import (
 	"github.com/reusing-code/kontor/backend/internal/storage"
 )
 
-// deleteTransactionData deletes the accounts, except those keep accepts (nil:
-// none), and every transaction with what other records have about them.
+// deleteTransactionData deletes the accounts and transactions keep refuses,
+// with what other records have about them.
 func (s *Store) deleteTransactionData(ctx context.Context, userID string, keep func(key []byte) bool) error {
-	kept := func(key []byte) bool { return keep != nil && keep(key) }
 	accounts, err := s.ListLedgerAccounts(ctx, userID)
 	if err != nil {
 		return err
 	}
 	for _, account := range accounts {
-		if kept(ledAccKey(userID, account.ID)) {
+		if keep(ledAccKey(userID, account.ID)) {
 			continue
 		}
 		if err := s.DeleteLedgerAccount(ctx, userID, account.ID); err != nil && !errors.Is(err, storage.ErrNotFound) {
@@ -32,7 +31,7 @@ func (s *Store) deleteTransactionData(ctx context.Context, userID string, keep f
 	var ids []uuid.UUID
 	if err := s.e.View(func(txn *badger.Txn) error {
 		all, err := trailingTransactionIDs(txn, ledTxnPrefix(userID), 0)
-		ids = slices.DeleteFunc(all, func(id uuid.UUID) bool { return kept(ledTxnKey(userID, id)) })
+		ids = slices.DeleteFunc(all, func(id uuid.UUID) bool { return keep(ledTxnKey(userID, id)) })
 		return err
 	}); err != nil {
 		return err

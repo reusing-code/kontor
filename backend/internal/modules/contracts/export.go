@@ -95,7 +95,17 @@ func (m *Module) PruneDeadLinks(ctx context.Context, userID string, res *module.
 }
 
 func (m *Module) DeleteData(ctx context.Context, userID string) error {
-	return module.DeleteAll(ctx, m.store.e, m.Prefix(userID), nil, func() error {
-		return m.store.DeleteAll(ctx, userID, nil)
+	return m.deleteData(ctx, userID, nil)
+}
+
+func (m *Module) Checkpoint(userID string) (module.RollbackFunc, error) {
+	return module.NewCheckpoint(m.store.e, m.Prefix(userID), nil, func(ctx context.Context, keep func([]byte) bool) error {
+		return m.deleteData(ctx, userID, keep)
+	})
+}
+
+func (m *Module) deleteData(ctx context.Context, userID string, keep func(key []byte) bool) error {
+	return module.DeleteAll(ctx, m.store.e, m.Prefix(userID), keep, func() error {
+		return m.store.DeleteAll(ctx, userID, keep)
 	})
 }

@@ -294,7 +294,9 @@
     "moduleWiped": "All data in {{module}} deleted.",
     "dataErrors": {
       "bank_connected": "A bank is still connected. Disconnect it on the bank connections page, then delete the data.",
-      "data_run_active": "An import or deletion of your data is still running. Wait a moment, then try again."
+      "data_run_active": "An import or deletion of your data is still running. Wait a moment, then try again.",
+      "import_failed": "The import failed. Nothing was changed.",
+      "import_left_data": "The import failed and a part of the data is left. Delete the data of the modules from the file, then import it again."
     }
   },
   "import": {

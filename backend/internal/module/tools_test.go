@@ -22,6 +22,7 @@ func (plainModule) ExportSection(context.Context, string) (json.RawMessage, erro
 	return nil, nil
 }
 func (plainModule) DeleteData(context.Context, string) error { return nil }
+func (plainModule) Checkpoint(string) (RollbackFunc, error)  { return nil, nil }
 func (plainModule) PrepareImport(json.RawMessage, *ImportResult) (ImportFunc, error) {
 	return func(context.Context, string, *ImportResult) error { return nil }, nil
 }

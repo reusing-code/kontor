@@ -43,6 +43,8 @@ The whole file is checked before anything is written. A file with a record Konto
 
 References that lead nowhere but can be in an export are repaired, and `warnings` says how: missing categories and accounts are created under a "Restored …" name so their items stay reachable, a missing category or transfer partner of a transaction is cleared and the transaction needs review again, and paperless links of entities that are not in the file are skipped.
 
+If storing the data fails, everything the import wrote is removed again, and what it replaced, such as the previous categories, comes back. The answer is then a `500` with `code` `import_failed`. In the rare case that this fails too, the `code` is `import_left_data`: empty the modules with `DELETE /modules/{module}/data` before the next try. An import runs on when the client disconnects; a second one started meanwhile is a `409` with `code` `data_run_active`.
+
 ## Contracts and purchases
 
 | Method | Path | Description |

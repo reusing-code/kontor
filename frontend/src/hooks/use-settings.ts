@@ -45,12 +45,12 @@ function dataErrorMessage(error: Error): string {
 const dataErrorMeta = { errorMessage: dataErrorMessage }
 
 // A restore or import changes settings and module data alike, so every query
-// is refetched.
+// is refetched; also after a failure, which can leave a part.
 export function useRestoreBackup() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (file: File) => restoreBackup(file),
-    onSuccess: () => qc.invalidateQueries(),
+    onSettled: () => qc.invalidateQueries(),
     meta: dataErrorMeta,
   })
 }
@@ -59,7 +59,7 @@ export function useImportModule(id: ModuleId) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (file: File) => importModuleData(id, file),
-    onSuccess: () => qc.invalidateQueries(),
+    onSettled: () => qc.invalidateQueries(),
     meta: dataErrorMeta,
   })
 }

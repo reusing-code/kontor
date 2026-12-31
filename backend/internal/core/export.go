@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -212,10 +213,27 @@ func (h *Handler) importEnvelope(w http.ResponseWriter, r *http.Request, onlyMod
 		return
 	}
 	if err := h.runImport(ctx, userID, plan, result); err != nil {
-		httputil.StoreError(h.logger, w, err)
+		h.importFailed(w, userID, err)
 		return
 	}
 	httputil.WriteJSON(h.logger, w, http.StatusOK, result)
+}
+
+// errRollbackFailed marks a failed import whose data could not be removed.
+var errRollbackFailed = errors.New("rolling back the import failed")
+
+// importFailed says whether a failed import left something behind. The file
+// passed all checks, so the reason is one for the log.
+func (h *Handler) importFailed(w http.ResponseWriter, userID string, err error) {
+	h.logger.Error("import failed", "userId", userID, "error", err)
+	body := map[string]string{"error": "the import failed; nothing was changed", "code": "import_failed"}
+	if errors.Is(err, errRollbackFailed) {
+		body = map[string]string{
+			"error": "the import failed and a part of the data is left; delete the data of its modules before the next try",
+			"code":  "import_left_data",
+		}
+	}
+	httputil.WriteJSON(h.logger, w, http.StatusInternalServerError, body)
 }
 
 // importPlan is an export file whose content is checked.
@@ -306,8 +324,39 @@ func (h *Handler) checkImportedSettings(current, imported UserSettings, result *
 	return imported, nil
 }
 
-// runImport writes a checked file.
+// runImport writes a checked file. When a step fails, it brings the modules
+// back to what they were. Neither ends with the request: the client is gone
+// after a timeout of a proxy, and a part would stay.
 func (h *Handler) runImport(ctx context.Context, userID string, plan importPlan, result *module.ImportResult) error {
+	ctx = context.WithoutCancel(ctx)
+	rollbacks := make([]module.RollbackFunc, 0, len(plan.modules))
+	for _, m := range plan.modules {
+		rollback, err := m.Checkpoint(userID)
+		if err != nil {
+			return err
+		}
+		rollbacks = append(rollbacks, rollback)
+	}
+	writeCtx, cancel := context.WithTimeout(ctx, dataRunTimeout)
+	defer cancel()
+	err := h.writeImport(writeCtx, userID, plan, result)
+	if err == nil {
+		return nil
+	}
+
+	rollbackCtx, cancelRollback := context.WithTimeout(ctx, dataRunTimeout)
+	defer cancelRollback()
+	// The ledger was written last and has links to the others. The document
+	// links of the import go with their entities.
+	for _, rollback := range slices.Backward(rollbacks) {
+		if rollbackErr := rollback(rollbackCtx); rollbackErr != nil {
+			err = errors.Join(err, fmt.Errorf("%w: %w", errRollbackFailed, rollbackErr))
+		}
+	}
+	return err
+}
+
+func (h *Handler) writeImport(ctx context.Context, userID string, plan importPlan, result *module.ImportResult) error {
 	for _, write := range plan.write {
 		if err := write(ctx, userID, result); err != nil {
 			return err
