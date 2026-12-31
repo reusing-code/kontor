@@ -123,7 +123,7 @@ export function PaperlessSettingsCard() {
             )}
           </div>
           {testResult?.ok === true && (
-            <output className="flex items-center gap-2 text-sm font-medium text-green-700">
+            <output className="flex items-center gap-2 text-sm font-medium text-green-700 dark:text-green-400">
               <CircleCheckIcon className="size-4 shrink-0" />
               {t("paperless.testSuccess")}
             </output>

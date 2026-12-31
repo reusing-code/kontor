@@ -18,7 +18,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { cn } from "@/lib/utils"
+import { amountColorClass, cn } from "@/lib/utils"
 
 export interface LedgerReviewSelection {
   isSelected: (transactionId: string) => boolean
@@ -128,7 +128,7 @@ export function LedgerReviewList({
           </TableCell>
         )}
         <TableCell className={cn(inGroup && "pl-8")}>{formatDate(item.bookingDate)}</TableCell>
-        <TableCell className={item.amountMinor < 0 ? "text-destructive" : "text-emerald-600"}>
+        <TableCell className={amountColorClass(item.amountMinor)}>
           {formatMinor(item.amountMinor, item.currency)}
         </TableCell>
         <TableCell>{item.counterpartyName || "-"}</TableCell>
@@ -170,7 +170,7 @@ export function LedgerReviewList({
         <TableCell className="text-muted-foreground">
           {dates[0] === dates[1] ? dates[0] : `${dates[0]} – ${dates[1]}`}
         </TableCell>
-        <TableCell className={total < 0 ? "text-destructive" : "text-emerald-600"}>
+        <TableCell className={amountColorClass(total)}>
           {sameCurrency ? formatMinor(total, items[0].currency) : "-"}
         </TableCell>
         <TableCell>

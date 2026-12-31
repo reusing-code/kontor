@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { formatDate, formatMinor } from "@/lib/format"
+import { amountColorClass } from "@/lib/utils"
 import { useTranslation } from "react-i18next"
 import { formatSourceType } from "@/modules/ledger/lib/ledger-utils"
 import type { LedgerPreviewResult } from "@/modules/ledger/types"
@@ -98,7 +99,7 @@ export function LedgerImportPreviewTable({ transactions }: { transactions: Ledge
               <TableRow key={txn.fingerprint}>
                 <TableCell>{formatDate(txn.row.bookingDate)}</TableCell>
                 <TableCell>{txn.row.valueDate ? formatDate(txn.row.valueDate) : "-"}</TableCell>
-                <TableCell className={txn.row.amountMinor < 0 ? "text-destructive" : "text-emerald-600"}>
+                <TableCell className={amountColorClass(txn.row.amountMinor)}>
                   {formatMinor(txn.row.amountMinor, txn.row.currency)}
                 </TableCell>
                 <TableCell>{txn.row.counterpartyName || "-"}</TableCell>

@@ -16,7 +16,7 @@ export function LedgerBankResultPage() {
     <Card className="max-w-xl">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          {connected ? <CheckCircle2 className="h-5 w-5 text-green-600" /> : <XCircle className="h-5 w-5 text-destructive" />}
+          {connected ? <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400" /> : <XCircle className="h-5 w-5 text-destructive" />}
           {connected ? t("ledger.bankImport.result.connectedTitle") : t("ledger.bankImport.result.failedTitle")}
         </CardTitle>
       </CardHeader>

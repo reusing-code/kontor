@@ -11,6 +11,11 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
+// Money out is red, money in green, in both themes.
+export function amountColorClass(amount: number): string {
+  return amount < 0 ? "text-destructive" : "text-emerald-600 dark:text-emerald-400"
+}
+
 export function getRenewalRowClass(c: Contract): string | undefined {
   if (!c.cancellationDate) return undefined
   const days = differenceInDays(new Date(c.cancellationDate), new Date())

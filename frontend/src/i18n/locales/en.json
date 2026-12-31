@@ -1214,6 +1214,12 @@
     "noteLeak": "If a token leaks, revoke it immediately.",
     "loadFailed": "Could not load the tokens: {{message}}"
   },
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
   "errors": {
     "notFoundTitle": "Page not found",
     "notFoundText": "There is nothing at this address. The entry may have been deleted.",

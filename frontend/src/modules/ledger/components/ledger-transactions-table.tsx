@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { formatDate, formatMinor } from "@/lib/format"
+import { amountColorClass } from "@/lib/utils"
 import { useTranslation } from "react-i18next"
 import type { LedgerAccount, LedgerCategory, LedgerPageBalance, LedgerTransaction } from "@/modules/ledger/types"
 import { transactionPath } from "@/modules/ledger/lib/module-links"
@@ -90,7 +91,7 @@ export function LedgerTransactionsTable({ transactions, categories = [], pageBal
                       </Link>
                     </TableCell>
                   )}
-                  <TableCell className={txn.amountMinor < 0 ? "text-destructive" : "text-emerald-600"}>
+                  <TableCell className={amountColorClass(txn.amountMinor)}>
                     {formatMinor(txn.amountMinor, txn.currency)}
                   </TableCell>
                   <TableCell>{txn.counterpartyName || "-"}</TableCell>

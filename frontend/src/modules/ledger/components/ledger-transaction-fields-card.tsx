@@ -1,4 +1,5 @@
 import { formatDate, formatMinor } from "@/lib/format"
+import { amountColorClass } from "@/lib/utils"
 import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { Copy } from "lucide-react"
@@ -54,7 +55,7 @@ export function LedgerTransactionFieldsCard({ transaction, categories }: {
         </div>
         <div>
           <div className="text-xs text-muted-foreground">{t("ledger.amount")}</div>
-          <div className={transaction.amountMinor < 0 ? "text-destructive" : "text-emerald-600"}>
+          <div className={amountColorClass(transaction.amountMinor)}>
             {formatMinor(transaction.amountMinor, transaction.currency)}
           </div>
         </div>

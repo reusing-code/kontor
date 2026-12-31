@@ -59,7 +59,7 @@ export function LedgerAccountDeleteDialog({ account, open, onOpenChange, pending
         <AlertDialogFooter>
           <AlertDialogCancel>{t("common.cancel")}</AlertDialogCancel>
           <AlertDialogAction
-            className="bg-destructive text-white hover:bg-destructive/90"
+            className="bg-destructive text-white hover:bg-destructive/90 dark:bg-destructive/60"
             disabled={!summary || pending}
             onClick={(event) => {
               event.preventDefault()

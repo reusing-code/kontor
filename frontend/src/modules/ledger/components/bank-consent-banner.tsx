@@ -22,7 +22,7 @@ export function BankConsentBanner() {
       {affected.map((connection) => (
         <div key={connection.id} className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-sm">
-            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <span>
               {connection.status === "expired"
                 ? t("ledger.bankImport.banner.expired", { bank: connection.aspspName })

@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { formatDate, formatMinor } from "@/lib/format"
+import { amountColorClass } from "@/lib/utils"
 import { useTranslation } from "react-i18next"
 import { useModules } from "@/hooks/use-modules"
 import { useLedgerTransaction } from "@/modules/ledger/hooks/use-ledger-transactions"
@@ -21,7 +22,7 @@ function LinkedTransactionRow({ transactionId }: { transactionId: string }) {
     <Link to={transactionPath(transaction.id)} className="block rounded-md border p-3 text-sm transition-colors hover:bg-accent/40">
       <div className="flex items-center justify-between gap-3">
         <span>{formatDate(transaction.bookingDate)}</span>
-        <span className={transaction.amountMinor < 0 ? "text-destructive" : "text-emerald-600"}>
+        <span className={amountColorClass(transaction.amountMinor)}>
           {formatMinor(transaction.amountMinor, transaction.currency)}
         </span>
       </div>

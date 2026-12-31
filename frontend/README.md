@@ -5,7 +5,7 @@ React SPA for the Kontor application — a multi-module personal finance manager
 ## Tech Stack
 
 - **React 19** + **TypeScript** (Vite)
-- **Tailwind CSS v4** + **shadcn/ui** for components
+- **Tailwind CSS v4** + **shadcn/ui** for components, **next-themes** for the light/dark theme
 - **TanStack Router** for type-safe routing
 - **TanStack Query** for server state / data fetching
 - **React Hook Form** + **Zod** for forms and validation

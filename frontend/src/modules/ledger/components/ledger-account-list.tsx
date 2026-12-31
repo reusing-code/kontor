@@ -41,7 +41,7 @@ export function LedgerAccountList({ accounts }: LedgerAccountListProps) {
                       {account.balance ? formatMinor(account.balance.currentMinor, account.currency) : "–"}
                     </span>
                     {account.balance && hasDrift(account.balance.driftMinor) && (
-                      <AlertTriangle className="h-4 w-4 text-yellow-600" aria-label={t("ledger.balance.drift", { amount: formatMinor(account.balance.driftMinor, account.currency) })} />
+                      <AlertTriangle className="h-4 w-4 text-yellow-600 dark:text-yellow-400" aria-label={t("ledger.balance.drift", { amount: formatMinor(account.balance.driftMinor, account.currency) })} />
                     )}
                   </div>
                 </div>

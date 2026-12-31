@@ -2,6 +2,7 @@ import { Suspense, useEffect, useState } from "react"
 import { createRootRoute, Outlet, Link, useMatchRoute } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import { LanguageSwitcher } from "@/components/language-switcher"
+import { ThemeSwitcher } from "@/components/theme-switcher"
 import { Sidebar } from "@/components/sidebar"
 import { QuickAdd } from "@/components/quick-add/quick-add"
 import { useAuth } from "@/hooks/use-auth"
@@ -43,6 +44,7 @@ function RootLayout() {
           </Link>
           <div className="flex items-center gap-2">
             <QuickAdd />
+            <ThemeSwitcher />
             <LanguageSwitcher />
             <Button variant="ghost" size="icon" onClick={logout} aria-label={t("auth.logout")} title={t("auth.logout")}>
               <LogOut className="h-4 w-4" />
