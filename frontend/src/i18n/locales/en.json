@@ -543,8 +543,8 @@
         "partial": "Last run {{time}}: incomplete",
         "failed": "Last run {{time}}: failed, {{error}}",
         "counts": "{{scanned}} emails read, {{created}} new orders",
-        "skipped_one": "{{count}} email could not be processed yet",
-        "skipped_other": "{{count}} emails could not be processed yet"
+        "skipped_one": "{{count}} email could not be processed, retried on the next run",
+        "skipped_other": "{{count}} emails could not be processed, retried on the next run"
       },
       "scanProgress": "Scanning… {{scanned}} emails read, {{created}} new orders",
       "scanFailed": "The scan failed: {{error}}",

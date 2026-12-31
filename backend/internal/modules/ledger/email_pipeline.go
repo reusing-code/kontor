@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -78,6 +79,16 @@ type emailScanRun struct {
 	targets  []string
 	catalog  *extraction.Catalog
 	failures int
+	// rejected counts the order requests the LLM server refused.
+	rejected int
+}
+
+// warnRejected puts one warning for all rejected requests in front of the
+// others: with a wrong configuration there is one per message.
+func (r *emailScanRun) warnRejected() {
+	if r.rejected > 0 {
+		r.result.Warnings = slices.Insert(r.result.Warnings, 0, fmt.Sprintf("%d LLM requests were rejected; check the LLM configuration", r.rejected))
+	}
 }
 
 // transient counts a transient LLM failure and reports whether the scan
@@ -107,6 +118,7 @@ type emailWork struct {
 // extraction and the classifier run as routed.
 func (s *EmailService) processMessages(ctx context.Context, userID string, account LedgerEmailAccount, msgs []emailMessage, result *LedgerEmailScanResult) error {
 	run := &emailScanRun{userID: userID, account: account, result: result}
+	defer run.warnRejected()
 	if s.classifier != nil && s.drafts != nil {
 		targets, err := s.classifier.EnabledTargets(ctx, userID)
 		if err != nil {
@@ -297,22 +309,24 @@ func (s *EmailService) route(ctx context.Context, run *emailScanRun, batch []*em
 // error is fatal for the scan.
 func (s *EmailService) processMessage(ctx context.Context, run *emailScanRun, w *emailWork) error {
 	userID, account, result := run.userID, run.account, run.result
+	// Skipped counts messages: one whose sides both fail is still one
+	skipped := result.Skipped
+	defer func() { result.Skipped = min(result.Skipped, skipped+1) }()
 	parsed, err := w.Load()
 	switch {
 	case errors.Is(err, errMessageTooLarge):
 		warn(result, w.Label, "message is too large")
 		return s.store.MarkLedgerEmailsSeen(ctx, userID, account.ID, EmailSeenTooLarge, w.Key)
 	case errors.Is(err, errIMAPRejected):
-		return s.handleRejectedFetch(ctx, userID, account.ID, w.emailMessage, "could not read message", result)
+		return s.handleUnreadable(ctx, userID, account.ID, w.emailMessage, "could not read message", result)
 	case errors.Is(err, errMessageParse):
-		warn(result, w.Label, "could not parse message")
-		return nil
+		return s.handleFailedExtraction(ctx, run, w.emailMessage, EmailSeenUnreadable, "could not parse message")
 	case err != nil:
 		// An I/O error leaves the IMAP connection unusable.
 		return imapError(err)
 	}
 	if w.open.Order {
-		if err := s.processOrder(ctx, userID, account, w.emailMessage, parsed, result); err != nil {
+		if err := s.processOrder(ctx, run, w.emailMessage, parsed); err != nil {
 			return err
 		}
 	}
@@ -323,7 +337,8 @@ func (s *EmailService) processMessage(ctx context.Context, run *emailScanRun, w 
 }
 
 // processOrder is the order side of a loaded message.
-func (s *EmailService) processOrder(ctx context.Context, userID string, account LedgerEmailAccount, m emailMessage, parsed ParsedEmail, result *LedgerEmailScanResult) error {
+func (s *EmailService) processOrder(ctx context.Context, run *emailScanRun, m emailMessage, parsed ParsedEmail) error {
+	userID, account, result := run.userID, run.account, run.result
 	ext, err := s.extractOrder(ctx, parsed)
 	switch {
 	case errors.Is(err, llm.ErrDisabled):
@@ -343,10 +358,14 @@ func (s *EmailService) processOrder(ctx context.Context, userID string, account 
 		return errTransientLLM
 	case err != nil && isUnusableLLMOutput(err):
 		s.logger.Warn("email extraction failed", "message", m.Label, "class", "unusable")
-		return s.handleFailedExtraction(ctx, userID, account, m, "LLM output was unusable", result)
+		return s.handleFailedExtraction(ctx, run, m, EmailSeenUnusable, "LLM output was unusable")
 	case err != nil:
+		// not counted against the message: a wrong model name rejects every
+		// request, and the messages must still be there once it is fixed
 		warn(result, m.Label, "LLM request was rejected")
 		s.logger.Warn("email extraction failed", "message", m.Label, "class", "rejected")
+		result.Skipped++
+		run.rejected++
 		return nil
 	}
 	if !ext.IsOrder {
@@ -355,7 +374,7 @@ func (s *EmailService) processOrder(ctx context.Context, userID string, account 
 	extracted, err := validateExtraction(ext, parsed.Date)
 	if err != nil {
 		s.logger.Warn("email extraction failed", "message", m.Label, "class", "incomplete")
-		return s.handleFailedExtraction(ctx, userID, account, m, "extraction result was incomplete", result)
+		return s.handleFailedExtraction(ctx, run, m, EmailSeenUnusable, "extraction result was incomplete")
 	}
 	return s.storeOrder(ctx, userID, m, newScannedOrder(account.ID, m, parsed.Subject, extracted), result)
 }
@@ -413,12 +432,12 @@ func (s *EmailService) storeOrder(ctx context.Context, userID string, m emailMes
 }
 
 // maxFetchRejections is how often the server may refuse to deliver the same
-// message before it is ignored. Until then a refusal makes the scan
-// incomplete; afterwards a permanently unreadable message (corrupt, no
-// permission) cannot keep every scan incomplete.
+// message, or its headers may be unreadable, before it is ignored. Until then
+// a failure makes the scan incomplete; afterwards a permanently unreadable
+// message (corrupt, no permission) cannot keep every scan incomplete.
 const maxFetchRejections = 3
 
-func (s *EmailService) handleRejectedFetch(ctx context.Context, userID string, accountID uuid.UUID, m emailMessage, reason string, result *LedgerEmailScanResult) error {
+func (s *EmailService) handleUnreadable(ctx context.Context, userID string, accountID uuid.UUID, m emailMessage, reason string, result *LedgerEmailScanResult) error {
 	count, err := s.store.RecordLedgerEmailRejection(ctx, userID, accountID, m.Key)
 	if err != nil {
 		return err
@@ -433,21 +452,24 @@ func (s *EmailService) handleRejectedFetch(ctx context.Context, userID string, a
 }
 
 // defaultMaxExtractionFailures is how often the model may give no usable
-// answer for the same message before it is ignored.
+// answer for the same message, or its body may be unparseable, before it is
+// ignored.
 const defaultMaxExtractionFailures = 3
 
-// handleFailedExtraction counts an answer that is unusable for this message.
-// Below the limit the message stays unmarked and is retried by the next scan.
-func (s *EmailService) handleFailedExtraction(ctx context.Context, userID string, account LedgerEmailAccount, m emailMessage, reason string, result *LedgerEmailScanResult) error {
-	count, err := s.store.RecordLedgerEmailExtractionFailure(ctx, userID, account.ID, m.Key)
+// handleFailedExtraction counts a message that cannot be parsed or whose
+// answer is unusable. Below the limit it is skipped, so the next scan retries
+// it; at the limit it gets the marker and no longer holds the lookback anchor.
+func (s *EmailService) handleFailedExtraction(ctx context.Context, run *emailScanRun, m emailMessage, marker, reason string) error {
+	count, err := s.store.RecordLedgerEmailExtractionFailure(ctx, run.userID, run.account.ID, m.Key)
 	if err != nil {
 		return err
 	}
 	if count >= s.maxExtractionFailures {
-		warn(result, m.Label, "message could not be extracted repeatedly and is ignored from now on")
-		return s.store.MarkLedgerEmailsSeen(ctx, userID, account.ID, EmailSeenUnusable, m.Key)
+		warn(run.result, m.Label, "message could not be extracted repeatedly and is ignored from now on")
+		return s.store.MarkLedgerEmailsSeen(ctx, run.userID, run.account.ID, marker, m.Key)
 	}
-	warn(result, m.Label, reason)
+	warn(run.result, m.Label, reason)
+	run.result.Skipped++
 	return nil
 }
 

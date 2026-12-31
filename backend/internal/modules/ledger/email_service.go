@@ -239,8 +239,8 @@ func (s *EmailService) scanSelected(ctx context.Context, client *imapClient, use
 		ignored: func(uidKey string) (bool, error) {
 			return s.store.HasLedgerEmailSeen(ctx, userID, account.ID, uidKey)
 		},
-		rejected: func(uidKey, label string) error {
-			return s.handleRejectedFetch(ctx, userID, account.ID, emailMessage{Key: uidKey, Label: label}, "could not read message headers", result)
+		unreadable: func(uidKey, label string) error {
+			return s.handleUnreadable(ctx, userID, account.ID, emailMessage{Key: uidKey, Label: label}, "could not read message headers", result)
 		},
 		warn: func(label, reason string) { warn(result, label, reason) },
 		fetched: func() {
@@ -292,11 +292,12 @@ func openMailbox(account LedgerEmailAccount, password, folder string, tlsConfig 
 // headerListing are the scan-specific steps of listMessages. uidKey
 // ("uid:N") identifies a message before its headers are known.
 type headerListing struct {
-	// ignored reports a message whose headers the server keeps refusing.
+	// ignored reports a message whose headers could not be read repeatedly.
 	ignored func(uidKey string) (bool, error)
-	// rejected handles a header fetch the server answered with NO.
-	rejected func(uidKey, label string) error
-	warn     func(label, reason string)
+	// unreadable handles headers that the server refused to deliver or that
+	// cannot be parsed.
+	unreadable func(uidKey, label string) error
+	warn       func(label, reason string)
 	// fetched runs after each header that was read.
 	fetched func()
 }
@@ -326,7 +327,7 @@ func listMessages(ctx context.Context, client *imapClient, uids []uint32, h head
 			h.warn(label, "message is too large")
 			continue
 		case errors.Is(err, errIMAPRejected):
-			if err := h.rejected(uidKey, label); err != nil {
+			if err := h.unreadable(uidKey, label); err != nil {
 				return nil, err
 			}
 			continue
@@ -336,7 +337,9 @@ func listMessages(ctx context.Context, client *imapClient, uids []uint32, h head
 		h.fetched()
 		header, err := parseHeader(raw)
 		if err != nil {
-			h.warn(label, "could not read message headers")
+			if err := h.unreadable(uidKey, label); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		msgs = append(msgs, emailMessage{

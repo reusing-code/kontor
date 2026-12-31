@@ -115,8 +115,8 @@ func (s *Store) RecordLedgerEmailRejection(ctx context.Context, userID string, a
 	return s.incrementCounter(ctx, idxLedEmailRejectKey(userID, accountID, key))
 }
 
-// RecordLedgerEmailExtractionFailure counts how often the model gave no
-// usable answer for a message and returns the new count.
+// RecordLedgerEmailExtractionFailure counts how often a message could not be
+// parsed or the model gave no usable answer for it, and returns the new count.
 func (s *Store) RecordLedgerEmailExtractionFailure(ctx context.Context, userID string, accountID uuid.UUID, key string) (int, error) {
 	return s.incrementCounter(ctx, idxLedEmailExtractFailKey(userID, accountID, key))
 }

@@ -543,8 +543,8 @@
         "partial": "Letzter Lauf {{time}}: unvollständig",
         "failed": "Letzter Lauf {{time}}: fehlgeschlagen, {{error}}",
         "counts": "{{scanned}} E-Mails gelesen, {{created}} neue Bestellungen",
-        "skipped_one": "{{count}} E-Mail konnte noch nicht verarbeitet werden",
-        "skipped_other": "{{count}} E-Mails konnten noch nicht verarbeitet werden"
+        "skipped_one": "{{count}} E-Mail konnte nicht verarbeitet werden, neuer Versuch beim nächsten Lauf",
+        "skipped_other": "{{count}} E-Mails konnten nicht verarbeitet werden, neuer Versuch beim nächsten Lauf"
       },
       "scanProgress": "Scan läuft… {{scanned}} E-Mails gelesen, {{created}} neue Bestellungen",
       "scanFailed": "Der Scan ist fehlgeschlagen: {{error}}",

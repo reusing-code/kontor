@@ -73,8 +73,8 @@ func (s *Store) GetLedgerEmailRoute(_ context.Context, userID string, accountID 
 	return r, found, err
 }
 
-// closeLedgerEmailSides marks sides of a message as done; the route is
-// deleted once no side is open.
+// closeLedgerEmailSides marks sides of a message as done; the route and the
+// failure counter are deleted once no side is open.
 func closeLedgerEmailSides(txn *badger.Txn, userID string, accountID uuid.UUID, key string, done emailSides) error {
 	r, found, err := loadLedgerEmailRoute(txn, userID, accountID, key)
 	if err != nil || !found {
@@ -87,6 +87,9 @@ func closeLedgerEmailSides(txn *badger.Txn, userID string, accountID uuid.UUID, 
 		r.Open.Entry = false
 	}
 	if !r.Open.any() {
+		if err := deleteIfPresent(txn, idxLedEmailExtractFailKey(userID, accountID, key)); err != nil {
+			return err
+		}
 		return txn.Delete(idxLedEmailRouteKey(userID, accountID, key))
 	}
 	return storage.SetJSON(txn, idxLedEmailRouteKey(userID, accountID, key), r)

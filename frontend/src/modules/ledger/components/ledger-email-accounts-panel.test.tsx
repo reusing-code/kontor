@@ -79,7 +79,7 @@ describe("LedgerEmailAccountsPanel last scan", () => {
     const warnings = ["uid 1: a", "uid 2: b", "uid 3: c", "uid 4: d", "uid 5: e", "uid 6: f", "uid 7: g"]
     renderPanel([account], { ...finished, state: "partial", emailsScanned: 7, skipped: 7, warnings })
     expect(await screen.findByText(/: incomplete$/)).toBeInTheDocument()
-    expect(screen.getByText("7 emails read, 0 new orders • 7 emails could not be processed yet")).toBeInTheDocument()
+    expect(screen.getByText("7 emails read, 0 new orders • 7 emails could not be processed, retried on the next run")).toBeInTheDocument()
     expect(screen.getByText("The scan was incomplete; skipped emails are retried on the next scan.")).toBeInTheDocument()
     expect(screen.getByText("7 warnings during the scan")).toBeInTheDocument()
     expect(screen.getByText(/uid 5: e\s+… and 2 more/)).toBeInTheDocument()

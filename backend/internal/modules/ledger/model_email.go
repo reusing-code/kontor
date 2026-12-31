@@ -412,7 +412,8 @@ type LedgerEmailScanResult struct {
 	Orders        []LedgerEmailOrder `json:"orders,omitempty"`
 	Partial       bool               `json:"partial,omitempty"`
 	// Skipped counts messages that were left unprocessed for a reason that is
-	// worth retrying (transient LLM or IMAP failure).
+	// worth retrying: a transient LLM or IMAP failure, a rejected request, or
+	// a message that could not be read or extracted, below its limit.
 	Skipped int `json:"skipped,omitempty"`
 	// More: the folder has more matching messages than one scan lists; the
 	// next scan continues at cursor.

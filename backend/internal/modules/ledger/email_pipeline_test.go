@@ -402,7 +402,7 @@ func TestPipeline_InvalidOutputWarnsAndIsRetried(t *testing.T) {
 			if err != nil {
 				t.Fatalf("scan: %v", err)
 			}
-			if len(result.Warnings) != 1 || !strings.HasPrefix(result.Warnings[0], g.fixture+": ") || result.OrdersNew != 0 || len(p.orders(t)) != 0 {
+			if n := len(result.Warnings); n == 0 || !strings.HasPrefix(result.Warnings[n-1], g.fixture+": ") || result.Skipped != 1 || result.OrdersNew != 0 || len(p.orders(t)) != 0 {
 				t.Fatalf("result = %+v", result)
 			}
 			if p.seen(t, key) {
@@ -925,7 +925,7 @@ func TestScanHandler_ScanResultDoesNotRevertAccountEditsMadeDuringTheScan(t *tes
 	}
 }
 
-func TestPipeline_SkippedCountsOnlyRetryWorthyFailures(t *testing.T) {
+func TestPipeline_SkippedCountsEveryFailureThatIsRetried(t *testing.T) {
 	g := goldenOrders[0]
 	ok := llmtest.JSON(g.extraction())
 	tests := []struct {
@@ -934,8 +934,10 @@ func TestPipeline_SkippedCountsOnlyRetryWorthyFailures(t *testing.T) {
 		wantSkipped int
 	}{
 		{"transient failure", []llmtest.Response{llmtest.Error(&llm.APIError{StatusCode: 503})}, 1},
-		{"unusable output", []llmtest.Response{llmtest.Error(llm.ErrInvalidOutput)}, 0},
-		{"incomplete extraction", []llmtest.Response{llmtest.JSON(emailOrderExtraction{IsOrder: true})}, 0},
+		{"unusable output", []llmtest.Response{llmtest.Error(llm.ErrInvalidOutput)}, 1},
+		{"incomplete extraction", []llmtest.Response{llmtest.JSON(emailOrderExtraction{IsOrder: true})}, 1},
+		{"rejected request", []llmtest.Response{llmtest.Error(&llm.APIError{StatusCode: 422})}, 1},
+		{"not an order", []llmtest.Response{llmtest.JSON(emailOrderExtraction{IsOrder: false})}, 0},
 		{"success", []llmtest.Response{ok}, 0},
 	}
 	for _, tt := range tests {
@@ -960,7 +962,7 @@ func TestPipeline_LoadFailuresAreSkippedOrFatalDependingOnTheCause(t *testing.T)
 		t.Errorf("rejected fetch: skipped = %d, err = %v", result.Skipped, err)
 	}
 	result, err = p.process(context.Background(), load(errMessageParse))
-	if err != nil || result.Skipped != 0 || len(result.Warnings) != 1 {
+	if err != nil || result.Skipped != 1 || len(result.Warnings) != 1 {
 		t.Errorf("parse failure: skipped = %d, warnings = %v, err = %v", result.Skipped, result.Warnings, err)
 	}
 	result, err = p.process(context.Background(), load(errors.New("reading message literal: EOF")))
@@ -1080,11 +1082,12 @@ func TestPipeline_RepeatedlyUnusableMessageIsGivenUpOn(t *testing.T) {
 				if err != nil {
 					t.Fatalf("scan %d: %v", scan, err)
 				}
-				if len(result.Warnings) != 1 || result.Skipped != 0 || result.Partial {
+				last := scan == defaultMaxExtractionFailures
+				if len(result.Warnings) != 1 || result.Partial || result.Complete() != last {
 					t.Fatalf("scan %d: result = %+v", scan, result)
 				}
 				givenUp := strings.Contains(result.Warnings[0], "ignored from now on")
-				if last := scan == defaultMaxExtractionFailures; givenUp != last || p.seen(t, msg.Key) != last {
+				if givenUp != last || p.seen(t, msg.Key) != last {
 					t.Fatalf("scan %d: warnings = %v, seen = %v", scan, result.Warnings, p.seen(t, msg.Key))
 				}
 			}
@@ -1154,16 +1157,16 @@ func TestPipeline_SuccessBeforeTheLimitCreatesTheOrderAndClearsTheCounter(t *tes
 
 func TestPipeline_TransientAndRejectedRequestsDoNotCountAsExtractionFailures(t *testing.T) {
 	tests := []struct {
-		name        string
-		answer      llmtest.Response
-		wantSkipped int
+		name         string
+		answer       llmtest.Response
+		wantWarnings int
 	}{
 		{"server error", llmtest.Error(&llm.APIError{StatusCode: 503}), 1},
 		{"rate limit", llmtest.Error(&llm.APIError{StatusCode: 429}), 1},
 		{"timeout", llmtest.Error(context.DeadlineExceeded), 1},
 		{"network", llmtest.Error(errors.New("connection refused")), 1},
-		{"bad request", llmtest.Error(&llm.APIError{StatusCode: 400}), 0},
-		{"unknown model", llmtest.Error(&llm.APIError{StatusCode: 404}), 0},
+		{"bad request", llmtest.Error(&llm.APIError{StatusCode: 400}), 2},
+		{"unknown model", llmtest.Error(&llm.APIError{StatusCode: 404}), 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1174,7 +1177,7 @@ func TestPipeline_TransientAndRejectedRequestsDoNotCountAsExtractionFailures(t *
 			for scan := 1; scan <= scans; scan++ {
 				p.fake.Push(tt.answer)
 				result, err := p.process(context.Background(), msg)
-				if err != nil || result.Skipped != tt.wantSkipped || len(result.Warnings) != 1 {
+				if err != nil || result.Skipped != 1 || len(result.Warnings) != tt.wantWarnings {
 					t.Fatalf("scan %d: result = %+v, err = %v", scan, result, err)
 				}
 			}
