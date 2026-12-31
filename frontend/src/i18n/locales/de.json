@@ -401,6 +401,10 @@
     "totalRows": "Zeilen gesamt",
     "newRows": "Neue Zeilen",
     "duplicateRows": "Doppelte Zeilen",
+    "previewRows": {
+      "shown": "{{shown}} von {{total}} Zeilen angezeigt",
+      "more": "{{rows}} weitere anzeigen"
+    },
     "importedRows": "Importierte Zeilen",
     "warnings": "Warnungen",
     "date": "Buchungsdatum",

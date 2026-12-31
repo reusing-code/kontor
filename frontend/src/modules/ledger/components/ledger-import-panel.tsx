@@ -41,7 +41,7 @@ export function LedgerImportPanel({ accounts }: LedgerImportPanelProps) {
 
             {flow.unresolvedAccount && <LedgerImportAccountSection flow={flow} accounts={accounts} />}
 
-            <LedgerImportPreviewTable transactions={preview.transactions} />
+            <LedgerImportPreviewTable key={preview.previewId} transactions={preview.transactions} />
 
             <div className="flex flex-wrap justify-end gap-2">
               <Button type="button" variant="outline" onClick={flow.resetFlow}>

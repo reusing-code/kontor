@@ -201,6 +201,23 @@ describe("LedgerImportPanel", () => {
     ])
   })
 
+  it("commits the whole preview although only its first rows are shown", async () => {
+    const [row] = preview().transactions
+    const transactions = Array.from({ length: 450 }, (_, i) => ({ ...row, fingerprint: `fp-${i}` }))
+    const api = mockLedger({
+      "POST /ledger/imports/preview": preview({ accountId: "acc-giro", transactions, totalRows: 450, newRows: 450, duplicateRows: 0 }),
+      "POST /ledger/imports/prev-1/commit": { ...committed, importedRows: 450 },
+    })
+    const { user, previewFile } = renderPanel([giro])
+
+    await previewFile()
+    expect(await screen.findByText("Showing 200 of 450 rows")).toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: "Commit import" }))
+
+    await screen.findByText("Imported 450 transaction(s).")
+    expect(api.callsTo("POST", "/ledger/imports/prev-1/commit").map((c) => c.body)).toEqual([{ accountId: "acc-giro" }])
+  })
+
   it("asks for a new account right away when there is none yet", async () => {
     mockLedger({ "POST /ledger/imports/preview": preview() })
     const { previewFile } = renderPanel([])

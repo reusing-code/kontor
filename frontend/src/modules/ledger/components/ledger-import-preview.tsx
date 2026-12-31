@@ -1,8 +1,10 @@
+import { useState } from "react"
 import { formatDate, formatMinor } from "@/lib/format"
 import { useTranslation } from "react-i18next"
 import { formatSourceType } from "@/modules/ledger/lib/ledger-utils"
 import type { LedgerPreviewResult } from "@/modules/ledger/types"
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import {
   Table,
   TableBody,
@@ -65,46 +67,66 @@ export function LedgerImportPreviewSummary({ preview, accountId, accountName }: 
   )
 }
 
+// A file can hold years of transactions; the rows are rendered in steps.
+const previewRowLimit = 200
+
+// Mount it with the preview's ID as key, so another file starts at the first
+// step again.
 export function LedgerImportPreviewTable({ transactions }: { transactions: LedgerPreviewResult["transactions"] }) {
   const { t } = useTranslation()
+  const [limit, setLimit] = useState(previewRowLimit)
+  const shown = transactions.slice(0, limit)
+  const hidden = transactions.length - shown.length
 
   return (
-    <div className="overflow-x-auto rounded-md border">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t("ledger.date")}</TableHead>
-            <TableHead>{t("ledger.valueDate")}</TableHead>
-            <TableHead>{t("ledger.amount")}</TableHead>
-            <TableHead>{t("ledger.counterparty")}</TableHead>
-            <TableHead>{t("ledger.purpose")}</TableHead>
-            <TableHead>{t("ledger.category")}</TableHead>
-            <TableHead>{t("ledger.status")}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {transactions.map((txn) => (
-            <TableRow key={txn.fingerprint}>
-              <TableCell>{formatDate(txn.row.bookingDate)}</TableCell>
-              <TableCell>{txn.row.valueDate ? formatDate(txn.row.valueDate) : "-"}</TableCell>
-              <TableCell className={txn.row.amountMinor < 0 ? "text-destructive" : "text-emerald-600"}>
-                {formatMinor(txn.row.amountMinor, txn.row.currency)}
-              </TableCell>
-              <TableCell>{txn.row.counterpartyName || "-"}</TableCell>
-              <TableCell className="max-w-[24rem] truncate">{txn.row.purpose || "-"}</TableCell>
-              <TableCell>{txn.suggestedCategoryName || t("ledger.noCategory")}</TableCell>
-              <TableCell>
-                <div className="flex flex-wrap gap-2">
-                  <Badge variant={txn.isDuplicate ? "secondary" : "default"}>
-                    {txn.isDuplicate ? t("ledger.duplicate") : t("ledger.new")}
-                  </Badge>
-                  <Badge variant="outline">{t(`ledger.categorizationSource.${txn.categorizationSource}`)}</Badge>
-                </div>
-              </TableCell>
+    <div className="space-y-2">
+      <div className="overflow-x-auto rounded-md border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{t("ledger.date")}</TableHead>
+              <TableHead>{t("ledger.valueDate")}</TableHead>
+              <TableHead>{t("ledger.amount")}</TableHead>
+              <TableHead>{t("ledger.counterparty")}</TableHead>
+              <TableHead>{t("ledger.purpose")}</TableHead>
+              <TableHead>{t("ledger.category")}</TableHead>
+              <TableHead>{t("ledger.status")}</TableHead>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {shown.map((txn) => (
+              <TableRow key={txn.fingerprint}>
+                <TableCell>{formatDate(txn.row.bookingDate)}</TableCell>
+                <TableCell>{txn.row.valueDate ? formatDate(txn.row.valueDate) : "-"}</TableCell>
+                <TableCell className={txn.row.amountMinor < 0 ? "text-destructive" : "text-emerald-600"}>
+                  {formatMinor(txn.row.amountMinor, txn.row.currency)}
+                </TableCell>
+                <TableCell>{txn.row.counterpartyName || "-"}</TableCell>
+                <TableCell className="max-w-[24rem] truncate">{txn.row.purpose || "-"}</TableCell>
+                <TableCell>{txn.suggestedCategoryName || t("ledger.noCategory")}</TableCell>
+                <TableCell>
+                  <div className="flex flex-wrap gap-2">
+                    <Badge variant={txn.isDuplicate ? "secondary" : "default"}>
+                      {txn.isDuplicate ? t("ledger.duplicate") : t("ledger.new")}
+                    </Badge>
+                    <Badge variant="outline">{t(`ledger.categorizationSource.${txn.categorizationSource}`)}</Badge>
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+      {transactions.length > previewRowLimit && (
+        <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
+          <output>{t("ledger.previewRows.shown", { shown: shown.length, total: transactions.length })}</output>
+          {hidden > 0 && (
+            <Button type="button" variant="outline" size="sm" onClick={() => setLimit(limit + previewRowLimit)}>
+              {t("ledger.previewRows.more", { rows: Math.min(previewRowLimit, hidden) })}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   )
 }

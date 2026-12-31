@@ -401,6 +401,10 @@
     "totalRows": "Total rows",
     "newRows": "New rows",
     "duplicateRows": "Duplicate rows",
+    "previewRows": {
+      "shown": "Showing {{shown}} of {{total}} rows",
+      "more": "Show {{rows}} more"
+    },
     "importedRows": "Imported rows",
     "warnings": "Warnings",
     "date": "Booking date",
