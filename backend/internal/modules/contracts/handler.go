@@ -3,6 +3,7 @@ package contracts
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,12 +13,9 @@ import (
 )
 
 func (h *Handler) ListContracts(w http.ResponseWriter, r *http.Request) {
-	contracts, err := h.store.List(r.Context(), middleware.GetUserID(r.Context()))
-	if err != nil {
-		httputil.StoreError(h.logger, w, err)
-		return
-	}
-	httputil.WriteJSON(h.logger, w, http.StatusOK, newContractViews(contracts))
+	h.writeContractPage(w, r, func() ([]Contract, error) {
+		return h.store.List(r.Context(), middleware.GetUserID(r.Context()))
+	})
 }
 
 func (h *Handler) ListContractsByCategory(w http.ResponseWriter, r *http.Request) {
@@ -25,13 +23,29 @@ func (h *Handler) ListContractsByCategory(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
+	h.writeContractPage(w, r, func() ([]Contract, error) {
+		return h.store.ListByCategory(r.Context(), middleware.GetUserID(r.Context()), catID)
+	})
+}
 
-	contracts, err := h.store.ListByCategory(r.Context(), middleware.GetUserID(r.Context()), catID)
+// writeContractPage answers a contract list with the requested page, sorted
+// by name.
+func (h *Handler) writeContractPage(w http.ResponseWriter, r *http.Request, list func() ([]Contract, error)) {
+	req, err := httputil.PageQuery(r.URL.Query())
+	if err != nil {
+		httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
+		return
+	}
+	contracts, err := list()
 	if err != nil {
 		httputil.StoreError(h.logger, w, err)
 		return
 	}
-	httputil.WriteJSON(h.logger, w, http.StatusOK, newContractViews(contracts))
+	slices.SortFunc(contracts, compareContracts)
+	page := httputil.PageOf(contracts, req)
+	httputil.WriteJSON(h.logger, w, http.StatusOK, httputil.Page[contractView]{
+		Items: newContractViews(page.Items), Offset: page.Offset, Total: page.Total,
+	})
 }
 
 func (h *Handler) CreateContractInCategory(w http.ResponseWriter, r *http.Request) {

@@ -1,5 +1,5 @@
 import type { Vehicle, VehicleFormData, CostEntry, CostEntryFormData, VehicleSummary } from "@/modules/auto/types"
-import { del, get, post, postForm, put } from "@/lib/api"
+import { del, get, getAll, post, postForm, put } from "@/lib/api"
 import { itemImportForm, type ItemImportResult } from "@/lib/item-import"
 
 export async function getAllVehicles(): Promise<Vehicle[]> {
@@ -27,7 +27,7 @@ export async function getVehicleSummary(id: string): Promise<VehicleSummary> {
 }
 
 export async function getCostEntries(vehicleId: string): Promise<CostEntry[]> {
-  return get<CostEntry[]>(`/vehicles/${vehicleId}/costs`)
+  return getAll<CostEntry>(`/vehicles/${vehicleId}/costs`)
 }
 
 export async function getAllCostEntries(): Promise<CostEntry[]> {

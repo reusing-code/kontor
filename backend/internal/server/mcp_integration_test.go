@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/reusing-code/kontor/backend/internal/config"
+	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/modules/ledger"
 	"github.com/reusing-code/kontor/backend/internal/paperless/paperlesstest"
 	"github.com/reusing-code/kontor/backend/internal/pat"
@@ -584,21 +585,21 @@ func TestMCPBackfillCreatesDraftsOnly(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("drafts = %d %s", status, body)
 	}
-	var list []struct {
+	var list httputil.Page[struct {
 		ID         string `json:"id"`
 		TargetType string `json:"targetType"`
 		Status     string `json:"status"`
 		Source     struct {
 			Kind string `json:"kind"`
 		} `json:"source"`
-	}
+	}]
 	if err := json.Unmarshal([]byte(body), &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != len(drafted) {
-		t.Fatalf("%d drafts visible, created %d: %s", len(list), len(drafted), body)
+	if len(list.Items) != len(drafted) {
+		t.Fatalf("%d drafts visible, created %d: %s", len(list.Items), len(drafted), body)
 	}
-	for _, d := range list {
+	for _, d := range list.Items {
 		if drafted[d.TargetType] != d.ID || d.Status != "pending" || d.Source.Kind != "mcp" {
 			t.Errorf("unexpected draft %+v", d)
 		}
@@ -608,13 +609,9 @@ func TestMCPBackfillCreatesDraftsOnly(t *testing.T) {
 	}
 
 	// nothing but the user's own vehicle exists: the drafts created no entity
-	for path, want := range map[string]string{
-		"/api/v1/contracts":                         "[]",
-		"/api/v1/purchases":                         "[]",
-		"/api/v1/vehicles/" + vehicle.ID + "/costs": "[]",
-	} {
-		if status, body := a.request(t, "GET", path, jwt, ""); status != 200 || strings.TrimSpace(body) != want {
-			t.Errorf("%s = %d %s, want %s", path, status, body, want)
+	for _, path := range []string{"/api/v1/contracts", "/api/v1/purchases", "/api/v1/vehicles/" + vehicle.ID + "/costs"} {
+		if status, body := a.request(t, "GET", path, jwt, ""); status != 200 || strings.TrimSpace(body) != `{"items":[],"offset":0,"total":0}` {
+			t.Errorf("%s = %d %s, want an empty page", path, status, body)
 		}
 	}
 	if _, body := a.request(t, "GET", "/api/v1/vehicles", jwt, ""); strings.Contains(body, "Polo") {
@@ -875,8 +872,8 @@ func TestMCPConcurrentSameKeyCreatesOneDraft(t *testing.T) {
 		t.Fatalf("%d calls created a draft, want exactly 1 (ids=%v errs=%v)", created, ids, errs)
 	}
 	status, body := a.request(t, "GET", "/api/v1/drafts", jwt, "")
-	var list []json.RawMessage
-	if status != 200 || json.Unmarshal([]byte(body), &list) != nil || len(list) != 1 {
+	var list httputil.Page[json.RawMessage]
+	if status != 200 || json.Unmarshal([]byte(body), &list) != nil || list.Total != 1 {
 		t.Fatalf("drafts = %d %s", status, body)
 	}
 }
@@ -905,8 +902,8 @@ func TestMCPInvalidDraftInputIsRejectedBeforeCreation(t *testing.T) {
 		})
 	}
 	status, body := a.request(t, "GET", "/api/v1/drafts?status=all", jwt, "")
-	var stored []json.RawMessage
-	if err := json.Unmarshal([]byte(body), &stored); status != 200 || err != nil || len(stored) != 0 {
+	var stored httputil.Page[json.RawMessage]
+	if err := json.Unmarshal([]byte(body), &stored); status != 200 || err != nil || stored.Total != 0 {
 		t.Fatalf("invalid input created drafts: %d %v %s", status, err, body)
 	}
 }

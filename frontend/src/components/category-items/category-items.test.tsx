@@ -5,7 +5,7 @@ import { CategoryItemsPage } from "@/components/category-items/category-items-pa
 import { CategorySidebarSection } from "@/components/category-items/category-sidebar-section"
 import { contractItems } from "@/modules/contracts/config/category-items"
 import { purchaseItems } from "@/modules/purchases/config/category-items"
-import { mockApi } from "@/test/api-mock"
+import { mockApi, pageOf } from "@/test/api-mock"
 import { renderWithProviders } from "@/test/render"
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -51,7 +51,7 @@ describe("CategoryItemsPage", () => {
   it.each(cases)("lists, creates and deletes $kind", async (c) => {
     const api = mockApi({
       [`GET /modules/${c.kind}/categories/${categoryId}`]: category,
-      [`GET /categories/${categoryId}/${c.kind}`]: [c.item],
+      [`GET /categories/${categoryId}/${c.kind}?limit=all`]: pageOf([c.item]),
       [`POST /categories/${categoryId}/${c.kind}`]: (call: { body: object }) => ({ ...base, id: "new", ...call.body }),
       [`DELETE /${c.kind}/${itemId}`]: undefined,
     })
@@ -69,7 +69,7 @@ describe("CategoryItemsPage", () => {
     const creates = api.callsTo("POST", `/categories/${categoryId}/${c.kind}`)
     expect(creates).toHaveLength(1)
     expect(creates[0].body).toMatchObject(c.created)
-    await waitFor(() => expect(api.callsTo("GET", `/categories/${categoryId}/${c.kind}`)).toHaveLength(2))
+    await waitFor(() => expect(api.callsTo("GET", `/categories/${categoryId}/${c.kind}?limit=all`)).toHaveLength(2))
 
     const row = link.closest("tr")!
     expect(within(row).getByRole("link", { name: c.iconLink.name })).toHaveAttribute("href", c.iconLink.href)

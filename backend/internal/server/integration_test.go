@@ -14,6 +14,7 @@ import (
 	"github.com/reusing-code/kontor/backend/internal/drafts"
 	"github.com/reusing-code/kontor/backend/internal/extraction"
 	"github.com/reusing-code/kontor/backend/internal/fx"
+	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/llm"
 	"github.com/reusing-code/kontor/backend/internal/middleware"
 	"github.com/reusing-code/kontor/backend/internal/module"
@@ -207,7 +208,7 @@ func TestIntegration_FullCRUDFlow(t *testing.T) {
 	// List contracts for category
 	resp = doJSON(t, "GET", base+"/api/v1/categories/"+cat.ID.String()+"/contracts", nil)
 	expectStatus(t, resp, 200)
-	cons := decode[[]contracts.Contract](t, resp)
+	cons := decode[httputil.Page[contracts.Contract]](t, resp).Items
 	if len(cons) != 1 {
 		t.Fatalf("expected 1 contract, got %d", len(cons))
 	}
@@ -215,7 +216,7 @@ func TestIntegration_FullCRUDFlow(t *testing.T) {
 	// List all contracts
 	resp = doJSON(t, "GET", base+"/api/v1/contracts", nil)
 	expectStatus(t, resp, 200)
-	allCons := decode[[]contracts.Contract](t, resp)
+	allCons := decode[httputil.Page[contracts.Contract]](t, resp).Items
 	if len(allCons) != 1 {
 		t.Fatalf("expected 1 contract, got %d", len(allCons))
 	}
@@ -462,7 +463,7 @@ func TestIntegration_PurchaseCRUDFlow(t *testing.T) {
 	// List purchases for category
 	resp = doJSON(t, "GET", base+"/api/v1/categories/"+cat.ID.String()+"/purchases", nil)
 	expectStatus(t, resp, 200)
-	purs := decode[[]purchases.Purchase](t, resp)
+	purs := decode[httputil.Page[purchases.Purchase]](t, resp).Items
 	if len(purs) != 1 {
 		t.Fatalf("expected 1 purchase, got %d", len(purs))
 	}
@@ -470,7 +471,7 @@ func TestIntegration_PurchaseCRUDFlow(t *testing.T) {
 	// List all purchases
 	resp = doJSON(t, "GET", base+"/api/v1/purchases", nil)
 	expectStatus(t, resp, 200)
-	allPurs := decode[[]purchases.Purchase](t, resp)
+	allPurs := decode[httputil.Page[purchases.Purchase]](t, resp).Items
 	if len(allPurs) != 1 {
 		t.Fatalf("expected 1 purchase, got %d", len(allPurs))
 	}

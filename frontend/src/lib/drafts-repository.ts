@@ -1,4 +1,4 @@
-import { get, post, put } from "@/lib/api"
+import { get, getAll, post, put } from "@/lib/api"
 import type {
   Draft,
   DraftBatchResponse,
@@ -10,7 +10,7 @@ import type {
 } from "@/types/drafts"
 
 export async function listDrafts(status: DraftStatus | "all" = "pending"): Promise<Draft[]> {
-  return get<Draft[]>(`/drafts?status=${status}`)
+  return getAll<Draft>(`/drafts?status=${status}`)
 }
 
 export async function getDraftSummary(): Promise<DraftSummary> {

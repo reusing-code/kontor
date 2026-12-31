@@ -1,14 +1,14 @@
 import type { Contract, ContractFormData } from "@/modules/contracts/types"
 import type { Summary } from "@/modules/contracts/types"
-import { del, get, post, postForm, put } from "@/lib/api"
+import { del, get, getAll, post, postForm, put } from "@/lib/api"
 import { itemImportForm, type ItemImportResult } from "@/lib/item-import"
 
 export async function getAllContracts(): Promise<Contract[]> {
-  return get<Contract[]>("/contracts")
+  return getAll<Contract>("/contracts")
 }
 
 export async function getContractsByCategory(categoryId: string): Promise<Contract[]> {
-  return get<Contract[]>(`/categories/${categoryId}/contracts`)
+  return getAll<Contract>(`/categories/${categoryId}/contracts`)
 }
 
 export async function getContractById(id: string): Promise<Contract> {

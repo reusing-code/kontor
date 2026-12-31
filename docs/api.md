@@ -42,14 +42,14 @@ Lists marked *paged* take `limit` (default 100, at most 500; a larger value is r
 |--------|------|-------------|
 | GET/POST | `/modules/{module}/categories` | List / create categories (module: `contracts` or `purchases`) |
 | GET/PUT/DELETE | `/modules/{module}/categories/{id}` | Category CRUD (cascade deletes items) |
-| GET/POST | `/categories/{id}/contracts` | Contracts in category |
-| GET | `/contracts` | List all contracts |
+| GET/POST | `/categories/{id}/contracts` | List ([paged](#paging), by name) / create contracts in a category |
+| GET | `/contracts` | List all contracts ([paged](#paging), by name) |
 | GET/PUT/DELETE | `/contracts/{id}` | Contract CRUD |
 | PUT | `/contracts/{id}/category` | Move to another category (`{categoryId}`); returns the contract with a new `updatedAt` and its links, documents and source email unchanged. 404 for an unknown contract, 400 for an unknown category or one of the purchases module; the current category is a no-op that changes nothing |
 | GET | `/contracts/upcoming-renewals` | Renewals by date |
 | POST | `/contracts/import` | Batch JSON import (see [item imports](#item-imports), format in `contract-import-spec.txt`) |
-| GET/POST | `/categories/{id}/purchases` | Purchases in category |
-| GET | `/purchases` | List all purchases |
+| GET/POST | `/categories/{id}/purchases` | List ([paged](#paging), newest purchase date first) / create purchases in a category |
+| GET | `/purchases` | List all purchases ([paged](#paging), newest purchase date first, undated ones last) |
 | GET/PUT/DELETE | `/purchases/{id}` | Purchase CRUD |
 | PUT | `/purchases/{id}/category` | Move to another category, like the contract move |
 | POST | `/purchases/import` | Batch JSON import (see [item imports](#item-imports), format in `purchase-import-spec.txt`) |
@@ -63,9 +63,9 @@ Lists marked *paged* take `limit` (default 100, at most 500; a larger value is r
 | GET/POST | `/vehicles` | List / create vehicles |
 | GET/PUT/DELETE | `/vehicles/{id}` | Vehicle CRUD |
 | GET | `/vehicles/{id}/summary` | Vehicle cost summary + projection |
-| GET/POST | `/vehicles/{id}/costs` | List / create cost entries |
+| GET/POST | `/vehicles/{id}/costs` | List ([paged](#paging), newest date first) / create cost entries |
 | POST | `/vehicles/{id}/costs/import` | Batch JSON import of cost entries into the vehicle (see [item imports](#item-imports), format in `cost-import-spec.txt`); 404 for an unknown vehicle |
-| GET | `/costs` | Cost entries of all vehicles as a plain array, newest date first (ties by ID); `[]` when there are none |
+| GET | `/costs` | Cost entries of all vehicles as a plain array (not paged), newest date first (ties by ID); `[]` when there are none |
 | GET/PUT/DELETE | `/costs/{id}` | Cost entry CRUD |
 
 ### Item imports
@@ -170,7 +170,7 @@ Internal transfers are protected from accidental category assignment. To recateg
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/drafts` | List drafts (`?status=pending` default, `accepted`, `rejected`, `all`; accepted and rejected drafts are deleted `DRAFTS_RETENTION` after the decision, 90 days by default) |
+| GET | `/drafts` | List drafts, newest first ([paged](#paging); `?status=pending` default, `accepted`, `rejected`, `all`; accepted and rejected drafts are deleted `DRAFTS_RETENTION` after the decision, 90 days by default) |
 | GET | `/drafts/summary` | Number of pending and of all drafts (`{pending, total}`) |
 | GET/PUT | `/drafts/{id}` | Get / edit a pending draft (type, target, input) |
 | POST | `/drafts/{id}/accept` | Accept a draft after creating its entity yourself (links the source); the web UI saves the draft with `PUT` and uses `accept-batch` instead |

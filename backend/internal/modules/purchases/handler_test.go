@@ -249,3 +249,48 @@ func TestMovePurchase_Errors(t *testing.T) {
 		t.Errorf("category after failed moves = %s", got.CategoryID)
 	}
 }
+
+func TestListPurchases_Pages(t *testing.T) {
+	env := newHandlerEnv(t)
+	cat, other := makeCategory("Cat"), makeCategory("Other")
+	mustCreateCategory(t, env.mod.categories, cat)
+	mustCreateCategory(t, env.mod.categories, other)
+	add := func(categoryID uuid.UUID, id, name, date string) {
+		p := makePurchase(categoryID, name)
+		p.ID, p.PurchaseDate = uuid.MustParse(id), date
+		mustCreatePurchase(t, env.mod.store, p)
+	}
+	add(cat.ID, "10000000-0000-4000-8000-000000000001", "undated", "")
+	add(cat.ID, "30000000-0000-4000-8000-000000000003", "second same day", "2026-03-01")
+	add(cat.ID, "20000000-0000-4000-8000-000000000002", "first same day", "2026-03-01")
+	add(other.ID, "40000000-0000-4000-8000-000000000004", "newest", "2026-04-01")
+
+	byCategory := "/api/v1/categories/" + cat.ID.String() + "/purchases"
+	for _, tt := range []struct {
+		path   string
+		want   []string
+		offset int
+		total  int
+	}{
+		{"/api/v1/purchases?limit=2", []string{"newest", "first same day"}, 0, 4},
+		{"/api/v1/purchases?limit=2&offset=2", []string{"second same day", "undated"}, 2, 4},
+		{"/api/v1/purchases?limit=all", []string{"newest", "first same day", "second same day", "undated"}, 0, 4},
+		{byCategory + "?limit=2", []string{"first same day", "second same day"}, 0, 3},
+		{byCategory + "?limit=2&offset=2", []string{"undated"}, 2, 3},
+		{byCategory + "?offset=9", []string{}, 3, 3},
+	} {
+		page := decode[httputil.Page[Purchase]](t, env.serve(t, httptest.NewRequest(http.MethodGet, tt.path, nil)).Body)
+		names := make([]string, len(page.Items))
+		for i, p := range page.Items {
+			names[i] = p.ItemName
+		}
+		if page.Items == nil || !slices.Equal(names, tt.want) || page.Offset != tt.offset || page.Total != tt.total {
+			t.Errorf("%s = %v (offset %d, total %d), want %v (offset %d, total %d)", tt.path, names, page.Offset, page.Total, tt.want, tt.offset, tt.total)
+		}
+	}
+	for _, path := range []string{"/api/v1/purchases?limit=0", byCategory + "?offset=x"} {
+		if rec := env.serve(t, httptest.NewRequest(http.MethodGet, path, nil)); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d, want 400", path, rec.Code)
+		}
+	}
+}

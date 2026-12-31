@@ -106,12 +106,7 @@ func (m *Module) RegisterTools(r *mcptool.Registrar) {
 			if err != nil {
 				return searchPurchasesOut{}, err
 			}
-			slices.SortFunc(all, func(a, b Purchase) int {
-				if x := strings.Compare(b.PurchaseDate, a.PurchaseDate); x != 0 {
-					return x
-				}
-				return strings.Compare(a.ID.String(), b.ID.String())
-			})
+			slices.SortFunc(all, comparePurchases)
 			var items []purchaseItem
 			for _, p := range all {
 				if categoryID != uuid.Nil && p.CategoryID != categoryID {

@@ -102,12 +102,7 @@ func (m *Module) RegisterTools(r *mcptool.Registrar) {
 			if err != nil {
 				return searchContractsOut{}, err
 			}
-			slices.SortFunc(all, func(a, b Contract) int {
-				if x := strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); x != 0 {
-					return x
-				}
-				return strings.Compare(a.ID.String(), b.ID.String())
-			})
+			slices.SortFunc(all, compareContracts)
 			var items []contractItem
 			for _, ct := range all {
 				if categoryID != uuid.Nil && ct.CategoryID != categoryID {

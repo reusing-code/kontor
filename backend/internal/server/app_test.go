@@ -257,6 +257,14 @@ func TestPATRESTAccess(t *testing.T) {
 		}
 	})
 
+	t.Run("read scope opens the paged lists", func(t *testing.T) {
+		for _, path := range []string{"/api/v1/contracts?limit=1", "/api/v1/purchases?limit=all", "/api/v1/drafts?limit=1&offset=1"} {
+			if status, body := a.request(t, "GET", path, readTok, ""); status != 200 || !strings.HasPrefix(body, `{"items":[]`) {
+				t.Errorf("%s = %d %s", path, status, body)
+			}
+		}
+	})
+
 	t.Run("module gate applies", func(t *testing.T) {
 		status, body := a.request(t, "PUT", "/api/v1/settings", jwt, `{"renewalDays":90,"reminderFrequency":"disabled","enabledModules":["purchases","auto","ledger"]}`)
 		if status != 200 {

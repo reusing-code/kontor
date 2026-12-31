@@ -8,10 +8,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/middleware"
 	"github.com/reusing-code/kontor/backend/internal/storage"
 )
@@ -156,17 +159,62 @@ func TestHandler_ListFiltersByStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if got := decode[[]Draft](t, do(t, mux, "GET", "/api/v1/drafts", nil)); len(got) != 1 || got[0].Source.Ref != "2" {
+	if got := decode[httputil.Page[Draft]](t, do(t, mux, "GET", "/api/v1/drafts", nil)).Items; len(got) != 1 || got[0].Source.Ref != "2" {
 		t.Errorf("default list = %+v, want only the pending draft", got)
 	}
-	if got := decode[[]Draft](t, do(t, mux, "GET", "/api/v1/drafts?status=rejected", nil)); len(got) != 1 || got[0].ID != a.ID {
+	if got := decode[httputil.Page[Draft]](t, do(t, mux, "GET", "/api/v1/drafts?status=rejected", nil)).Items; len(got) != 1 || got[0].ID != a.ID {
 		t.Errorf("rejected list = %+v", got)
 	}
-	if got := decode[[]Draft](t, do(t, mux, "GET", "/api/v1/drafts?status=all", nil)); len(got) != 2 {
+	if got := decode[httputil.Page[Draft]](t, do(t, mux, "GET", "/api/v1/drafts?status=all", nil)).Items; len(got) != 2 {
 		t.Errorf("all list has %d drafts", len(got))
 	}
 	if rec := do(t, mux, "GET", "/api/v1/drafts?status=bogus", nil); rec.Code != http.StatusBadRequest {
 		t.Errorf("bogus status = %d", rec.Code)
+	}
+}
+
+func TestHandler_ListPages(t *testing.T) {
+	store, _, mux := setup(t)
+	base := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	create := func(ref string, age time.Duration) Draft {
+		d, err := New(Source{Kind: SourcePaperless, Ref: ref}, TargetPurchase, "", json.RawMessage(`{"itemName":"Drill"}`), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.CreatedAt = base.Add(-age)
+		if err := store.Create(t.Context(), testUserID, d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	oldest, newest, middle := create("1", 3*time.Hour), create("2", time.Hour), create("3", 2*time.Hour)
+	if _, err := store.Decide(t.Context(), testUserID, middle.ID, StatusRejected, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tt := range []struct {
+		query  string
+		want   []uuid.UUID
+		offset int
+		total  int
+	}{
+		{"?status=all&limit=2", []uuid.UUID{newest.ID, middle.ID}, 0, 3},
+		{"?status=all&limit=2&offset=2", []uuid.UUID{oldest.ID}, 2, 3},
+		{"?status=all&limit=1&offset=1", []uuid.UUID{middle.ID}, 1, 3},
+		{"?limit=1&offset=1", []uuid.UUID{oldest.ID}, 1, 2},
+		{"?limit=all&offset=1", []uuid.UUID{newest.ID, oldest.ID}, 0, 2},
+	} {
+		page := decode[httputil.Page[Draft]](t, do(t, mux, "GET", "/api/v1/drafts"+tt.query, nil))
+		ids := make([]uuid.UUID, len(page.Items))
+		for i, d := range page.Items {
+			ids[i] = d.ID
+		}
+		if !slices.Equal(ids, tt.want) || page.Offset != tt.offset || page.Total != tt.total {
+			t.Errorf("%s = %v (offset %d, total %d), want %v (offset %d, total %d)", tt.query, ids, page.Offset, page.Total, tt.want, tt.offset, tt.total)
+		}
+	}
+	if rec := do(t, mux, "GET", "/api/v1/drafts?limit=0", nil); rec.Code != http.StatusBadRequest {
+		t.Errorf("limit=0 = %d", rec.Code)
 	}
 }
 

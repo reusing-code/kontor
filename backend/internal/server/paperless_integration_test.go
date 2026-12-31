@@ -7,6 +7,7 @@ import (
 	"github.com/reusing-code/kontor/backend/internal/categories"
 	"github.com/reusing-code/kontor/backend/internal/drafts"
 	"github.com/reusing-code/kontor/backend/internal/extraction"
+	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/llm/llmtest"
 	"github.com/reusing-code/kontor/backend/internal/modules/purchases"
 	"github.com/reusing-code/kontor/backend/internal/paperless"
@@ -74,7 +75,7 @@ func TestIntegration_PaperlessPipeline(t *testing.T) {
 
 	resp = doJSON(t, "GET", base+"/api/v1/drafts", nil)
 	expectStatus(t, resp, 200)
-	pending := decode[[]drafts.Draft](t, resp)
+	pending := decode[httputil.Page[drafts.Draft]](t, resp).Items
 	if len(pending) != 2 {
 		t.Fatalf("pending drafts = %+v", pending)
 	}
@@ -142,7 +143,7 @@ func TestIntegration_PaperlessPipeline(t *testing.T) {
 
 	resp = doJSON(t, "GET", base+"/api/v1/drafts", nil)
 	expectStatus(t, resp, 200)
-	if left := decode[[]drafts.Draft](t, resp); len(left) != 0 {
+	if left := decode[httputil.Page[drafts.Draft]](t, resp).Items; len(left) != 0 {
 		t.Fatalf("pending after decisions = %+v", left)
 	}
 

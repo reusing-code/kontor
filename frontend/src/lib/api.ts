@@ -86,6 +86,20 @@ export function get<T>(path: string): Promise<T> {
   return sendJson<T>("GET", path)
 }
 
+// One page of a list the API pages by offset.
+export interface Page<T> {
+  items: T[]
+  offset: number
+  // items on all pages
+  total: number
+}
+
+// getAll loads a whole paged list; callers sort and filter it in the browser.
+export async function getAll<T>(path: string): Promise<T[]> {
+  const page = await get<Page<T>>(`${path}${path.includes("?") ? "&" : "?"}limit=all`)
+  return page.items
+}
+
 export function post<T>(path: string, body: unknown): Promise<T> {
   return sendJson<T>("POST", path, { json: body })
 }

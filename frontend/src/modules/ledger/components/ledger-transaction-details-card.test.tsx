@@ -1,7 +1,7 @@
 import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
 import { screen, waitFor } from "@testing-library/react"
-import { mockApi } from "@/test/api-mock"
+import { mockApi, pageOf } from "@/test/api-mock"
 import { renderWithProviders } from "@/test/render"
 import type { LedgerCategory, LedgerTransaction } from "@/modules/ledger/types"
 import { LedgerTransactionDetailsCard } from "@/modules/ledger/components/ledger-transaction-details-card"
@@ -77,7 +77,7 @@ describe("LedgerTransactionDetailsCard cost references", () => {
       "GET /ledger/transactions/txn-1/transfer-candidates": { items: [] },
       "GET /paperless/config": { configured: false },
       "GET /vehicles": [{ id: "veh-1", name: "Golf", createdAt: at, updatedAt: at }],
-      "GET /purchases": [],
+      "GET /purchases?limit=all": pageOf([]),
       "GET /costs": [cost, { ...cost, id: "c0000000-0000-4000-8000-000000000002", description: "", type: "fuel", date: "2026-09-01" }],
       [`GET /costs/${costId}`]: cost,
       "PUT /ledger/transactions/txn-1": (call: { body: object }) => ({ ...txn, ...call.body }),
@@ -114,5 +114,23 @@ describe("LedgerTransactionDetailsCard cost references", () => {
     await user.click(typeSelect)
     expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual(["Purchases"])
     expect(api.callsTo("GET", "/costs")).toHaveLength(0)
+  })
+})
+
+describe("LedgerTransactionDetailsCard contract references", () => {
+  it("labels a linked contract with its name", async () => {
+    const contractId = "a0000000-0000-4000-8000-000000000001"
+    mockApi({
+      "GET /settings": { renewalDays: 30, reminderFrequency: "weekly", enabledModules: ["ledger", "contracts"] },
+      "GET /ledger/categories": [category("groceries", "Groceries")],
+      "GET /ledger/email-orders": [],
+      "GET /ledger/transactions/txn-1/transfer-candidates": { items: [] },
+      "GET /paperless/config": { configured: false },
+      "GET /contracts?limit=all": pageOf([{ id: contractId, name: "Fiber 500", company: "ACME Telecom", startDate: "2026-01-01" }]),
+    })
+    renderWithProviders(<LedgerTransactionDetailsCard transaction={{ ...txn, references: [{ type: "contract", targetId: contractId }] }} />)
+
+    expect(await screen.findByRole("link", { name: "Fiber 500" })).toHaveAttribute("href", `/contracts/${contractId}`)
+    expect(screen.getByText("ACME Telecom • 2026-01-01")).toBeInTheDocument()
   })
 })

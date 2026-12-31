@@ -6,11 +6,13 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/categories"
+	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/middleware"
 	"github.com/reusing-code/kontor/backend/internal/storage"
 	"github.com/reusing-code/kontor/backend/internal/storage/link"
@@ -219,5 +221,56 @@ func TestUpdateContract_NotFound(t *testing.T) {
 
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusNotFound)
+	}
+}
+
+func TestListContracts_Pages(t *testing.T) {
+	env := newTestEnv(t)
+	cat, other := env.addCategory(t, "Internet"), env.addCategory(t, "Other")
+	add := func(categoryID uuid.UUID, id, name string) {
+		c := Contract{ID: uuid.MustParse(id), CategoryID: categoryID, Name: name, StartDate: "2020-01-01", EndDate: "2021-01-01"}
+		if err := env.store.Create(t.Context(), testUserID, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add(cat.ID, "10000000-0000-4000-8000-000000000001", "mobile")
+	add(cat.ID, "30000000-0000-4000-8000-000000000003", "DSL")
+	add(cat.ID, "20000000-0000-4000-8000-000000000002", "dsl")
+	add(other.ID, "40000000-0000-4000-8000-000000000004", "Alarm")
+
+	byCategory := "/api/v1/categories/" + cat.ID.String() + "/contracts"
+	for _, tt := range []struct {
+		path   string
+		want   []string
+		offset int
+		total  int
+	}{
+		{"/api/v1/contracts?limit=2", []string{"Alarm", "dsl"}, 0, 4},
+		{"/api/v1/contracts?limit=2&offset=2", []string{"DSL", "mobile"}, 2, 4},
+		{"/api/v1/contracts?limit=all&offset=2", []string{"Alarm", "dsl", "DSL", "mobile"}, 0, 4},
+		{byCategory + "?limit=2", []string{"dsl", "DSL"}, 0, 3},
+		{byCategory + "?limit=2&offset=2", []string{"mobile"}, 2, 3},
+		{byCategory, []string{"dsl", "DSL", "mobile"}, 0, 3},
+	} {
+		rec := httptest.NewRecorder()
+		env.mux.ServeHTTP(rec, httptest.NewRequest("GET", tt.path, nil))
+		page := decodeJSON[httputil.Page[contractView]](t, rec)
+		names := make([]string, len(page.Items))
+		for i, c := range page.Items {
+			names[i] = c.Name
+			if !c.Expired {
+				t.Errorf("%s: %s is not a contract view: %+v", tt.path, c.Name, c)
+			}
+		}
+		if !slices.Equal(names, tt.want) || page.Offset != tt.offset || page.Total != tt.total {
+			t.Errorf("%s = %v (offset %d, total %d), want %v (offset %d, total %d)", tt.path, names, page.Offset, page.Total, tt.want, tt.offset, tt.total)
+		}
+	}
+	for _, path := range []string{"/api/v1/contracts?limit=x", byCategory + "?offset=-1"} {
+		rec := httptest.NewRecorder()
+		env.mux.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d, want 400", path, rec.Code)
+		}
 	}
 }

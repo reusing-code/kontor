@@ -1,13 +1,13 @@
 import type { Purchase, PurchaseFormData, PurchaseSummary } from "@/modules/purchases/types"
-import { del, get, post, postForm, put } from "@/lib/api"
+import { del, get, getAll, post, postForm, put } from "@/lib/api"
 import { itemImportForm, type ItemImportResult } from "@/lib/item-import"
 
 export async function getAllPurchases(): Promise<Purchase[]> {
-  return get<Purchase[]>("/purchases")
+  return getAll<Purchase>("/purchases")
 }
 
 export async function getPurchasesByCategory(categoryId: string): Promise<Purchase[]> {
-  return get<Purchase[]>(`/categories/${categoryId}/purchases`)
+  return getAll<Purchase>(`/categories/${categoryId}/purchases`)
 }
 
 export async function getPurchaseById(id: string): Promise<Purchase> {

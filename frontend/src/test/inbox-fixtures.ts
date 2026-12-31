@@ -1,4 +1,4 @@
-import type { ApiCall } from "@/test/api-mock"
+import { pageOf, type ApiCall } from "@/test/api-mock"
 import type { Draft, DraftBatchResult, DraftEntityType, DraftTargetType } from "@/types/drafts"
 import type { ModuleId } from "@/types/modules"
 
@@ -164,7 +164,7 @@ export function inboxRoutes({
   }
   return {
     "GET /settings": { renewalDays: 30, reminderFrequency: "weekly", enabledModules },
-    "GET /drafts?status=pending": () => pending,
+    "GET /drafts?status=pending&limit=all": () => pageOf(pending),
     "GET /modules/purchases/categories": purchaseCategories
       ? [{ id: ids.purchaseCategory, name: "Electronics", createdAt: stamp, updatedAt: stamp }]
       : [],

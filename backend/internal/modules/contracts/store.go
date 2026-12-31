@@ -1,7 +1,9 @@
 package contracts
 
 import (
+	"cmp"
 	"context"
+	"strings"
 	"time"
 
 	"github.com/dgraph-io/badger/v4"
@@ -47,6 +49,14 @@ func (s *Store) MoveToCategory(ctx context.Context, userID string, id, categoryI
 
 func (s *Store) ListByCategory(ctx context.Context, userID string, categoryID uuid.UUID) ([]Contract, error) {
 	return s.ListByParent(ctx, userID, categoryID)
+}
+
+// compareContracts orders contracts by name (ignoring case), then by ID.
+func compareContracts(a, b Contract) int {
+	return cmp.Or(
+		cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)),
+		cmp.Compare(a.ID.String(), b.ID.String()),
+	)
 }
 
 // CategoryCascade deletes all contracts in a category with their ledger

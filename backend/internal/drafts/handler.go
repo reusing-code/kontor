@@ -42,8 +42,15 @@ type decisionResponse struct {
 	Warnings []string `json:"warnings"`
 }
 
+// List pages the drafts of a status (pending by default), newest first.
 func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
-	status := r.URL.Query().Get("status")
+	query := r.URL.Query()
+	req, err := httputil.PageQuery(query)
+	if err != nil {
+		httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
+		return
+	}
+	status := query.Get("status")
 	switch status {
 	case "":
 		status = StatusPending
@@ -59,7 +66,7 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request) {
 		httputil.StoreError(h.logger, w, err)
 		return
 	}
-	httputil.WriteJSON(h.logger, w, http.StatusOK, drafts)
+	httputil.WriteJSON(h.logger, w, http.StatusOK, httputil.PageOf(drafts, req))
 }
 
 func (h *Handler) Summary(w http.ResponseWriter, r *http.Request) {

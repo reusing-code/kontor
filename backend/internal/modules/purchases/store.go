@@ -1,6 +1,7 @@
 package purchases
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -47,6 +48,12 @@ func (s *Store) MoveToCategory(ctx context.Context, userID string, id, categoryI
 
 func (s *Store) ListByCategory(ctx context.Context, userID string, categoryID uuid.UUID) ([]Purchase, error) {
 	return s.ListByParent(ctx, userID, categoryID)
+}
+
+// comparePurchases orders purchases newest purchase date first (those without
+// a date last), then by ID.
+func comparePurchases(a, b Purchase) int {
+	return cmp.Or(cmp.Compare(b.PurchaseDate, a.PurchaseDate), cmp.Compare(a.ID.String(), b.ID.String()))
 }
 
 // CategoryCascade deletes all purchases in a category with their ledger

@@ -5,7 +5,7 @@ import { LedgerImportPanel } from "@/modules/ledger/components/ledger-import-pan
 import { useLedgerAccounts } from "@/modules/ledger/hooks/use-ledger-accounts"
 import { useLedgerReviewCount, useLedgerSuggestionStatus } from "@/modules/ledger/hooks/use-ledger-review"
 import type { LedgerAccount, LedgerPreviewResult } from "@/modules/ledger/types"
-import { apiError, mockApi, type ApiCall } from "@/test/api-mock"
+import { apiError, mockApi, pageOf, type ApiCall } from "@/test/api-mock"
 import { renderWithProviders } from "@/test/render"
 import { errorToasts } from "@/test/toasts"
 
@@ -58,14 +58,14 @@ function ImportedDataObserver() {
   return null
 }
 
-const observedGets = ["/ledger/accounts", "/ledger/review-queue?limit=1", "/ledger/category-suggestions/status", "/drafts?status=pending"]
+const observedGets = ["/ledger/accounts", "/ledger/review-queue?limit=1", "/ledger/category-suggestions/status", "/drafts?status=pending&limit=all"]
 
 function mockLedger(routes: Record<string, unknown>) {
   return mockApi({
     "GET /ledger/accounts": [giro, savings],
     "GET /ledger/review-queue": { items: [], total: 0 },
     "GET /ledger/category-suggestions/status": { running: false },
-    "GET /drafts": [],
+    "GET /drafts": pageOf([]),
     ...routes,
   })
 }

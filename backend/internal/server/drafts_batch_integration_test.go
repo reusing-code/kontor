@@ -8,6 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/drafts"
+	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/paperless/paperlesstest"
 	"github.com/reusing-code/kontor/backend/internal/pat"
 )
@@ -80,11 +81,18 @@ func (u *batchUser) firstID(t *testing.T, path string) string {
 	return items[0].ID
 }
 
+// count returns the length of a list, paged or a plain array.
 func (u *batchUser) count(t *testing.T, path string) int {
 	t.Helper()
 	status, resp := u.app.request(t, "GET", path, u.jwt, "")
 	var items []json.RawMessage
-	if err := json.Unmarshal([]byte(resp), &items); status != 200 || err != nil {
+	err := json.Unmarshal([]byte(resp), &items)
+	if strings.HasPrefix(resp, "{") {
+		var page httputil.Page[json.RawMessage]
+		err = json.Unmarshal([]byte(resp), &page)
+		items = page.Items
+	}
+	if status != 200 || err != nil {
 		t.Fatalf("GET %s = %d %s", path, status, resp)
 	}
 	return len(items)

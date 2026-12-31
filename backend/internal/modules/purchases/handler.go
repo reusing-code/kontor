@@ -3,6 +3,7 @@ package purchases
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,12 +13,9 @@ import (
 )
 
 func (h *Handler) ListPurchases(w http.ResponseWriter, r *http.Request) {
-	purchases, err := h.store.List(r.Context(), middleware.GetUserID(r.Context()))
-	if err != nil {
-		httputil.StoreError(h.logger, w, err)
-		return
-	}
-	httputil.WriteJSON(h.logger, w, http.StatusOK, purchases)
+	h.writePurchasePage(w, r, func() ([]Purchase, error) {
+		return h.store.List(r.Context(), middleware.GetUserID(r.Context()))
+	})
 }
 
 func (h *Handler) ListPurchasesByCategory(w http.ResponseWriter, r *http.Request) {
@@ -25,13 +23,26 @@ func (h *Handler) ListPurchasesByCategory(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
+	h.writePurchasePage(w, r, func() ([]Purchase, error) {
+		return h.store.ListByCategory(r.Context(), middleware.GetUserID(r.Context()), catID)
+	})
+}
 
-	purchases, err := h.store.ListByCategory(r.Context(), middleware.GetUserID(r.Context()), catID)
+// writePurchasePage answers a purchase list with the requested page, newest
+// purchase first.
+func (h *Handler) writePurchasePage(w http.ResponseWriter, r *http.Request, list func() ([]Purchase, error)) {
+	req, err := httputil.PageQuery(r.URL.Query())
+	if err != nil {
+		httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
+		return
+	}
+	purchases, err := list()
 	if err != nil {
 		httputil.StoreError(h.logger, w, err)
 		return
 	}
-	httputil.WriteJSON(h.logger, w, http.StatusOK, purchases)
+	slices.SortFunc(purchases, comparePurchases)
+	httputil.WriteJSON(h.logger, w, http.StatusOK, httputil.PageOf(purchases, req))
 }
 
 func (h *Handler) CreatePurchaseInCategory(w http.ResponseWriter, r *http.Request) {

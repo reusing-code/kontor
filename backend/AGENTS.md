@@ -35,7 +35,7 @@ Go 1.27+ stdlib `net/http` with method+pattern routing. Single binary that optio
 
 **Item imports:** `POST /contracts/import`, `POST /purchases/import` and `POST /vehicles/{id}/costs/import` share `httputil.ReadImportRows[T]` (multipart field `file` with a JSON array, the request capped at `httputil.MaxItemImportBytes` = 10 MiB through `LimitBody`/`BodyError`, so 413 above it, 400 for a broken form, a missing file or invalid JSON) and `httputil.ImportEach` (one create per row, `{created, errors: [{row, error}]}` with 1-based rows, not atomic). Contract and purchase rows are `{category, ...Input}`: `categories.Store.NewImportLookup` resolves the name through `categories.NameIndex` (lower-case name, `nameKey` suffix such as `pcHardware`, the known translations in `lookup.go`) and creates a missing category once per import. Each row runs the input's `Validate` and the create constructor (`newContract`, `newPurchase`, `newCostEntry`). The formats are `contract-import-spec.txt`, `purchase-import-spec.txt` and `cost-import-spec.txt` at the repo root, which the frontend embeds (`?raw`, allowed in `frontend/vite.config.ts`) and the Dockerfile copies.
 
-**List paging:** lists paged by offset read `limit` (default 100, at most 500, clamped; zero, negative or non-numeric is a 400), `offset` (default 0; negative or non-numeric is a 400) or `limit=all` (the whole list, `offset` is ignored) with `httputil.PageQuery` and cut the page out of the sorted list with `httputil.PageOf`, which gives an `httputil.Page[T]`: `{items, offset, total}` with `items` never null, `offset` the effective offset (at most `total`; past the end gives an empty page) and `total` the number of items on all pages. Offset paging needs a stable order, so every such list is sorted with the ID as the last tie-break. Used by both ledger transaction lists.
+**List paging:** lists paged by offset read `limit` (default 100, at most 500, clamped; zero, negative or non-numeric is a 400), `offset` (default 0; negative or non-numeric is a 400) or `limit=all` (the whole list, `offset` is ignored) with `httputil.PageQuery` and cut the page out of the sorted list with `httputil.PageOf`, which gives an `httputil.Page[T]`: `{items, offset, total}` with `items` never null, `offset` the effective offset (at most `total`; past the end gives an empty page) and `total` the number of items on all pages. Offset paging needs a stable order, so every such list is sorted with the ID as the last tie-break. Used by both ledger transaction lists, the contract and purchase lists (all and per category; `compareContracts`: name ignoring case, `comparePurchases`: `purchaseDate` descending), the cost entries of a vehicle (`compareCostEntries`: `date` descending) and `GET /drafts` (newest first). These orders are applied in the handler after the scan and shared with the MCP search tools; the stores' `List` stays in key order. The frontend loads these five with `limit=all`, because its tables sort and filter in the browser. The other lists (`GET /vehicles`, `/costs`, the categories, `/contracts/upcoming-renewals`, `/tokens`, the other ledger lists) are plain arrays.
 
 **Storage:** BadgerDB (embedded LSM-tree KV store) behind `storage.Engine` (`internal/storage`), shared by per-module stores. Data is stored as JSON documents; every module's data lives under `u/{userId}/mod/{moduleId}/...` (see the root `AGENTS.md` for the full key schema). Sentinel errors (`ErrNotFound`, `ErrConflict`, ledger-specific ones) live in `internal/storage`. JSON helpers (`json.go`): `Get[T]` (a missing key is `ErrNotFound`), `List[T]` (every value under a prefix in key order, never nil), `GetJSON`/`SetJSON` and `IteratePrefix` (with the key); `RetryConflicts` (`retry.go`) reruns a transaction on `badger.ErrConflict` and gives `ErrRetriesExhausted` (an `ErrConflict`, 409) when the attempts run out.
 
@@ -189,15 +189,15 @@ All endpoints under `/api/v1/`. JSON request/response with camelCase field names
 - `POST /api/v1/auth/login` — Login (returns JWT)
 - `GET|POST /api/v1/modules/{module}/categories` — List/create categories (module: `contracts` or `purchases`; gated on module enablement)
 - `GET|PUT|DELETE /api/v1/modules/{module}/categories/{id}` — Get/update/delete category (delete cascades to module items)
-- `GET|POST /api/v1/categories/{id}/contracts` — List/create contracts in category
-- `GET /api/v1/contracts` — List all contracts
+- `GET|POST /api/v1/categories/{id}/contracts` — List/create contracts in category (list: by name, see **List paging**)
+- `GET /api/v1/contracts` — List all contracts by name (`limit`, `offset`, `limit=all` → `{items, offset, total}`, see **List paging**)
 - `GET|PUT|DELETE /api/v1/contracts/{id}` — Get/update/delete contract
 - `PUT /api/v1/contracts/{id}/category` — Move to another category (`{categoryId}`, `categories.MoveInput`): returns the contract with a new `updatedAt`; 404 unknown contract, 400 unknown category or one of another module, the current category is a no-op 200 that changes nothing (`Store.MoveToCategory` → `item.Store.SetParent` with `categories.Exists`)
 - `GET /api/v1/contracts/upcoming-renewals` — Upcoming renewals
 - `POST /api/v1/contracts/import` — Batch JSON import (`contract-import-spec.txt`; see **Item imports**)
 - `GET /api/v1/contracts/summary` — Contract dashboard stats
-- `GET|POST /api/v1/categories/{id}/purchases` — List/create purchases in category
-- `GET /api/v1/purchases` — List all purchases
+- `GET|POST /api/v1/categories/{id}/purchases` — List/create purchases in category (list: newest first, see **List paging**)
+- `GET /api/v1/purchases` — List all purchases, newest first (`limit`, `offset`, `limit=all` → `{items, offset, total}`, see **List paging**)
 - `GET|PUT|DELETE /api/v1/purchases/{id}` — Get/update/delete purchase
 - `PUT /api/v1/purchases/{id}/category` — Move to another category, like the contract move
 - `POST /api/v1/purchases/import` — Batch JSON import (`purchase-import-spec.txt`; see **Item imports**)
@@ -206,10 +206,10 @@ All endpoints under `/api/v1/`. JSON request/response with camelCase field names
 - `POST /api/v1/vehicles` — Create vehicle
 - `GET|PUT|DELETE /api/v1/vehicles/{id}` — Get/update/delete vehicle
 - `GET /api/v1/vehicles/{id}/summary` — Vehicle cost summary + projection
-- `GET /api/v1/vehicles/{id}/costs` — List cost entries for vehicle
+- `GET /api/v1/vehicles/{id}/costs` — List cost entries for vehicle, newest first (`limit`, `offset`, `limit=all` → `{items, offset, total}`, see **List paging**)
 - `POST /api/v1/vehicles/{id}/costs` — Create cost entry for vehicle
 - `POST /api/v1/vehicles/{id}/costs/import` — Batch JSON import of `CostEntryInput` rows into the vehicle (`cost-import-spec.txt`; 404 unknown vehicle; see **Item imports**)
-- `GET /api/v1/costs` — Cost entries of all vehicles (`Store.ListAllCostEntries`: newest date first, ID tie-break, the order of `search_vehicle_costs`), a plain array, `[]` when empty; paging comes with #98
+- `GET /api/v1/costs` — Cost entries of all vehicles (`Store.ListAllCostEntries`: newest date first, ID tie-break, the order of `search_vehicle_costs`), a plain array, `[]` when empty, not paged
 - `GET|PUT|DELETE /api/v1/costs/{id}` — Get/update/delete cost entry
 - `GET /api/v1/ledger/bank/aspsps?country=DE` — Banks Enable Banking offers for a country (`[{name, country, logo, verified, maxConsentDays}]`; JWT only, it spends Enable Banking quota)
 - `GET /api/v1/ledger/bank/connections` — Bank connections with accounts, mapping, last sync status and `lastBalanceStatus?` per account, and `balancesRequested` per connection (`read` scope; never contains the session)
@@ -289,7 +289,7 @@ All endpoints under `/api/v1/`. JSON request/response with camelCase field names
 - `GET /api/v1/paperless/pipeline` — Draft pipeline settings (`{enabled, inboxTag, doneTag}`; defaults `false`, `kontor-inbox`, `kontor`)
 - `PUT /api/v1/paperless/pipeline` — Save pipeline settings (tags non-empty, at most 128 characters, distinct case-insensitively)
 - `POST /api/v1/paperless/pipeline/run` — Run a pipeline pass for the current user now (`{found, created, skipped, failed}`; 409 when the LLM is off, paperless is not configured, the pipeline is disabled, no target module is enabled or a pass is already running; 502 on paperless errors)
-- `GET /api/v1/drafts?status=` — List drafts, newest first (`pending` by default; `accepted`, `rejected`, `all`)
+- `GET /api/v1/drafts?status=` — List drafts, newest first (`pending` by default; `accepted`, `rejected`, `all`; `limit`, `offset`, `limit=all` → `{items, offset, total}`, see **List paging**)
 - `GET /api/v1/drafts/summary` — `{pending, total}` draft counts
 - `GET /api/v1/drafts/{id}` — Get a draft
 - `PUT /api/v1/drafts/{id}` — Edit a pending draft (`{targetType, parentId, input}`; 400 for an unknown type or a parent on a type without parents; 409 when decided)

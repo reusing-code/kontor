@@ -3,6 +3,7 @@ package auto
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -10,9 +11,15 @@ import (
 	"github.com/reusing-code/kontor/backend/internal/middleware"
 )
 
+// ListCostEntries pages the cost entries of a vehicle, newest first.
 func (h *Handler) ListCostEntries(w http.ResponseWriter, r *http.Request) {
 	vehicleID, ok := httputil.PathUUID(h.logger, w, r, "id", "invalid vehicle id")
 	if !ok {
+		return
+	}
+	req, err := httputil.PageQuery(r.URL.Query())
+	if err != nil {
+		httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -21,7 +28,8 @@ func (h *Handler) ListCostEntries(w http.ResponseWriter, r *http.Request) {
 		httputil.StoreError(h.logger, w, err)
 		return
 	}
-	httputil.WriteJSON(h.logger, w, http.StatusOK, entries)
+	slices.SortFunc(entries, compareCostEntries)
+	httputil.WriteJSON(h.logger, w, http.StatusOK, httputil.PageOf(entries, req))
 }
 
 // ListAllCostEntries lists the cost entries of all vehicles, newest first.

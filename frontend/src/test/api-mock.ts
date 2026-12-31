@@ -1,4 +1,5 @@
 import { vi } from "vitest"
+import type { Page } from "@/lib/api"
 
 export interface ApiCall {
   method: string
@@ -23,6 +24,11 @@ class ApiFailure {
 
 export function apiError(status: number, message: string, code?: string): ApiFailure {
   return new ApiFailure(status, message, code)
+}
+
+// pageOf is the answer of a paged list whose items fit on one page.
+export function pageOf<T>(items: T[]): Page<T> {
+  return { items, offset: 0, total: items.length }
 }
 
 function json(status: number, body: unknown): Response {

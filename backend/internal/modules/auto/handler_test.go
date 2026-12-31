@@ -13,6 +13,7 @@ import (
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
+	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/middleware"
 	"github.com/reusing-code/kontor/backend/internal/module"
 	"github.com/reusing-code/kontor/backend/internal/storage"
@@ -209,7 +210,7 @@ func TestHandler_CostLifecycle(t *testing.T) {
 	costsPath := "/api/v1/vehicles/" + vehicle.ID.String() + "/costs"
 
 	rec := env.do(t, "GET", costsPath, nil)
-	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "[]" {
+	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"items":[],"offset":0,"total":0}` {
 		t.Fatalf("empty cost list = %d %q", rec.Code, rec.Body.String())
 	}
 
@@ -232,7 +233,7 @@ func TestHandler_CostLifecycle(t *testing.T) {
 	if rec = env.do(t, "GET", path, nil); rec.Code != http.StatusOK || decode[CostEntry](t, rec).ID != created.ID {
 		t.Fatalf("get cost = %d", rec.Code)
 	}
-	if list := decode[[]CostEntry](t, env.do(t, "GET", costsPath, nil)); len(list) != 1 {
+	if list := decode[httputil.Page[CostEntry]](t, env.do(t, "GET", costsPath, nil)).Items; len(list) != 1 {
 		t.Errorf("cost list = %+v", list)
 	}
 
@@ -255,7 +256,7 @@ func TestHandler_CostLifecycle(t *testing.T) {
 	}
 
 	// The other vehicle's list is unaffected.
-	if list := decode[[]CostEntry](t, env.do(t, "GET", "/api/v1/vehicles/"+other.ID.String()+"/costs", nil)); len(list) != 0 {
+	if list := decode[httputil.Page[CostEntry]](t, env.do(t, "GET", "/api/v1/vehicles/"+other.ID.String()+"/costs", nil)).Items; len(list) != 0 {
 		t.Errorf("other vehicle's costs = %+v", list)
 	}
 
@@ -390,5 +391,40 @@ func TestHandler_StoreFailures(t *testing.T) {
 		if rec := env.do(t, tt.method, tt.path, nil); rec.Code != http.StatusInternalServerError || errorText(t, rec) != "internal error" {
 			t.Errorf("%s %s = %d %s, want 500 internal error", tt.method, tt.path, rec.Code, rec.Body.String())
 		}
+	}
+}
+
+func TestHandler_ListCostEntriesPages(t *testing.T) {
+	env := newHandlerEnv(t)
+	vehicle := decode[Vehicle](t, env.do(t, "POST", "/api/v1/vehicles", map[string]any{"name": "V"}))
+	costsPath := "/api/v1/vehicles/" + vehicle.ID.String() + "/costs"
+	create := func(date string) uuid.UUID {
+		return decode[CostEntry](t, env.do(t, "POST", costsPath, map[string]any{"type": "fuel", "date": date})).ID
+	}
+	oldest, sameDay, otherSameDay := create("2026-01-10"), create("2026-03-01"), create("2026-03-01")
+	if sameDay.String() > otherSameDay.String() {
+		sameDay, otherSameDay = otherSameDay, sameDay
+	}
+
+	for _, tt := range []struct {
+		query  string
+		want   []uuid.UUID
+		offset int
+	}{
+		{"?limit=2", []uuid.UUID{sameDay, otherSameDay}, 0},
+		{"?limit=2&offset=2", []uuid.UUID{oldest}, 2},
+		{"?limit=all", []uuid.UUID{sameDay, otherSameDay, oldest}, 0},
+	} {
+		page := decode[httputil.Page[CostEntry]](t, env.do(t, "GET", costsPath+tt.query, nil))
+		ids := make([]uuid.UUID, len(page.Items))
+		for i, entry := range page.Items {
+			ids[i] = entry.ID
+		}
+		if !slices.Equal(ids, tt.want) || page.Offset != tt.offset || page.Total != 3 {
+			t.Errorf("%s = %v (offset %d, total %d), want %v", tt.query, ids, page.Offset, page.Total, tt.want)
+		}
+	}
+	if rec := env.do(t, "GET", costsPath+"?offset=-1", nil); rec.Code != http.StatusBadRequest {
+		t.Errorf("offset=-1 = %d", rec.Code)
 	}
 }
