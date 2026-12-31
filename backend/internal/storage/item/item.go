@@ -323,6 +323,53 @@ func (s *Store[T]) DeleteTxn(txn *badger.Txn, userID string, id uuid.UUID) error
 	return txn.Delete(s.indexKey(userID, s.spec.Parent(item), id))
 }
 
+// deleteAllChunk is how many records one transaction of DeleteAll touches at
+// most: the items and the transactions linked to them.
+const deleteAllChunk = 300
+
+// DeleteAll deletes the user's items like Delete, except those whose key keep
+// accepts (nil: none). It takes several transactions; an interrupted run can
+// be repeated.
+func (s *Store[T]) DeleteAll(ctx context.Context, userID string, keep func(key []byte) bool) error {
+	var chunks [][]uuid.UUID
+	if err := s.e.View(func(txn *badger.Txn) error {
+		items, err := s.ListTxn(txn, userID)
+		if err != nil {
+			return err
+		}
+		touched := deleteAllChunk
+		for _, item := range items {
+			id := s.spec.ID(item)
+			if keep != nil && keep(s.key(userID, id)) {
+				continue
+			}
+			weight := 1 + len(*s.spec.Links(&item))
+			if touched += weight; touched > deleteAllChunk {
+				chunks, touched = append(chunks, nil), weight
+			}
+			chunks[len(chunks)-1] = append(chunks[len(chunks)-1], id)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	for _, ids := range chunks {
+		if err := storage.RetryConflicts(ctx, writeAttempts, func() error {
+			return s.e.Update(func(txn *badger.Txn) error {
+				for _, id := range ids {
+					if err := s.DeleteTxn(txn, userID, id); err != nil && !errors.Is(err, storage.ErrNotFound) {
+						return err
+					}
+				}
+				return nil
+			})
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // DeleteByParentTxn deletes every item indexed under parentID with its
 // index entry and the ledger references to it, inside the caller's
 // transaction (the cascade of a parent delete). Dangling index entries are

@@ -36,6 +36,8 @@ Email addresses are case-insensitive: Kontor stores them in lower case. Users ch
 
 In **Settings**, download a versioned JSON export for one module or the whole account. Import restores into empty, enabled modules; it replaces their categories and, on a full import, settings. Re-enter email passwords and reconnect bank accounts after a JSON restore.
 
+**Delete all data** next to a module empties it, for example to import an export again. It cannot be undone, so export the module first. Connected banks have to be disconnected before the ledger can be emptied.
+
 For full database snapshots, set `BACKUP_DIR` to a persistent directory (mount it separately with Compose). `BACKUP_INTERVAL` defaults to `24h` and `BACKUP_KEEP` to `7`; an unset directory disables snapshots. Restore a snapshot with the Badger CLI (`badger restore`).
 
 ## Service limits and monitoring

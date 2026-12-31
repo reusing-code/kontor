@@ -30,6 +30,7 @@ Lists marked *paged* take `limit` (default 100, at most 500; a larger value is r
 | GET | `/modules/{module}/export` | Download a single module's data |
 | POST | `/import` | Import an export into empty, enabled modules; returns `{restored, warnings}` (see [importing an export](#importing-an-export)) |
 | POST | `/modules/{module}/import` | Import a single module's section |
+| DELETE | `/modules/{module}/data` | Delete everything in a module, enabled or not, and create its default categories again (JWT only). `409` with `code` `bank_connected` (disconnect the banks first) or `data_run_active` (an import or deletion is running) |
 | GET | `/modules` | List modules and their enabled state |
 | GET | `/capabilities` | Server-wide feature flags (`{"llm": bool, "llmVision": bool, "bankImport": bool}`) |
 | GET/PUT | `/settings` | Settings incl. enabled modules |

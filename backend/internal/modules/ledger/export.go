@@ -299,3 +299,22 @@ func (m *Module) restoreTransactions(ctx context.Context, userID string, section
 	}
 	return nil
 }
+
+// DeleteData is refused while a bank is connected: the connection holds the
+// consent, which would stay open at the bank. Without the bank import nobody
+// can disconnect, so then the connections stay, unmapped.
+func (m *Module) DeleteData(ctx context.Context, userID string) error {
+	if m.handler.bank.active() {
+		connections, err := m.store.ListLedgerBankConnections(ctx, userID)
+		if err != nil {
+			return err
+		}
+		if len(connections) > 0 {
+			return &module.BlockedError{Code: "bank_connected", Message: "disconnect the bank connections before deleting the ledger data"}
+		}
+	}
+	keep := func(key []byte) bool { return isBankConnectionKey(userID, key) }
+	return module.DeleteAll(ctx, m.store.e, m.Prefix(userID), keep, func() error {
+		return m.store.deleteTransactionData(ctx, userID, nil)
+	})
+}

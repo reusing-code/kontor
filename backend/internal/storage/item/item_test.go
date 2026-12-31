@@ -503,3 +503,48 @@ func TestCreate_RefusesAMissingParent(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDeleteAll(t *testing.T) {
+	v := newEnv(t, "p_thg")
+	parent := uuid.New()
+	links := make([]uuid.UUID, deleteAllChunk/2)
+	for i := range links {
+		links[i] = uuid.New()
+	}
+	kept := v.create(t, parent, "kept", links...)
+	removed := map[uuid.UUID]bool{}
+	for i := range 2 * deleteAllChunk {
+		removed[v.create(t, parent, "plain").ID] = true
+		if i%200 == 0 {
+			removed[v.create(t, parent, "linked", links...).ID] = true
+		}
+	}
+	other := thing{ID: uuid.New(), ParentID: parent, Name: "of another user"}
+	if err := v.s.Create(t.Context(), "u2", other); err != nil {
+		t.Fatal(err)
+	}
+
+	keepKey := string(v.s.key(user, kept.ID))
+	if err := v.s.DeleteAll(t.Context(), user, func(key []byte) bool { return string(key) == keepKey }); err != nil {
+		t.Fatal(err)
+	}
+	left, err := v.s.ListByParent(t.Context(), user, parent)
+	if err != nil || len(left) != 1 || left[0].ID != kept.ID {
+		t.Fatalf("left = %d items, %v", len(left), err)
+	}
+	for _, r := range v.side.removed {
+		delete(removed, r.targetID)
+	}
+	if len(removed) != 0 {
+		t.Errorf("the ledger references of %d items were not removed", len(removed))
+	}
+	if err := v.s.DeleteAll(t.Context(), user, nil); err != nil {
+		t.Fatal(err)
+	}
+	if v.hasKey(t, keepKey) {
+		t.Error("the last item is left")
+	}
+	if _, err := v.s.Get(t.Context(), "u2", other.ID); err != nil {
+		t.Errorf("item of another user: %v", err)
+	}
+}

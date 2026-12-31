@@ -20,6 +20,7 @@ func TestDeleteRoutesNeedASession(t *testing.T) {
 		{"DELETE", "/api/v1/ledger/transactions/" + uuid.NewString()},
 		{"GET", "/api/v1/ledger/imports/" + uuid.NewString() + "/delete-summary"},
 		{"DELETE", "/api/v1/ledger/imports/" + uuid.NewString()},
+		{"DELETE", "/api/v1/modules/recipes/data"},
 	} {
 		if status, body := a.request(t, route.method, route.path, allTok, ""); status != http.StatusForbidden || !strings.Contains(body, "insufficient_scope") {
 			t.Errorf("%s %s with a token = %d %s", route.method, route.path, status, body)

@@ -138,6 +138,11 @@ func (h *Handler) ImportModule(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) importEnvelope(w http.ResponseWriter, r *http.Request, onlyModule string) {
 	ctx := r.Context()
 	userID := middleware.GetUserID(ctx)
+	done, ok := h.startDataRun(w, userID)
+	if !ok {
+		return
+	}
+	defer done()
 
 	var envelope exportEnvelope
 	if err := httputil.ReadJSONLimit(r, &envelope, MaxImportBytes); err != nil {

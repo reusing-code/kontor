@@ -25,6 +25,7 @@ func (f *fakeModule) Seed(context.Context, string) error {
 	f.seeded++
 	return nil
 }
+func (f *fakeModule) DeleteData(context.Context, string) error      { return nil }
 func (f *fakeModule) IsEmpty(context.Context, string) (bool, error) { return true, nil }
 func (f *fakeModule) ExportSection(context.Context, string) (json.RawMessage, error) {
 	return json.RawMessage(`{}`), nil

@@ -21,6 +21,7 @@ func (plainModule) IsEmpty(context.Context, string) (bool, error) { return true,
 func (plainModule) ExportSection(context.Context, string) (json.RawMessage, error) {
 	return nil, nil
 }
+func (plainModule) DeleteData(context.Context, string) error { return nil }
 func (plainModule) PrepareImport(json.RawMessage, *ImportResult) (ImportFunc, error) {
 	return func(context.Context, string, *ImportResult) error { return nil }, nil
 }

@@ -93,3 +93,9 @@ func (m *Module) PruneDeadLinks(ctx context.Context, userID string, res *module.
 	}
 	return nil
 }
+
+func (m *Module) DeleteData(ctx context.Context, userID string) error {
+	return module.DeleteAll(ctx, m.store.e, m.Prefix(userID), nil, func() error {
+		return m.store.DeleteAll(ctx, userID, nil)
+	})
+}

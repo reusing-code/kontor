@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/mcptool"
+	"github.com/reusing-code/kontor/backend/internal/storage"
 	"github.com/reusing-code/kontor/backend/internal/storage/migration"
 )
 
@@ -50,6 +51,43 @@ type Module interface {
 	// PruneDeadLinks removes references to items that do not exist after an
 	// import, e.g. transaction links whose ledger data was not imported.
 	PruneDeadLinks(ctx context.Context, userID string, res *ImportResult) error
+	// DeleteData deletes all data of the user in this module and what other
+	// stores keep about it; the links other modules have to it are left to
+	// their PruneDeadLinks. It takes several transactions: an interrupted
+	// call can be repeated. A *BlockedError when the user has to do something
+	// first.
+	DeleteData(ctx context.Context, userID string) error
+}
+
+// BlockedError refuses an operation until the user did something else first;
+// Code identifies the reason for the UI.
+type BlockedError struct {
+	Code    string
+	Message string
+}
+
+func (e *BlockedError) Error() string { return e.Message }
+
+// maxDeletePasses bounds DeleteAll against writers that never stop.
+const maxDeletePasses = 10
+
+// DeleteAll empties a module prefix except for the keys keep accepts (nil:
+// none). Each pass first runs entities, which deletes the records other stores
+// have links to, and then drops the remaining keys. A write that runs
+// meanwhile checks its parent record (category, account) in its own
+// transaction, so once the parents are gone the next pass sees the last of
+// them; the passes end with one that finds nothing.
+func DeleteAll(ctx context.Context, e *storage.Engine, prefix []byte, keep func(key []byte) bool, entities func() error) error {
+	for range maxDeletePasses {
+		if err := entities(); err != nil {
+			return err
+		}
+		deleted, err := e.DeletePrefix(ctx, prefix, keep)
+		if err != nil || deleted == 0 {
+			return err
+		}
+	}
+	return storage.ErrRetriesExhausted
 }
 
 // ImportFunc writes a section PrepareImport checked. The module must be empty

@@ -215,6 +215,7 @@ func (s *Server) buildRoutes(svc *services) (http.Handler, []string) {
 	apiMux.HandleFunc("POST /api/v1/import", coreHandler.Import)
 	apiMux.HandleFunc("GET /api/v1/modules/{module}/export", coreHandler.ExportModule)
 	apiMux.HandleFunc("POST /api/v1/modules/{module}/import", coreHandler.ImportModule)
+	apiMux.HandleFunc("DELETE /api/v1/modules/{module}/data", coreHandler.DeleteModuleData)
 
 	// Settings routes
 	apiMux.HandleFunc("GET /api/v1/settings", coreHandler.GetSettings)

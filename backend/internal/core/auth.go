@@ -67,6 +67,9 @@ type Handler struct {
 	background     *sync.WaitGroup
 	// registerMu makes the first-user check and the create one step.
 	registerMu sync.Mutex
+	// dataRuns has the IDs of users whose data an import or a wipe is
+	// writing.
+	dataRuns sync.Map
 }
 
 func NewHandler(store *Store, logger *slog.Logger, jwtSecret []byte, emailClient *email.Client, seeds []SeedFunc, registry *module.Registry) *Handler {
