@@ -11,18 +11,14 @@ import (
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
+	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/storage"
 	"github.com/reusing-code/kontor/backend/internal/storage/link"
 )
 
 type LedgerTransactionPage struct {
-	Items      []LedgerTransaction
+	httputil.Page[LedgerTransaction]
 	NextCursor string
-	// Offset is the position of the page's first item in the whole list.
-	Offset int
-	// Total is the number of matching transactions on all pages; only set by
-	// ListLedgerTransactionsFiltered.
-	Total int
 }
 
 type LedgerTransactionListOptions struct {
@@ -32,12 +28,10 @@ type LedgerTransactionListOptions struct {
 	AccountIDs   []uuid.UUID
 	CategoryID   *uuid.UUID
 	ReviewStatus string
-	Limit        int
-	Cursor       string
-	// Offset is where the page starts when there is no Cursor.
-	Offset int
-	// All returns every match in one page; Limit, Cursor and Offset are ignored.
-	All bool
+	Page         httputil.PageRequest
+	// Cursor (the last ID of the previous page) replaces the offset of Page; an
+	// unknown one starts at the beginning.
+	Cursor string
 }
 
 // LedgerTransactionSearch filters SearchLedgerTransactions; empty fields do
@@ -111,42 +105,20 @@ func sortLedgerTransactions(txns []LedgerTransaction) {
 	})
 }
 
-func paginateLedgerTransactions(txns []LedgerTransaction, limit int, cursor string, offset int) LedgerTransactionPage {
-	start, end := ledgerPageBounds(txns, limit, cursor, offset)
-	page := LedgerTransactionPage{Items: txns[start:end], Offset: start}
-	if page.Items == nil {
-		page.Items = []LedgerTransaction{}
+func paginateLedgerTransactions(txns []LedgerTransaction, req httputil.PageRequest, cursor string) LedgerTransactionPage {
+	if cursor != "" {
+		req.Offset = 1 + slices.IndexFunc(txns, func(txn LedgerTransaction) bool { return txn.ID.String() == cursor })
 	}
-	if end < len(txns) && end > start {
+	page := LedgerTransactionPage{Page: httputil.PageOf(txns, req)}
+	if end := page.Offset + len(page.Items); end < len(txns) && len(page.Items) > 0 {
 		page.NextCursor = txns[end-1].ID.String()
 	}
 	return page
 }
 
-// clampLedgerPageLimit applies the default (100) and the maximum (500) page size.
-func clampLedgerPageLimit(limit int) int {
-	if limit <= 0 {
-		return 100
-	}
-	return min(limit, 500)
-}
-
-// ledgerPageBounds returns the slice bounds of the page after the cursor (the
-// last ID of the previous page; an unknown cursor starts at the beginning) or,
-// without a cursor, of the page at offset (past the end: an empty page).
-func ledgerPageBounds(txns []LedgerTransaction, limit int, cursor string, offset int) (start, end int) {
-	limit = clampLedgerPageLimit(limit)
-	if cursor == "" {
-		start = min(max(offset, 0), len(txns))
-	} else if i := slices.IndexFunc(txns, func(txn LedgerTransaction) bool { return txn.ID.String() == cursor }); i >= 0 {
-		start = i + 1
-	}
-	return start, min(start+limit, len(txns))
-}
-
 // ListLedgerTransactions returns every transaction of an account, unpaged.
 func (s *Store) ListLedgerTransactions(ctx context.Context, userID string, accountID uuid.UUID) ([]LedgerTransaction, error) {
-	page, err := s.ListLedgerTransactionsFiltered(ctx, userID, LedgerTransactionListOptions{AccountID: &accountID, All: true})
+	page, err := s.ListLedgerTransactionsFiltered(ctx, userID, LedgerTransactionListOptions{AccountID: &accountID, Page: httputil.PageRequest{All: true}})
 	if err != nil {
 		return nil, err
 	}
@@ -168,13 +140,12 @@ func (s *Store) ListAllLedgerTransactions(_ context.Context, userID string) ([]L
 func (s *Store) ListLedgerTransactionsPage(ctx context.Context, userID string, accountID uuid.UUID, limit int, cursor string) (LedgerTransactionPage, error) {
 	return s.ListLedgerTransactionsFiltered(ctx, userID, LedgerTransactionListOptions{
 		AccountID: &accountID,
-		Limit:     limit,
+		Page:      httputil.PageRequest{Limit: limit},
 		Cursor:    cursor,
 	})
 }
 
 func (s *Store) ListLedgerTransactionsFiltered(_ context.Context, userID string, options LedgerTransactionListOptions) (LedgerTransactionPage, error) {
-	page := LedgerTransactionPage{Items: []LedgerTransaction{}}
 	var filtered []LedgerTransaction
 	err := s.e.View(func(txn *badger.Txn) error {
 		var err error
@@ -182,22 +153,13 @@ func (s *Store) ListLedgerTransactionsFiltered(_ context.Context, userID string,
 		return err
 	})
 	if err != nil {
-		return page, err
+		return LedgerTransactionPage{}, err
 	}
-	if options.All {
-		if filtered != nil {
-			page.Items = filtered
-		}
-		page.Total = len(filtered)
-		return page, nil
-	}
-	page = paginateLedgerTransactions(filtered, options.Limit, options.Cursor, options.Offset)
-	page.Total = len(filtered)
-	return page, nil
+	return paginateLedgerTransactions(filtered, options.Page, options.Cursor), nil
 }
 
 // filterLedgerTransactions returns the matching transactions in list order
-// (newest booking date first); Limit, Cursor and All are not looked at.
+// (newest booking date first); Page and Cursor are not looked at.
 func filterLedgerTransactions(txn *badger.Txn, userID string, options LedgerTransactionListOptions) ([]LedgerTransaction, error) {
 	all, err := collectLedgerTransactions(txn, userID)
 	if err != nil {

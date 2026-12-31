@@ -8,6 +8,10 @@ Contracts, purchases, vehicles, vehicle costs and their categories are validated
 
 The server also exposes `/healthz` (liveness), `/readyz` (readiness) and `/metrics` (Prometheus) at the root. Agent clients use the separate [MCP endpoint](mcp.md).
 
+## Paging
+
+Lists marked *paged* take `limit` (default 100, at most 500; a larger value is reduced to 500) and `offset` (default 0) and answer `{items, offset, total}`: `offset` is where the page starts (at most `total`; an offset past the end gives an empty page) and `total` counts the items on all pages. `limit=all` returns the whole list and ignores `offset`. A `limit` of 0, a negative or a non-numeric value is a 400.
+
 ## Authentication and tokens
 
 | Method | Path | Description |
@@ -78,7 +82,7 @@ The contract, purchase and cost imports take a `multipart/form-data` request wit
 | PUT | `/ledger/accounts/{id}` | Rename a ledger account (`{name, bank}`; IBAN and currency are fixed) |
 | GET | `/ledger/accounts/{id}/delete-summary` | What deleting the account removes (transactions, imports, links, mapped bank accounts) |
 | DELETE | `/ledger/accounts/{id}` | Delete a ledger account with its transactions and imports |
-| GET | `/ledger/accounts/{id}/transactions` | List transactions for an account (`limit` + `offset`, with the `total`), with the balance after and before the page |
+| GET | `/ledger/accounts/{id}/transactions` | List transactions for an account ([paged](#paging)), with the balance after and before the page |
 | POST | `/ledger/accounts/{id}/balance` | Set the account balance by hand (`{amountMinor, asOf?}`; JWT only) |
 | DELETE | `/ledger/accounts/{id}/balance/{asOf}` | Delete a balance set by hand (JWT only) |
 | GET | `/ledger/imports` | List ledger import batches |
@@ -102,7 +106,7 @@ The contract, purchase and cost imports take a `multipart/form-data` request wit
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/ledger/transactions` | List the transactions of all accounts, newest first (`limit` + `offset`, with the `total`; repeatable `accountId` to narrow to some accounts) |
+| GET | `/ledger/transactions` | List the transactions of all accounts, newest first ([paged](#paging); repeatable `accountId` to narrow to some accounts) |
 | GET | `/ledger/review-queue` | Review queue for ledger transactions (`limit` + `cursor`, or `limit=all` for the whole queue) |
 | GET | `/ledger/transactions/{id}` | Get ledger transaction details |
 | PUT | `/ledger/transactions/{id}` | Update note, links, and cross references |

@@ -723,6 +723,33 @@ func TestListLedgerTransactions_Paginated(t *testing.T) {
 	}
 }
 
+func TestLedgerTransactionLists_LimitAll(t *testing.T) {
+	h, s := newTestHandler(t)
+	mux := newMux(h)
+	accountID := addAccount(t, s, "Main")
+	txns := make([]LedgerTransaction, 510)
+	for i := range txns {
+		txns[i] = LedgerTransaction{ID: uuid.New(), AccountID: accountID, BookingDate: fmt.Sprintf("2026-04-%02d", i%28+1), AmountMinor: 100, Currency: "EUR"}
+	}
+	commitTransactions(t, s, accountID, txns...)
+	putSnapshot(t, s, accountID, "2026-05-01", 60_000, "dkb.csv")
+
+	for _, path := range []string{"/api/v1/ledger/transactions", "/api/v1/ledger/accounts/" + accountID.String() + "/transactions"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest("GET", path+"?limit=all&offset=20", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d; body: %s", path, rec.Code, rec.Body.String())
+		}
+		page := decodeJSON[accountPageBody](t, rec)
+		if len(page.Items) != 510 || page.Offset != 0 || page.Total != 510 {
+			t.Fatalf("%s: %d items, offset %d, total %d", path, len(page.Items), page.Offset, page.Total)
+		}
+		if page.PageBalance != nil && *page.PageBalance != (LedgerPageBalance{ClosingMinor: 60_000, OpeningMinor: 9_000}) {
+			t.Fatalf("%s: page balance = %+v", path, page.PageBalance)
+		}
+	}
+}
+
 func TestListLedgerTransactions_InvalidOffset(t *testing.T) {
 	h, s := newTestHandler(t)
 	mux := newMux(h)

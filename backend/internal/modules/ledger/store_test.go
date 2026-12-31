@@ -10,6 +10,7 @@ import (
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
+	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/module"
 	"github.com/reusing-code/kontor/backend/internal/modules/auto"
 	"github.com/reusing-code/kontor/backend/internal/modules/contracts"
@@ -162,7 +163,7 @@ func TestLedgerTransactionsFiltered_EmptyResultHasNonNilItems(t *testing.T) {
 
 	page, err := s.ListLedgerTransactionsFiltered(ctx, "user-1", LedgerTransactionListOptions{
 		ReviewStatus: LedgerTransactionReviewNeedsReview,
-		Limit:        10,
+		Page:         httputil.PageRequest{Limit: 10},
 	})
 	if err != nil {
 		t.Fatalf("ListLedgerTransactionsFiltered: %v", err)

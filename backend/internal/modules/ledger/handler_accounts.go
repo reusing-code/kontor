@@ -168,9 +168,7 @@ func (h *Handler) writeAccountWithBalance(w http.ResponseWriter, r *http.Request
 }
 
 type ledgerAccountTransactionPageResponse struct {
-	Items          []LedgerTransaction   `json:"items"`
-	Offset         int                   `json:"offset"`
-	Total          int                   `json:"total"`
+	httputil.Page[LedgerTransaction]
 	PageBalance    *LedgerPageBalance    `json:"pageBalance,omitempty"`
 	AccountBalance *LedgerAccountBalance `json:"accountBalance,omitempty"`
 }
@@ -242,19 +240,19 @@ func (h *Handler) ListLedgerTransactions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	limit, offset, err := pageQuery(r.URL.Query())
+	pageRequest, err := httputil.PageQuery(r.URL.Query())
 	if err != nil {
 		httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	page, err := h.store.ListLedgerAccountTransactionsPage(r.Context(), userID, accountID, limit, offset)
+	page, err := h.store.ListLedgerAccountTransactionsPage(r.Context(), userID, accountID, pageRequest)
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
 
 	httputil.WriteJSON(h.logger, w, http.StatusOK, ledgerAccountTransactionPageResponse{
-		Items: page.Items, Offset: page.Offset, Total: page.Total, PageBalance: page.PageBalance, AccountBalance: page.Balance,
+		Page: page.Page, PageBalance: page.PageBalance, AccountBalance: page.Balance,
 	})
 }

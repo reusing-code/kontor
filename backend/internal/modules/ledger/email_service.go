@@ -21,6 +21,7 @@ import (
 	"github.com/reusing-code/kontor/backend/internal/drafts"
 	"github.com/reusing-code/kontor/backend/internal/extraction"
 	"github.com/reusing-code/kontor/backend/internal/fx"
+	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/llm"
 )
 
@@ -476,7 +477,7 @@ func (s *EmailService) autoLinkOrder(ctx context.Context, userID string, rule ma
 	if rule.Pattern == nil {
 		return false, nil, nil
 	}
-	transactions, err := s.store.ListLedgerTransactionsFiltered(ctx, userID, LedgerTransactionListOptions{Limit: 500})
+	transactions, err := s.store.ListLedgerTransactionsFiltered(ctx, userID, LedgerTransactionListOptions{Page: httputil.PageRequest{Limit: 500}})
 	if err != nil {
 		return false, nil, err
 	}

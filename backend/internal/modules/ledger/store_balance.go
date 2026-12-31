@@ -7,6 +7,7 @@ import (
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
+	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/storage"
 )
 
@@ -165,36 +166,30 @@ type LedgerPageBalance struct {
 // order with its offset, the number of all the account's transactions and the
 // balances; both balances are nil when the account has no snapshot.
 type LedgerAccountTransactionPage struct {
-	Items       []LedgerTransaction
-	Offset      int
-	Total       int
+	httputil.Page[LedgerTransaction]
 	PageBalance *LedgerPageBalance
 	Balance     *LedgerAccountBalance
 }
 
-// ListLedgerAccountTransactionsPage returns up to limit (default 100, at most
-// 500) of an account's transactions starting at offset (an offset past the
-// end gives an empty page) and the balances around the page, derived from the
-// current balance by taking back every transaction listed above it.
-func (s *Store) ListLedgerAccountTransactionsPage(_ context.Context, userID string, accountID uuid.UUID, limit, offset int) (LedgerAccountTransactionPage, error) {
+// ListLedgerAccountTransactionsPage returns the requested page of an account's
+// transactions and the balances around it, derived from the current balance by
+// taking back every transaction listed above it.
+func (s *Store) ListLedgerAccountTransactionsPage(_ context.Context, userID string, accountID uuid.UUID, req httputil.PageRequest) (LedgerAccountTransactionPage, error) {
 	var page LedgerAccountTransactionPage
 	err := s.e.View(func(txn *badger.Txn) error {
 		txns, err := filterLedgerTransactions(txn, userID, LedgerTransactionListOptions{AccountID: &accountID})
 		if err != nil {
 			return err
 		}
-		start, end := ledgerPageBounds(txns, limit, "", offset)
-		page.Items = append([]LedgerTransaction{}, txns[start:end]...)
-		page.Offset = start
-		page.Total = len(txns)
+		page.Page = httputil.PageOf(txns, req)
 		snapshots, err := collectLedgerBalanceSnapshots(txn, ledBalAccountPrefix(userID, accountID))
 		if err != nil {
 			return err
 		}
 		page.Balance = computeLedgerAccountBalance(snapshots, txns)
 		if page.Balance != nil {
-			closing := page.Balance.CurrentMinor - sumAmounts(txns[:start])
-			page.PageBalance = &LedgerPageBalance{ClosingMinor: closing, OpeningMinor: closing - sumAmounts(txns[start:end])}
+			closing := page.Balance.CurrentMinor - sumAmounts(txns[:page.Offset])
+			page.PageBalance = &LedgerPageBalance{ClosingMinor: closing, OpeningMinor: closing - sumAmounts(page.Items)}
 		}
 		return nil
 	})

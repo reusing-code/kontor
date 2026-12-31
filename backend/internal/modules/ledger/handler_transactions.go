@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
-	"strconv"
 
 	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/httputil"
@@ -23,40 +21,17 @@ type ledgerTransferLinkResponse struct {
 	PairedTransaction *LedgerTransaction `json:"pairedTransaction,omitempty"`
 }
 
-type ledgerTransactionListResponse struct {
-	Items  []LedgerTransaction `json:"items"`
-	Offset int                 `json:"offset"`
-	Total  int                 `json:"total"`
-}
-
-// pageQuery reads limit (default 100, positive) and offset (default 0, not
-// negative) of a list paged by offset.
-func pageQuery(query url.Values) (limit, offset int, err error) {
-	limit = 100
-	if raw := query.Get("limit"); raw != "" {
-		if limit, err = strconv.Atoi(raw); err != nil || limit <= 0 {
-			return 0, 0, errors.New("invalid limit")
-		}
-	}
-	if raw := query.Get("offset"); raw != "" {
-		if offset, err = strconv.Atoi(raw); err != nil || offset < 0 {
-			return 0, 0, errors.New("invalid offset")
-		}
-	}
-	return limit, offset, nil
-}
-
 // ListAllLedgerTransactions pages the transactions of all accounts by offset,
 // newest booking date first; repeated accountId parameters narrow it to those
 // accounts.
 func (h *Handler) ListAllLedgerTransactions(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	limit, offset, err := pageQuery(query)
+	pageRequest, err := httputil.PageQuery(query)
 	if err != nil {
 		httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
 		return
 	}
-	options := LedgerTransactionListOptions{Limit: limit, Offset: offset}
+	options := LedgerTransactionListOptions{Page: pageRequest}
 	for _, raw := range query["accountId"] {
 		id, err := uuid.Parse(raw)
 		if err != nil {
@@ -70,7 +45,7 @@ func (h *Handler) ListAllLedgerTransactions(w http.ResponseWriter, r *http.Reque
 		h.storeError(w, err)
 		return
 	}
-	httputil.WriteJSON(h.logger, w, http.StatusOK, ledgerTransactionListResponse{Items: page.Items, Offset: page.Offset, Total: page.Total})
+	httputil.WriteJSON(h.logger, w, http.StatusOK, page.Page)
 }
 
 func (h *Handler) GetLedgerTransaction(w http.ResponseWriter, r *http.Request) {
