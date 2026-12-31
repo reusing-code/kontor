@@ -45,7 +45,7 @@ func (h *Handler) ListAllLedgerTransactions(w http.ResponseWriter, r *http.Reque
 		h.storeError(w, err)
 		return
 	}
-	httputil.WriteJSON(h.logger, w, http.StatusOK, page.Page)
+	httputil.WriteJSON(h.logger, w, http.StatusOK, page)
 }
 
 func (h *Handler) GetLedgerTransaction(w http.ResponseWriter, r *http.Request) {

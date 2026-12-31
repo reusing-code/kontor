@@ -1,4 +1,5 @@
 import { z } from "zod/v4"
+import type { Page } from "@/lib/api"
 
 // API response shapes are plain types (they mirror the Go structs: a field
 // with omitempty is optional); zod schemas exist only for the form inputs that
@@ -351,20 +352,13 @@ export interface LedgerPageBalance {
 }
 
 // A page of one account's transactions; total counts the account's transactions.
-export interface LedgerTransactionsPage {
-  items: LedgerTransaction[]
-  offset: number
-  total: number
+export interface LedgerTransactionsPage extends Page<LedgerTransaction> {
   pageBalance?: LedgerPageBalance
   accountBalance?: LedgerAccountBalance
 }
 
 // A page of the cross-account list; total counts the matches on all pages.
-export interface LedgerTransactionList {
-  items: LedgerTransaction[]
-  offset: number
-  total: number
-}
+export type LedgerTransactionList = Page<LedgerTransaction>
 
 export const ledgerSuggestionConfidences = ["high", "medium", "low"] as const
 export type LedgerSuggestionConfidence = (typeof ledgerSuggestionConfidences)[number]
@@ -379,12 +373,8 @@ export interface LedgerReviewQueueItem extends LedgerTransaction {
   suggestion?: LedgerSuggestion
 }
 
-export interface LedgerReviewQueuePage {
-  items: LedgerReviewQueueItem[]
-  nextCursor?: string
-  // the size of the whole queue, also for a short page
-  total: number
-}
+// A page of the review queue; total is the size of the whole queue.
+export type LedgerReviewQueuePage = Page<LedgerReviewQueueItem>
 
 export interface LedgerSuggestionRunResult {
   candidates: number

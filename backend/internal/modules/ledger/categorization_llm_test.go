@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/llm"
 	"github.com/reusing-code/kontor/backend/internal/llm/llmtest"
 )
@@ -427,7 +428,7 @@ func TestCategorySuggestionHandlers(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/ledger/review-queue", nil))
-	queue := decodeJSON[ledgerReviewQueueResponse](t, rec)
+	queue := decodeJSON[httputil.Page[ledgerReviewQueueItem]](t, rec)
 	if len(queue.Items) != 2 || queue.Items[0].ID != bakery.ID || queue.Items[0].Suggestion == nil ||
 		queue.Items[0].Suggestion.CategoryID != food || queue.Items[0].Suggestion.MatchWord != "Krume" || queue.Items[1].Suggestion == nil {
 		t.Fatalf("queue = %+v", queue.Items)
@@ -460,7 +461,7 @@ func TestCategorySuggestionHandlers(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/ledger/review-queue", nil))
-	if queue := decodeJSON[ledgerReviewQueueResponse](t, rec); len(queue.Items) != 0 {
+	if queue := decodeJSON[httputil.Page[ledgerReviewQueueItem]](t, rec); len(queue.Items) != 0 {
 		t.Errorf("queue after batch review = %+v", queue.Items)
 	}
 }

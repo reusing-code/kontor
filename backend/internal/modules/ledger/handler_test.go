@@ -484,15 +484,46 @@ func TestLedgerReviewQueue_LimitAll(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusOK, rec.Body.String())
 	}
-	page := decodeJSON[struct {
-		Items      []LedgerTransaction `json:"items"`
-		NextCursor string              `json:"nextCursor"`
-	}](t, rec)
-	if len(page.Items) != 600 {
-		t.Fatalf("len(items) = %d, want 600", len(page.Items))
+	page := decodeJSON[ledgerListPage](t, rec)
+	if len(page.Items) != 600 || page.Offset != 0 || page.Total != 600 {
+		t.Fatalf("%d items, offset %d, total %d, want all 600", len(page.Items), page.Offset, page.Total)
 	}
-	if page.NextCursor != "" {
-		t.Fatalf("nextCursor = %q, want none", page.NextCursor)
+}
+
+func TestLedgerReviewQueue_PagesByOffset(t *testing.T) {
+	h, s := newTestHandler(t)
+	mux := newMux(h)
+	accountID := addAccount(t, s, "Main")
+	var txns []LedgerTransaction
+	for i := range 5 {
+		txns = append(txns, LedgerTransaction{
+			ID: uuid.New(), AccountID: accountID, BookingDate: fmt.Sprintf("2026-04-%02d", 20-i), Currency: "EUR", ReviewStatus: LedgerTransactionReviewNeedsReview,
+		})
+	}
+	commitTransactions(t, s, accountID, txns...)
+	want := transactionIDs(txns)
+
+	get := func(query string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/ledger/review-queue?"+query, nil))
+		return rec
+	}
+	var seen []uuid.UUID
+	for offset := 0; offset < 5; offset += 2 {
+		// a cursor is not a parameter any more and must not move the page
+		page := decodeJSON[ledgerListPage](t, get(fmt.Sprintf("limit=2&offset=%d&cursor=%s", offset, txns[3].ID)))
+		if page.Offset != offset || page.Total != 5 {
+			t.Fatalf("offset %d: offset = %d, total = %d", offset, page.Offset, page.Total)
+		}
+		seen = append(seen, transactionIDs(page.Items)...)
+	}
+	if !slices.Equal(seen, want) {
+		t.Fatalf("paged = %v, want %v", seen, want)
+	}
+	for _, query := range []string{"limit=0", "limit=x", "offset=-1", "offset=x"} {
+		if rec := get(query); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: status = %d, want 400", query, rec.Code)
+		}
 	}
 }
 

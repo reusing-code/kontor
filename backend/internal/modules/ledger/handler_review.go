@@ -16,13 +16,10 @@ type ledgerReviewResponse struct {
 	Category    *LedgerCategory   `json:"category,omitempty"`
 }
 
-// ListLedgerTransactionsReviewQueue pages the review queue; limit=all returns
-// the whole queue in one response (the review page groups and pages it).
+// ListLedgerTransactionsReviewQueue pages the review queue; the review page
+// asks for limit=all, since it groups and pages the queue itself.
 func (h *Handler) ListLedgerTransactionsReviewQueue(w http.ResponseWriter, r *http.Request) {
-	query := r.URL.Query()
-	// this list pages by cursor
-	query.Del("offset")
-	pageRequest, err := httputil.PageQuery(query)
+	pageRequest, err := httputil.PageQuery(r.URL.Query())
 	if err != nil {
 		httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
 		return
@@ -30,7 +27,6 @@ func (h *Handler) ListLedgerTransactionsReviewQueue(w http.ResponseWriter, r *ht
 	options := LedgerTransactionListOptions{
 		ReviewStatus: LedgerTransactionReviewNeedsReview,
 		Page:         pageRequest,
-		Cursor:       query.Get("cursor"),
 	}
 	page, err := h.store.ListLedgerTransactionsFiltered(r.Context(), middleware.GetUserID(r.Context()), options)
 	if err != nil {
@@ -73,13 +69,6 @@ type ledgerReviewQueueItem struct {
 	Suggestion *LedgerSuggestionView `json:"suggestion,omitempty"`
 }
 
-type ledgerReviewQueueResponse struct {
-	Items      []ledgerReviewQueueItem `json:"items"`
-	NextCursor string                  `json:"nextCursor,omitempty"`
-	// Total counts the whole queue, so a short page can still show the size.
-	Total int `json:"total"`
-}
-
 func (h *Handler) ReviewLedgerTransactionsBatch(w http.ResponseWriter, r *http.Request) {
 	var input LedgerBatchReviewInput
 	if err := httputil.ReadJSON(r, &input); err != nil {
@@ -113,10 +102,10 @@ func (h *Handler) ReviewLedgerTransactionsBatch(w http.ResponseWriter, r *http.R
 	httputil.WriteJSON(h.logger, w, http.StatusOK, result)
 }
 
-func (h *Handler) reviewQueueResponse(ctx context.Context, userID string, page LedgerTransactionPage) (ledgerReviewQueueResponse, error) {
+func (h *Handler) reviewQueueResponse(ctx context.Context, userID string, page httputil.Page[LedgerTransaction]) (httputil.Page[ledgerReviewQueueItem], error) {
 	views, err := h.store.LedgerSuggestionViews(ctx, userID, page.Items)
 	if err != nil {
-		return ledgerReviewQueueResponse{}, err
+		return httputil.Page[ledgerReviewQueueItem]{}, err
 	}
 	items := make([]ledgerReviewQueueItem, len(page.Items))
 	for i, t := range page.Items {
@@ -125,5 +114,5 @@ func (h *Handler) reviewQueueResponse(ctx context.Context, userID string, page L
 			items[i].Suggestion = &v
 		}
 	}
-	return ledgerReviewQueueResponse{Items: items, NextCursor: page.NextCursor, Total: page.Total}, nil
+	return httputil.Page[ledgerReviewQueueItem]{Items: items, Offset: page.Offset, Total: page.Total}, nil
 }

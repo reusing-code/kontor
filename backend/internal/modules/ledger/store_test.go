@@ -131,24 +131,29 @@ func TestLedgerTransactionsPage_PaginatesNewestFirst(t *testing.T) {
 		t.Fatalf("CommitLedgerImport: %v", err)
 	}
 
-	page1, err := s.ListLedgerTransactionsPage(ctx, userID, accountID, 2, "")
-	if err != nil {
-		t.Fatalf("ListLedgerTransactionsPage page1: %v", err)
+	list := func(offset int) httputil.Page[LedgerTransaction] {
+		t.Helper()
+		page, err := s.ListLedgerTransactionsFiltered(ctx, userID, LedgerTransactionListOptions{
+			AccountID: &accountID, Page: httputil.PageRequest{Limit: 2, Offset: offset},
+		})
+		if err != nil {
+			t.Fatalf("ListLedgerTransactionsFiltered at %d: %v", offset, err)
+		}
+		return page
 	}
+
+	page1 := list(0)
 	if len(page1.Items) != 2 {
 		t.Fatalf("page1 len = %d, want 2", len(page1.Items))
 	}
 	if page1.Items[0].BookingDate != "2026-04-03" || page1.Items[1].BookingDate != "2026-04-02" {
 		t.Fatalf("page1 order = %q, %q", page1.Items[0].BookingDate, page1.Items[1].BookingDate)
 	}
-	if page1.NextCursor == "" {
-		t.Fatal("expected next cursor")
+	if page1.Total != 3 {
+		t.Fatalf("total = %d, want 3", page1.Total)
 	}
 
-	page2, err := s.ListLedgerTransactionsPage(ctx, userID, accountID, 2, page1.NextCursor)
-	if err != nil {
-		t.Fatalf("ListLedgerTransactionsPage page2: %v", err)
-	}
+	page2 := list(2)
 	if len(page2.Items) != 1 {
 		t.Fatalf("page2 len = %d, want 1", len(page2.Items))
 	}

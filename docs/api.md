@@ -107,7 +107,7 @@ The contract, purchase and cost imports take a `multipart/form-data` request wit
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/ledger/transactions` | List the transactions of all accounts, newest first ([paged](#paging); repeatable `accountId` to narrow to some accounts) |
-| GET | `/ledger/review-queue` | Review queue for ledger transactions (`limit` + `cursor`, or `limit=all` for the whole queue) |
+| GET | `/ledger/review-queue` | Review queue for ledger transactions ([paged](#paging), newest first) |
 | GET | `/ledger/transactions/{id}` | Get ledger transaction details |
 | PUT | `/ledger/transactions/{id}` | Update note, links, and cross references |
 | POST | `/ledger/transactions/{id}/references` | Add one cross reference (`{type, targetId}`, type `purchase`, `contract`, `vehicle` or `cost`; idempotent, never removes anything; `links` scope) |

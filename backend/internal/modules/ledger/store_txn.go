@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -16,11 +15,6 @@ import (
 	"github.com/reusing-code/kontor/backend/internal/storage/link"
 )
 
-type LedgerTransactionPage struct {
-	httputil.Page[LedgerTransaction]
-	NextCursor string
-}
-
 type LedgerTransactionListOptions struct {
 	AccountID *uuid.UUID
 	// AccountIDs keeps the transactions of any of these accounts; empty does
@@ -29,9 +23,6 @@ type LedgerTransactionListOptions struct {
 	CategoryID   *uuid.UUID
 	ReviewStatus string
 	Page         httputil.PageRequest
-	// Cursor (the last ID of the previous page) replaces the offset of Page; an
-	// unknown one starts at the beginning.
-	Cursor string
 }
 
 // LedgerTransactionSearch filters SearchLedgerTransactions; empty fields do
@@ -105,17 +96,6 @@ func sortLedgerTransactions(txns []LedgerTransaction) {
 	})
 }
 
-func paginateLedgerTransactions(txns []LedgerTransaction, req httputil.PageRequest, cursor string) LedgerTransactionPage {
-	if cursor != "" {
-		req.Offset = 1 + slices.IndexFunc(txns, func(txn LedgerTransaction) bool { return txn.ID.String() == cursor })
-	}
-	page := LedgerTransactionPage{Page: httputil.PageOf(txns, req)}
-	if end := page.Offset + len(page.Items); end < len(txns) && len(page.Items) > 0 {
-		page.NextCursor = txns[end-1].ID.String()
-	}
-	return page
-}
-
 // ListLedgerTransactions returns every transaction of an account, unpaged.
 func (s *Store) ListLedgerTransactions(ctx context.Context, userID string, accountID uuid.UUID) ([]LedgerTransaction, error) {
 	page, err := s.ListLedgerTransactionsFiltered(ctx, userID, LedgerTransactionListOptions{AccountID: &accountID, Page: httputil.PageRequest{All: true}})
@@ -137,15 +117,9 @@ func (s *Store) ListAllLedgerTransactions(_ context.Context, userID string) ([]L
 	return txns, err
 }
 
-func (s *Store) ListLedgerTransactionsPage(ctx context.Context, userID string, accountID uuid.UUID, limit int, cursor string) (LedgerTransactionPage, error) {
-	return s.ListLedgerTransactionsFiltered(ctx, userID, LedgerTransactionListOptions{
-		AccountID: &accountID,
-		Page:      httputil.PageRequest{Limit: limit},
-		Cursor:    cursor,
-	})
-}
-
-func (s *Store) ListLedgerTransactionsFiltered(_ context.Context, userID string, options LedgerTransactionListOptions) (LedgerTransactionPage, error) {
+// ListLedgerTransactionsFiltered returns the requested page of the matching
+// transactions; its total counts all of them.
+func (s *Store) ListLedgerTransactionsFiltered(_ context.Context, userID string, options LedgerTransactionListOptions) (httputil.Page[LedgerTransaction], error) {
 	var filtered []LedgerTransaction
 	err := s.e.View(func(txn *badger.Txn) error {
 		var err error
@@ -153,13 +127,13 @@ func (s *Store) ListLedgerTransactionsFiltered(_ context.Context, userID string,
 		return err
 	})
 	if err != nil {
-		return LedgerTransactionPage{}, err
+		return httputil.Page[LedgerTransaction]{}, err
 	}
-	return paginateLedgerTransactions(filtered, options.Page, options.Cursor), nil
+	return httputil.PageOf(filtered, options.Page), nil
 }
 
 // filterLedgerTransactions returns the matching transactions in list order
-// (newest booking date first); Page and Cursor are not looked at.
+// (newest booking date first); Page is not looked at.
 func filterLedgerTransactions(txn *badger.Txn, userID string, options LedgerTransactionListOptions) ([]LedgerTransaction, error) {
 	all, err := collectLedgerTransactions(txn, userID)
 	if err != nil {

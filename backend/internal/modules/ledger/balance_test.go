@@ -215,15 +215,15 @@ func TestAccountTransactionPages_BalancesMatchARunningSum(t *testing.T) {
 	addBooking(t, s, other, "2026-03-05", 1_000_000)
 	putSnapshot(t, s, accountID, "2026-03-06", 50_000, "dkb.csv")
 
-	listed, err := s.ListLedgerTransactionsPage(t.Context(), testUserID, accountID, 500, "")
+	listed, err := s.ListLedgerTransactions(t.Context(), testUserID, accountID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	current := int64(50_000) + sumBookedBetween(listed.Items, "2026-03-06", "")
+	current := int64(50_000) + sumBookedBetween(listed, "2026-03-06", "")
 	// balanceAfter[i] is the balance right after the i-th listed transaction
-	balanceAfter := make([]int64, len(listed.Items))
+	balanceAfter := make([]int64, len(listed))
 	running := current
-	for i, txn := range listed.Items {
+	for i, txn := range listed {
 		balanceAfter[i] = running
 		running -= txn.AmountMinor
 	}
