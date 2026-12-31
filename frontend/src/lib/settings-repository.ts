@@ -1,7 +1,7 @@
 import type { Settings, SettingsUpdate } from "@/types/settings"
 import type { ModuleId } from "@/types/modules"
 import type { AuthUser } from "@/types/auth"
-import { get, post, put } from "./api"
+import { del, get, post, put } from "./api"
 
 export interface ImportResult {
   restored?: Record<string, number>
@@ -34,4 +34,9 @@ export async function restoreBackup(file: File): Promise<ImportResult> {
 
 export async function importModuleData(id: ModuleId, file: File): Promise<ImportResult> {
   return post<ImportResult>(`/modules/${id}/import`, JSON.parse(await file.text()) as unknown)
+}
+
+// Deletes everything in the module, also while it is disabled.
+export async function deleteModuleData(id: ModuleId): Promise<void> {
+  return del(`/modules/${id}/data`)
 }

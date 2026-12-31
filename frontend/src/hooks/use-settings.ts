@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { setToken } from "@/lib/api"
-import { updateSettings, changePassword, changeEmail, importModuleData, restoreBackup } from "@/lib/settings-repository"
+import { ApiError, setToken } from "@/lib/api"
+import { updateSettings, changePassword, changeEmail, deleteModuleData, importModuleData, restoreBackup } from "@/lib/settings-repository"
 import { useAuth } from "@/hooks/use-auth"
 import { settingsQueryOptions } from "@/hooks/use-modules"
 import { settingsKeys } from "@/lib/query-keys"
@@ -37,7 +37,12 @@ export function useChangeEmail() {
   })
 }
 
-const importErrorMeta = { errorMessage: (error: Error) => error.message || i18n.t("settings.restoreFailed") }
+function dataErrorMessage(error: Error): string {
+  const message = error.message || i18n.t("settings.restoreFailed")
+  return error instanceof ApiError && error.code ? i18n.t(`settings.dataErrors.${error.code}`, { defaultValue: message }) : message
+}
+
+const dataErrorMeta = { errorMessage: dataErrorMessage }
 
 // A restore or import changes settings and module data alike, so every query
 // is refetched.
@@ -46,7 +51,7 @@ export function useRestoreBackup() {
   return useMutation({
     mutationFn: (file: File) => restoreBackup(file),
     onSuccess: () => qc.invalidateQueries(),
-    meta: importErrorMeta,
+    meta: dataErrorMeta,
   })
 }
 
@@ -55,6 +60,17 @@ export function useImportModule(id: ModuleId) {
   return useMutation({
     mutationFn: (file: File) => importModuleData(id, file),
     onSuccess: () => qc.invalidateQueries(),
-    meta: importErrorMeta,
+    meta: dataErrorMeta,
+  })
+}
+
+// Links to the deleted entries are gone everywhere, and a failure leaves a
+// part of the data deleted, so every query is refetched in any case.
+export function useDeleteModuleData(id: ModuleId) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => deleteModuleData(id),
+    onSettled: () => qc.invalidateQueries(),
+    meta: dataErrorMeta,
   })
 }

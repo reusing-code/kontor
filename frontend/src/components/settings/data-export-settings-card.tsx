@@ -86,11 +86,9 @@ export function DataExportSettingsCard() {
 
         <div className="space-y-3 border-t pt-4">
           <p className="text-sm font-medium">{t("settings.moduleData")}</p>
-          {modules
-            .filter((m) => isEnabled(m.id))
-            .map((m) => (
-              <ModuleDataRow key={m.id} id={m.id} label={t(m.labelKey)} Icon={m.icon} />
-            ))}
+          {modules.map((m) => (
+            <ModuleDataRow key={m.id} id={m.id} label={t(m.labelKey)} Icon={m.icon} enabled={isEnabled(m.id)} />
+          ))}
         </div>
       </CardContent>
     </Card>

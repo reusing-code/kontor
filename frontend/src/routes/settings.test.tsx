@@ -14,7 +14,7 @@ function exportFile(content: unknown = backup, name = "kontor-export.json"): Fil
 
 // The settings the page shows change once an import succeeded, as after a
 // real restore.
-function setup({ warnings = [], restoreError }: { warnings?: string[]; restoreError?: unknown } = {}) {
+function setup({ warnings = [], restoreError, wipe = null }: { warnings?: string[]; restoreError?: unknown; wipe?: unknown } = {}) {
   let renewalDays = 30
   const changeSettings = () => {
     renewalDays = 45
@@ -28,6 +28,8 @@ function setup({ warnings = [], restoreError }: { warnings?: string[]; restoreEr
     "POST /import": restoreError ?? changeSettings,
     "POST /modules/contracts/import": changeSettings,
     "POST /modules/auto/import": changeSettings,
+    "DELETE /modules/contracts/data": wipe,
+    "DELETE /modules/ledger/data": wipe,
   })
   return { api, ...renderWithProviders(<AuthProvider><SettingsPage /></AuthProvider>) }
 }
@@ -121,5 +123,54 @@ describe("SettingsPage module import", () => {
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
     expect(api.callsTo("POST", "/modules/auto/import")).toHaveLength(1)
     await waitFor(() => expect(api.callsTo("GET", "/settings")).toHaveLength(2))
+  })
+})
+
+describe("SettingsPage delete all data of a module", () => {
+  async function openDialog(user: ReturnType<typeof setup>["user"], module: string) {
+    await user.click(await screen.findByRole("button", { name: `Delete all data in ${module}` }))
+    return within(await screen.findByRole("alertdialog"))
+  }
+
+  it("needs the typed module name, then deletes and refetches", async () => {
+    const { api, user } = setup()
+    await renewalDaysInput()
+
+    let dialog = await openDialog(user, "Contracts")
+    expect(dialog.getByText(/^Delete everything in Contracts\?/)).toBeInTheDocument()
+    const confirm = () => dialog.getByRole("button", { name: "Delete all data" })
+    expect(confirm()).toBeDisabled()
+    await user.type(dialog.getByLabelText('Type "Contracts" to confirm'), "contract")
+    expect(confirm()).toBeDisabled()
+
+    // the text does not survive a cancel
+    await user.clear(dialog.getByLabelText('Type "Contracts" to confirm'))
+    await user.type(dialog.getByLabelText('Type "Contracts" to confirm'), "Contracts")
+    expect(confirm()).toBeEnabled()
+    await user.click(dialog.getByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
+    expect(api.calls.filter((c) => c.method === "DELETE")).toHaveLength(0)
+    dialog = await openDialog(user, "Contracts")
+    expect(confirm()).toBeDisabled()
+
+    await user.type(dialog.getByLabelText('Type "Contracts" to confirm'), "Contracts")
+    await user.click(confirm())
+    expect(await screen.findByText("All data in Contracts deleted.")).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument())
+    expect(api.callsTo("DELETE", "/modules/contracts/data")).toHaveLength(1)
+    await waitFor(() => expect(api.callsTo("GET", "/settings")).toHaveLength(2))
+  })
+
+  it("offers a disabled module without the import and explains a connected bank", async () => {
+    const { user } = setup({ wipe: apiError(409, "disconnect the bank connections before deleting the ledger data", "bank_connected") })
+    await renewalDaysInput()
+    expect(screen.queryByLabelText("Export file for Ledger")).not.toBeInTheDocument()
+
+    const dialog = await openDialog(user, "Ledger")
+    await user.type(dialog.getByLabelText('Type "Ledger" to confirm'), "Ledger")
+    await user.click(dialog.getByRole("button", { name: "Delete all data" }))
+
+    await waitFor(() => expect(errorToasts()).toEqual(["A bank is still connected. Disconnect it on the bank connections page, then delete the data."]))
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument()
   })
 })

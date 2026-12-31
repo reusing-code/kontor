@@ -278,14 +278,24 @@
     "restoreHint": "Die Wiederherstellung erstellt alle Daten aus einer Export-Datei neu. Sie funktioniert nur mit einem Konto, das noch keine Daten enthält. E-Mail-Konto-Passwörter müssen danach neu eingegeben werden.",
     "modules": "Module",
     "modulesDescription": "Wähle aus, welche Module angezeigt werden. Daten deaktivierter Module bleiben erhalten.",
-    "moduleData": "Export/Import pro Modul",
+    "moduleData": "Daten pro Modul",
     "moduleExportButton": "Exportieren",
     "moduleImportButton": "Importieren",
     "moduleImportSucceeded": "Daten für {{module}} importiert.",
     "restoreConfirm": "Aus „{{file}}“ wiederherstellen? Deine Einstellungen und die Kategorien aller Module in der Datei werden durch die aus der Datei ersetzt. Die Wiederherstellung klappt nur, solange diese Module keine weiteren Daten enthalten.",
     "restoreAction": "Wiederherstellen",
     "moduleImportFile": "Export-Datei für {{module}}",
-    "moduleImportConfirm": "Daten für {{module}} aus „{{file}}“ importieren? Die Kategorien von {{module}} werden durch die aus der Datei ersetzt. Der Import klappt nur, solange {{module}} keine weiteren Daten enthält."
+    "moduleImportConfirm": "Daten für {{module}} aus „{{file}}“ importieren? Die Kategorien von {{module}} werden durch die aus der Datei ersetzt. Der Import klappt nur, solange {{module}} keine weiteren Daten enthält.",
+    "moduleWipeButton": "Alle Daten löschen",
+    "moduleWipeLabel": "Alle Daten in {{module}} löschen",
+    "moduleWipeConfirm": "Alles in {{module}} löschen? Das entfernt alle Einträge samt ihren Verknüpfungen und legt die Standardkategorien neu an. Es lässt sich nicht rückgängig machen.",
+    "moduleWipeExportFirst": "Exportiere die Daten vorher, falls du sie noch einmal brauchst.",
+    "moduleWipeType": "Zum Bestätigen „{{module}}“ eingeben",
+    "moduleWiped": "Alle Daten in {{module}} gelöscht.",
+    "dataErrors": {
+      "bank_connected": "Eine Bank ist noch verbunden. Trenne sie auf der Seite der Bankverbindungen und lösche die Daten danach.",
+      "data_run_active": "Ein Import oder eine Löschung deiner Daten läuft noch. Warte einen Moment und versuche es dann noch einmal."
+    }
   },
   "import": {
     "button": "Importieren",

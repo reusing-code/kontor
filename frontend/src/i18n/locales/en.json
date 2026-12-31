@@ -278,14 +278,24 @@
     "restoreHint": "Restore recreates all data from an export file. It only works on an account that does not contain any data yet. Email account passwords must be re-entered afterwards.",
     "modules": "Modules",
     "modulesDescription": "Choose which modules are shown. Data of disabled modules is kept.",
-    "moduleData": "Per-module export/import",
+    "moduleData": "Data per module",
     "moduleExportButton": "Export",
     "moduleImportButton": "Import",
     "moduleImportSucceeded": "{{module}} data imported.",
     "restoreConfirm": "Restore from \"{{file}}\"? Your settings and the categories of every module in the file are replaced by those from the file. The restore only works while these modules hold no other data.",
     "restoreAction": "Restore",
     "moduleImportFile": "Export file for {{module}}",
-    "moduleImportConfirm": "Import {{module}} data from \"{{file}}\"? The categories of {{module}} are replaced by those from the file. The import only works while {{module}} holds no other data."
+    "moduleImportConfirm": "Import {{module}} data from \"{{file}}\"? The categories of {{module}} are replaced by those from the file. The import only works while {{module}} holds no other data.",
+    "moduleWipeButton": "Delete all data",
+    "moduleWipeLabel": "Delete all data in {{module}}",
+    "moduleWipeConfirm": "Delete everything in {{module}}? This removes all entries with their links and creates the default categories again. It cannot be undone.",
+    "moduleWipeExportFirst": "Export the data first if you may need it again.",
+    "moduleWipeType": "Type \"{{module}}\" to confirm",
+    "moduleWiped": "All data in {{module}} deleted.",
+    "dataErrors": {
+      "bank_connected": "A bank is still connected. Disconnect it on the bank connections page, then delete the data.",
+      "data_run_active": "An import or deletion of your data is still running. Wait a moment, then try again."
+    }
   },
   "import": {
     "button": "Import",
