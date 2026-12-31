@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/dgraph-io/badger/v4"
@@ -204,13 +205,25 @@ func (s *Store) listLinks(prefix []byte) ([]Link, error) {
 	return links, nil
 }
 
-func (s *Store) ImportLinks(_ context.Context, userID string, links []Link) error {
-	return s.e.Update(func(txn *badger.Txn) error {
-		for _, l := range links {
-			if err := storage.SetJSON(txn, linkKey(userID, l.EntityType, l.EntityID, l.DocumentID), l); err != nil {
-				return err
-			}
+// linkChunk is how many links one badger transaction writes or deletes.
+const linkChunk = 500
+
+// ImportLinks stores the links of a restore, whose entities the caller checked.
+func (s *Store) ImportLinks(ctx context.Context, userID string, links []Link) error {
+	for chunk := range slices.Chunk(links, linkChunk) {
+		if err := ctx.Err(); err != nil {
+			return err
 		}
-		return nil
-	})
+		if err := s.e.Update(func(txn *badger.Txn) error {
+			for _, l := range chunk {
+				if err := storage.SetJSON(txn, linkKey(userID, l.EntityType, l.EntityID, l.DocumentID), l); err != nil {
+					return err
+				}
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

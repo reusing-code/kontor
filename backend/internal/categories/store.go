@@ -2,7 +2,6 @@ package categories
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -38,21 +37,18 @@ func Prefix(userID, module string) []byte {
 }
 
 func (s *Store) List(_ context.Context, userID, module string) ([]Category, error) {
-	categories := []Category{}
+	var categories []Category
 	err := s.e.View(func(txn *badger.Txn) error {
-		return storage.IteratePrefix(txn, Prefix(userID, module), func(_, val []byte) error {
-			var cat Category
-			if err := json.Unmarshal(val, &cat); err != nil {
-				return err
-			}
-			categories = append(categories, cat)
-			return nil
-		})
+		var err error
+		categories, err = ListTxn(txn, userID, module)
+		return err
 	})
-	if err != nil {
-		return nil, err
-	}
-	return categories, nil
+	return categories, err
+}
+
+// ListTxn is List inside the caller's transaction.
+func ListTxn(txn *badger.Txn, userID, module string) ([]Category, error) {
+	return storage.List[Category](txn, Prefix(userID, module))
 }
 
 func (s *Store) Get(_ context.Context, userID, module string, id uuid.UUID) (Category, error) {
@@ -93,6 +89,12 @@ func (s *Store) Delete(_ context.Context, userID, module string, id uuid.UUID) e
 		}
 		return nil
 	})
+}
+
+// NewRestored is the category a restore adds for items whose category is not in
+// the file, so they stay reachable.
+func NewRestored(id uuid.UUID, at time.Time) Category {
+	return Category{ID: id, Name: "Restored category " + id.String()[:8], CreatedAt: at, UpdatedAt: at}
 }
 
 // Replace deletes the module's categories (with their cascades) and creates

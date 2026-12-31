@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
+	"slices"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/module"
+	"github.com/reusing-code/kontor/backend/internal/storage"
 )
 
 const sectionSchemaVersion = 0
@@ -46,75 +47,110 @@ func (m *Module) IsEmpty(ctx context.Context, userID string) (bool, error) {
 	return len(accounts) == 0 && len(imports) == 0 && len(emailAccounts) == 0 && len(emailOrders) == 0, nil
 }
 
-func (m *Module) ExportSection(ctx context.Context, userID string) (json.RawMessage, error) {
-	section := exportSection{SchemaVersion: sectionSchemaVersion, Transactions: []LedgerTransaction{}}
-	var err error
-	if section.Accounts, err = m.store.ListLedgerAccounts(ctx, userID); err != nil {
-		return nil, err
-	}
-	if section.Categories, err = m.store.ListLedgerCategories(ctx, userID); err != nil {
-		return nil, err
-	}
-	if section.Imports, err = m.store.ListLedgerImports(ctx, userID); err != nil {
-		return nil, err
-	}
-	if section.Transactions, err = m.store.ListAllLedgerTransactions(ctx, userID); err != nil {
-		return nil, err
-	}
-	emailAccounts, err := m.store.ListLedgerEmailAccounts(ctx, userID)
-	if err != nil {
-		return nil, err
-	}
-	section.EmailAccounts = make([]exportedEmailAccount, 0, len(emailAccounts))
-	for _, account := range emailAccounts {
-		section.EmailAccounts = append(section.EmailAccounts, exportedEmailAccount{LedgerEmailAccount: account})
-	}
-	if section.EmailOrders, err = m.store.ListLedgerEmailOrders(ctx, userID); err != nil {
-		return nil, err
-	}
-	if section.Balances, err = m.store.ListAllLedgerBalanceSnapshots(ctx, userID); err != nil {
+func (m *Module) ExportSection(_ context.Context, userID string) (json.RawMessage, error) {
+	section := exportSection{SchemaVersion: sectionSchemaVersion}
+	// one read transaction, so a sync or import running meanwhile cannot leave
+	// transactions of an account or batch the section lacks
+	if err := m.store.e.View(func(txn *badger.Txn) error {
+		var err error
+		if section.Accounts, err = collectLedgerAccounts(txn, userID); err != nil {
+			return err
+		}
+		if section.Categories, err = collectLedgerCategories(txn, userID); err != nil {
+			return err
+		}
+		if section.Imports, err = storage.List[LedgerImportBatch](txn, ledImpPrefix(userID)); err != nil {
+			return err
+		}
+		if section.Transactions, err = collectLedgerTransactions(txn, userID); err != nil {
+			return err
+		}
+		emailAccounts, err := storage.List[storedLedgerEmailAccount](txn, ledEmailAccPrefix(userID))
+		if err != nil {
+			return err
+		}
+		section.EmailAccounts = make([]exportedEmailAccount, 0, len(emailAccounts))
+		for _, stored := range emailAccounts {
+			section.EmailAccounts = append(section.EmailAccounts, exportedEmailAccount{LedgerEmailAccount: stored.account()})
+		}
+		if section.EmailOrders, err = collectLedgerEmailOrders(txn, userID); err != nil {
+			return err
+		}
+		section.Balances, err = collectLedgerBalanceSnapshots(txn, ledBalPrefix(userID))
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	return json.Marshal(section)
 }
 
-func (m *Module) ImportSection(ctx context.Context, userID string, data json.RawMessage, res *module.ImportResult) error {
+func (m *Module) PrepareImport(data json.RawMessage, res *module.ImportResult) (module.ImportFunc, error) {
 	var section exportSection
 	if err := json.Unmarshal(data, &section); err != nil {
-		return fmt.Errorf("%w: invalid ledger section: %v", module.ErrInvalidSection, err)
+		return nil, module.InvalidSectionf("invalid ledger section: %v", err)
 	}
 	if section.SchemaVersion != sectionSchemaVersion {
-		return fmt.Errorf("%w: ledger section has schema version %d, this version supports %d", module.ErrInvalidSection, section.SchemaVersion, sectionSchemaVersion)
+		return nil, module.InvalidSectionf("ledger section has schema version %d, this version supports %d", section.SchemaVersion, sectionSchemaVersion)
 	}
-	emailAccounts := make([]LedgerEmailAccount, 0, len(section.EmailAccounts))
-	for _, exported := range section.EmailAccounts {
-		account, err := validImportedEmailAccount(exported)
-		if err != nil {
-			return fmt.Errorf("%w: ledger section has an email account with %v", module.ErrInvalidSection, err)
-		}
-		emailAccounts = append(emailAccounts, account)
+	checked, err := checkImportedSection(section, res)
+	if err != nil {
+		return nil, err
 	}
+	return func(ctx context.Context, userID string, res *module.ImportResult) error {
+		return m.restoreSection(ctx, userID, checked, res)
+	}, nil
+}
 
+// restoreSection writes a section checkImportedSection returned.
+func (m *Module) restoreSection(ctx context.Context, userID string, section checkedSection, res *module.ImportResult) error {
 	if err := m.replaceCategories(ctx, userID, section.Categories, res); err != nil {
 		return err
 	}
-
 	for _, account := range section.Accounts {
 		if err := m.store.CreateLedgerAccount(ctx, userID, account); err != nil {
 			return err
 		}
 	}
 	res.Add("ledgerAccounts", len(section.Accounts))
-	if err := m.restoreBalances(ctx, userID, section, res); err != nil {
+	for _, snapshot := range section.Balances {
+		if err := m.store.PutLedgerBalanceSnapshot(ctx, userID, snapshot); err != nil {
+			return err
+		}
+	}
+	res.Add("ledgerBalances", len(section.Balances))
+
+	if err := m.stripMissingReferences(userID, section.Transactions, res); err != nil {
+		return err
+	}
+	if err := m.restoreTransactions(ctx, userID, section, res); err != nil {
+		return err
+	}
+	if err := m.restoreBackLinks(ctx, userID, section.Transactions); err != nil {
 		return err
 	}
 
-	// References to items in modules that were not imported are stripped so
-	// the transaction data stays internally consistent.
+	for _, account := range section.emailAccounts {
+		if err := m.store.CreateLedgerEmailAccount(ctx, userID, account); err != nil {
+			return err
+		}
+	}
+	res.Add("ledgerEmailAccounts", len(section.emailAccounts))
+	for _, order := range section.EmailOrders {
+		if err := m.store.CreateLedgerEmailOrder(ctx, userID, order); err != nil {
+			return err
+		}
+	}
+	res.Add("ledgerEmailOrders", len(section.EmailOrders))
+	return nil
+}
+
+// stripMissingReferences removes references to items that do not exist (their
+// module was not imported), so the transaction data stays consistent.
+func (m *Module) stripMissingReferences(userID string, txns []LedgerTransaction, res *module.ImportResult) error {
 	stripped := 0
 	if err := m.store.e.View(func(txn *badger.Txn) error {
-		for i := range section.Transactions {
-			refs := section.Transactions[i].References
+		for i := range txns {
+			refs := txns[i].References
 			kept := refs[:0:0]
 			for _, ref := range refs {
 				exists := false
@@ -129,7 +165,7 @@ func (m *Module) ImportSection(ctx context.Context, userID string, data json.Raw
 				}
 				kept = append(kept, ref)
 			}
-			section.Transactions[i].References = kept
+			txns[i].References = kept
 		}
 		return nil
 	}); err != nil {
@@ -138,102 +174,37 @@ func (m *Module) ImportSection(ctx context.Context, userID string, data json.Raw
 	if stripped > 0 {
 		res.Warnf("ledger: removed %d reference(s) to items that were not imported", stripped)
 	}
-	if dropped := sanitizeImportedSplits(section.Transactions, section.Categories); dropped > 0 {
-		res.Warnf("ledger: removed the split of %d transaction(s) with invalid parts", dropped)
-	}
-
-	if err := m.restoreTransactions(ctx, userID, section, res); err != nil {
-		return err
-	}
-
-	// Re-establish the target side of kept references so linked items list
-	// their transactions again.
-	if err := m.store.e.Update(func(txn *badger.Txn) error {
-		for _, t := range section.Transactions {
-			for _, ref := range t.References {
-				target, err := m.store.links.Target(ref.Type)
-				if err != nil {
-					continue
-				}
-				if err := target.AddLink(txn, userID, ref.TargetID, t.ID); err != nil {
-					return err
-				}
-			}
-		}
-		return nil
-	}); err != nil {
-		return err
-	}
-
-	for _, account := range emailAccounts {
-		if err := m.store.CreateLedgerEmailAccount(ctx, userID, account); err != nil {
-			return err
-		}
-	}
-	res.Add("ledgerEmailAccounts", len(emailAccounts))
-	if len(emailAccounts) > 0 {
-		res.Warnf("email account passwords are not part of exports and must be re-entered")
-	}
-	for i, exported := range section.EmailAccounts {
-		draftsFolder := strings.TrimSpace(exported.DraftsFolder)
-		if draftsFolder == "" {
-			continue
-		}
-		warning := fmt.Sprintf("ledger: email account %q had the Kontor inbox folder %q, which is no longer scanned", emailAccounts[i].Name, draftsFolder)
-		if folder := emailAccounts[i].Folder; folder != "" {
-			warning += fmt.Sprintf("; move its messages into the folder %q", folder)
-		}
-		res.Warnf("%s", warning)
-	}
-	for _, order := range section.EmailOrders {
-		if err := m.store.CreateLedgerEmailOrder(ctx, userID, order); err != nil {
-			return err
-		}
-	}
-	res.Add("ledgerEmailOrders", len(section.EmailOrders))
 	return nil
 }
 
-// sanitizeImportedSplits drops the parts of a transaction when they are not a
-// valid split (a part without category is kept: it is what deleting a
-// category leaves) or name a category that is not imported; it returns how
-// many transactions lost their split.
-func sanitizeImportedSplits(txns []LedgerTransaction, categories []LedgerCategory) int {
-	known := make(map[uuid.UUID]bool, len(categories))
-	for _, category := range categories {
-		known[category.ID] = true
-	}
-	dropped := 0
-	for i := range txns {
-		parts := txns[i].Splits
-		if len(parts) == 0 {
-			continue
-		}
-		valid := txns[i].TransferPairTransactionID == nil
-		check := make([]LedgerTransactionSplit, len(parts))
-		for j, part := range parts {
-			if part.CategoryID != nil && !known[*part.CategoryID] {
-				valid = false
-			}
-			check[j] = part
-			if part.CategoryID == nil {
-				placeholder := uuid.Max
-				check[j].CategoryID = &placeholder
-			}
-		}
-		if _, err := normalizeLedgerSplits(txns[i].AmountMinor, check); err != nil {
-			valid = false
-		}
-		if !valid {
-			txns[i].Splits = nil
-			dropped++
+// restoreBackLinks re-establishes the target side of the kept references, so
+// linked items list their transactions again.
+func (m *Module) restoreBackLinks(ctx context.Context, userID string, txns []LedgerTransaction) error {
+	for chunk := range slices.Chunk(txns, ledgerCommitChunk) {
+		if err := retryConflicts(ctx, func() error {
+			return m.store.e.Update(func(txn *badger.Txn) error {
+				for _, t := range chunk {
+					for _, ref := range t.References {
+						target, err := m.store.links.Target(ref.Type)
+						if err != nil {
+							continue
+						}
+						if err := target.AddLink(txn, userID, ref.TargetID, t.ID); err != nil {
+							return err
+						}
+					}
+				}
+				return nil
+			})
+		}); err != nil {
+			return err
 		}
 	}
-	return dropped
+	return nil
 }
 
 func (m *Module) PruneDeadLinks(context.Context, string, *module.ImportResult) error {
-	// Transaction references are already filtered during ImportSection.
+	// Transaction references are already filtered while the section is written.
 	return nil
 }
 
@@ -278,38 +249,14 @@ func (m *Module) replaceCategories(ctx context.Context, userID string, cats []Le
 			res.Add("ledgerCategories", 1)
 		}
 		if len(remaining) == len(pending) {
-			return fmt.Errorf("%w: ledger categories contain an unresolvable parent reference", module.ErrInvalidSection)
+			return errors.New("ledger categories contain an unresolvable parent reference")
 		}
 		pending = remaining
 	}
 	return nil
 }
 
-// restoreBalances stores the snapshots of imported accounts; snapshots of an
-// account that is not in the export or that are invalid are skipped.
-func (m *Module) restoreBalances(ctx context.Context, userID string, section exportSection, res *module.ImportResult) error {
-	accounts := make(map[uuid.UUID]bool, len(section.Accounts))
-	for _, account := range section.Accounts {
-		accounts[account.ID] = true
-	}
-	skipped := 0
-	for _, snapshot := range section.Balances {
-		if !accounts[snapshot.AccountID] || snapshot.validate() != nil {
-			skipped++
-			continue
-		}
-		if err := m.store.PutLedgerBalanceSnapshot(ctx, userID, snapshot); err != nil {
-			return err
-		}
-		res.Add("ledgerBalances", 1)
-	}
-	if skipped > 0 {
-		res.Warnf("ledger: skipped %d balance(s) of unknown accounts or with invalid data", skipped)
-	}
-	return nil
-}
-
-func (m *Module) restoreTransactions(ctx context.Context, userID string, section exportSection, res *module.ImportResult) error {
+func (m *Module) restoreTransactions(ctx context.Context, userID string, section checkedSection, res *module.ImportResult) error {
 	byBatch := make(map[uuid.UUID][]LedgerTransaction)
 	for _, txn := range section.Transactions {
 		byBatch[txn.ImportBatchID] = append(byBatch[txn.ImportBatchID], txn)

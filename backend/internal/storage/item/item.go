@@ -127,7 +127,8 @@ func (s *Store[T]) childIDs(txn *badger.Txn, userID string, parentID uuid.UUID) 
 	return ids
 }
 
-func (s *Store[T]) listTxn(txn *badger.Txn, userID string) ([]T, error) {
+// ListTxn is List inside the caller's transaction.
+func (s *Store[T]) ListTxn(txn *badger.Txn, userID string) ([]T, error) {
 	items := []T{}
 	err := storage.IteratePrefix(txn, s.prefix(userID), func(_, val []byte) error {
 		var item T
@@ -145,7 +146,7 @@ func (s *Store[T]) List(_ context.Context, userID string) ([]T, error) {
 	var items []T
 	err := s.e.View(func(txn *badger.Txn) error {
 		var err error
-		items, err = s.listTxn(txn, userID)
+		items, err = s.ListTxn(txn, userID)
 		return err
 	})
 	if err != nil {
@@ -157,22 +158,27 @@ func (s *Store[T]) List(_ context.Context, userID string) ([]T, error) {
 // ListByParent returns the items indexed under parentID; never nil. Index
 // entries without an item are skipped.
 func (s *Store[T]) ListByParent(_ context.Context, userID string, parentID uuid.UUID) ([]T, error) {
-	items := []T{}
+	var items []T
 	err := s.e.View(func(txn *badger.Txn) error {
-		for _, id := range s.childIDs(txn, userID, parentID) {
-			item, err := s.get(txn, userID, id)
-			if errors.Is(err, storage.ErrNotFound) {
-				continue
-			}
-			if err != nil {
-				return err
-			}
-			items = append(items, item)
-		}
-		return nil
+		var err error
+		items, err = s.ListByParentTxn(txn, userID, parentID)
+		return err
 	})
-	if err != nil {
-		return nil, err
+	return items, err
+}
+
+// ListByParentTxn is ListByParent inside the caller's transaction.
+func (s *Store[T]) ListByParentTxn(txn *badger.Txn, userID string, parentID uuid.UUID) ([]T, error) {
+	items := []T{}
+	for _, id := range s.childIDs(txn, userID, parentID) {
+		item, err := s.get(txn, userID, id)
+		if errors.Is(err, storage.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		items = append(items, item)
 	}
 	return items, nil
 }
@@ -374,7 +380,7 @@ func (s *Store[T]) PruneDeadLinks(_ context.Context, userID string) (int, error)
 
 // PruneDeadLinksTxn is PruneDeadLinks inside the caller's transaction.
 func (s *Store[T]) PruneDeadLinksTxn(txn *badger.Txn, userID string) (int, error) {
-	items, err := s.listTxn(txn, userID)
+	items, err := s.ListTxn(txn, userID)
 	if err != nil {
 		return 0, err
 	}

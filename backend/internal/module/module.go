@@ -40,13 +40,21 @@ type Module interface {
 	IsEmpty(ctx context.Context, userID string) (bool, error)
 	// ExportSection marshals the user's module data for the export envelope.
 	ExportSection(ctx context.Context, userID string) (json.RawMessage, error)
-	// ImportSection restores a previously exported section. The module must
-	// be empty for the user; callers check IsEmpty first.
-	ImportSection(ctx context.Context, userID string, data json.RawMessage, res *ImportResult) error
+	// PrepareImport parses and checks a previously exported section without
+	// touching the store, so an import can check every section before it
+	// writes the first. A section that cannot be restored is an
+	// ErrInvalidSection naming the first bad record; what an export of this
+	// or an older version can contain is repaired instead, with a warning in
+	// res.
+	PrepareImport(data json.RawMessage, res *ImportResult) (ImportFunc, error)
 	// PruneDeadLinks removes references to items that do not exist after an
 	// import, e.g. transaction links whose ledger data was not imported.
 	PruneDeadLinks(ctx context.Context, userID string, res *ImportResult) error
 }
+
+// ImportFunc writes a section PrepareImport checked. The module must be empty
+// for the user; callers check IsEmpty first.
+type ImportFunc func(ctx context.Context, userID string, res *ImportResult) error
 
 // ToolProvider is optionally implemented by modules that contribute MCP
 // tools; Base needs no change because the interface is separate.
@@ -80,6 +88,25 @@ func (r *ImportResult) Add(key string, n int) {
 
 func (r *ImportResult) Warnf(format string, args ...any) {
 	r.Warnings = append(r.Warnings, fmt.Sprintf(format, args...))
+}
+
+// InvalidSectionf is an ErrInvalidSection with a reason for the user.
+func InvalidSectionf(format string, args ...any) error {
+	return fmt.Errorf("%w: "+format, append([]any{ErrInvalidSection}, args...)...)
+}
+
+// UniqueIDs returns the IDs of the records of a section; what names the kind
+// of record in the error for an ID that occurs twice. Storing such a section
+// would silently overwrite the first record.
+func UniqueIDs[T any](what string, records []T, id func(T) uuid.UUID) (map[uuid.UUID]bool, error) {
+	ids := make(map[uuid.UUID]bool, len(records))
+	for _, record := range records {
+		if ids[id(record)] {
+			return nil, InvalidSectionf("%s %s occurs more than once", what, id(record))
+		}
+		ids[id(record)] = true
+	}
+	return ids, nil
 }
 
 // Prefix builds the canonical per-module key prefix u/{userID}/mod/{moduleID}/.

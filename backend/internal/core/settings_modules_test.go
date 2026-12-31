@@ -29,8 +29,8 @@ func (f *fakeModule) IsEmpty(context.Context, string) (bool, error) { return tru
 func (f *fakeModule) ExportSection(context.Context, string) (json.RawMessage, error) {
 	return json.RawMessage(`{}`), nil
 }
-func (f *fakeModule) ImportSection(context.Context, string, json.RawMessage, *module.ImportResult) error {
-	return nil
+func (f *fakeModule) PrepareImport(json.RawMessage, *module.ImportResult) (module.ImportFunc, error) {
+	return func(context.Context, string, *module.ImportResult) error { return nil }, nil
 }
 
 func newModulesHandler(t *testing.T) (*Handler, *fakeModule, *fakeModule, http.Handler) {

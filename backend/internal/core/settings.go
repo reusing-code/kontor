@@ -68,18 +68,26 @@ type updateSettingsRequest struct {
 	EnabledModules    *[]string `json:"enabledModules,omitempty"`
 }
 
+// validateSettings checks new settings; an empty frequency keeps the current
+// one.
+func validateSettings(renewalDays int, reminderFrequency string) error {
+	if renewalDays < 1 || renewalDays > 365 {
+		return errors.New("renewalDays must be between 1 and 365")
+	}
+	if reminderFrequency != "" && !validReminderFrequencies[reminderFrequency] {
+		return errors.New("reminderFrequency must be one of: disabled, weekly, biweekly, monthly")
+	}
+	return nil
+}
+
 func (h *Handler) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 	var req updateSettingsRequest
 	if err := httputil.ReadJSON(r, &req); err != nil {
 		httputil.BodyError(h.logger, w, err, "invalid request body")
 		return
 	}
-	if req.RenewalDays < 1 || req.RenewalDays > 365 {
-		httputil.Error(h.logger, w, http.StatusBadRequest, "renewalDays must be between 1 and 365")
-		return
-	}
-	if req.ReminderFrequency != "" && !validReminderFrequencies[req.ReminderFrequency] {
-		httputil.Error(h.logger, w, http.StatusBadRequest, "reminderFrequency must be one of: disabled, weekly, biweekly, monthly")
+	if err := validateSettings(req.RenewalDays, req.ReminderFrequency); err != nil {
+		httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
 		return
 	}
 

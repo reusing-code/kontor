@@ -3,8 +3,9 @@ package purchases
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 
+	"github.com/dgraph-io/badger/v4"
+	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/categories"
 	"github.com/reusing-code/kontor/backend/internal/module"
 )
@@ -25,39 +26,61 @@ func (m *Module) IsEmpty(ctx context.Context, userID string) (bool, error) {
 	return len(items) == 0, nil
 }
 
-func (m *Module) ExportSection(ctx context.Context, userID string) (json.RawMessage, error) {
+func (m *Module) ExportSection(_ context.Context, userID string) (json.RawMessage, error) {
 	section := exportSection{SchemaVersion: sectionSchemaVersion}
-	var err error
-	if section.Categories, err = m.categories.List(ctx, userID, ModuleID); err != nil {
-		return nil, err
-	}
-	if section.Purchases, err = m.store.List(ctx, userID); err != nil {
+	// one read transaction, so no purchase refers to a category the section lacks
+	if err := m.store.e.View(func(txn *badger.Txn) error {
+		var err error
+		if section.Categories, err = categories.ListTxn(txn, userID, ModuleID); err != nil {
+			return err
+		}
+		section.Purchases, err = m.store.ListTxn(txn, userID)
+		return err
+	}); err != nil {
 		return nil, err
 	}
 	return json.Marshal(section)
 }
 
-func (m *Module) ImportSection(ctx context.Context, userID string, data json.RawMessage, res *module.ImportResult) error {
+func (m *Module) PrepareImport(data json.RawMessage, res *module.ImportResult) (module.ImportFunc, error) {
 	var section exportSection
 	if err := json.Unmarshal(data, &section); err != nil {
-		return fmt.Errorf("%w: invalid purchases section: %v", module.ErrInvalidSection, err)
+		return nil, module.InvalidSectionf("invalid purchases section: %v", err)
 	}
 	if section.SchemaVersion != sectionSchemaVersion {
-		return fmt.Errorf("%w: purchases section has schema version %d, this version supports %d", module.ErrInvalidSection, section.SchemaVersion, sectionSchemaVersion)
+		return nil, module.InvalidSectionf("purchases section has schema version %d, this version supports %d", section.SchemaVersion, sectionSchemaVersion)
 	}
-
-	if err := m.categories.Replace(ctx, userID, ModuleID, section.Categories); err != nil {
-		return err
+	known, err := module.UniqueIDs("purchase category", section.Categories, func(c categories.Category) uuid.UUID { return c.ID })
+	if err != nil {
+		return nil, err
 	}
-	res.Add(ModuleID+"Categories", len(section.Categories))
-
+	if _, err := module.UniqueIDs("purchase", section.Purchases, func(p Purchase) uuid.UUID { return p.ID }); err != nil {
+		return nil, err
+	}
 	for _, purchase := range section.Purchases {
-		if err := m.store.Create(ctx, userID, purchase); err != nil {
+		if known[purchase.CategoryID] {
+			continue
+		}
+		// a category deleted while an item import or a create was filling it
+		restored := categories.NewRestored(purchase.CategoryID, purchase.CreatedAt)
+		known[restored.ID] = true
+		section.Categories = append(section.Categories, restored)
+		res.Warnf("purchases: category %s is not in the file; its purchases are in the new category %q", restored.ID, restored.Name)
+	}
+
+	return func(ctx context.Context, userID string, res *module.ImportResult) error {
+		if err := m.categories.Replace(ctx, userID, ModuleID, section.Categories); err != nil {
 			return err
 		}
-	}
-	res.Add("purchases", len(section.Purchases))
-	return nil
+		res.Add(ModuleID+"Categories", len(section.Categories))
+		for _, purchase := range section.Purchases {
+			if err := m.store.Create(ctx, userID, purchase); err != nil {
+				return err
+			}
+		}
+		res.Add("purchases", len(section.Purchases))
+		return nil
+	}, nil
 }
 
 func (m *Module) PruneDeadLinks(ctx context.Context, userID string, res *module.ImportResult) error {

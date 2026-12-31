@@ -3,8 +3,9 @@ package auto
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 
+	"github.com/dgraph-io/badger/v4"
+	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/module"
 )
 
@@ -24,44 +25,63 @@ func (m *Module) IsEmpty(ctx context.Context, userID string) (bool, error) {
 	return len(vehicles) == 0, nil
 }
 
-func (m *Module) ExportSection(ctx context.Context, userID string) (json.RawMessage, error) {
+func (m *Module) ExportSection(_ context.Context, userID string) (json.RawMessage, error) {
 	section := exportSection{SchemaVersion: sectionSchemaVersion, CostEntries: []CostEntry{}}
-	var err error
-	if section.Vehicles, err = m.store.ListVehicles(ctx, userID); err != nil {
-		return nil, err
-	}
-	for _, vehicle := range section.Vehicles {
-		entries, err := m.store.ListCostEntries(ctx, userID, vehicle.ID)
-		if err != nil {
-			return nil, err
+	if err := m.store.e.View(func(txn *badger.Txn) error {
+		var err error
+		if section.Vehicles, err = m.store.vehicles.ListTxn(txn, userID); err != nil {
+			return err
 		}
-		section.CostEntries = append(section.CostEntries, entries...)
+		for _, vehicle := range section.Vehicles {
+			entries, err := m.store.costs.ListByParentTxn(txn, userID, vehicle.ID)
+			if err != nil {
+				return err
+			}
+			section.CostEntries = append(section.CostEntries, entries...)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	return json.Marshal(section)
 }
 
-func (m *Module) ImportSection(ctx context.Context, userID string, data json.RawMessage, res *module.ImportResult) error {
+func (m *Module) PrepareImport(data json.RawMessage, _ *module.ImportResult) (module.ImportFunc, error) {
 	var section exportSection
 	if err := json.Unmarshal(data, &section); err != nil {
-		return fmt.Errorf("%w: invalid auto section: %v", module.ErrInvalidSection, err)
+		return nil, module.InvalidSectionf("invalid auto section: %v", err)
 	}
 	if section.SchemaVersion != sectionSchemaVersion {
-		return fmt.Errorf("%w: auto section has schema version %d, this version supports %d", module.ErrInvalidSection, section.SchemaVersion, sectionSchemaVersion)
+		return nil, module.InvalidSectionf("auto section has schema version %d, this version supports %d", section.SchemaVersion, sectionSchemaVersion)
+	}
+	known, err := module.UniqueIDs("vehicle", section.Vehicles, func(v Vehicle) uuid.UUID { return v.ID })
+	if err != nil {
+		return nil, err
+	}
+	if _, err := module.UniqueIDs("cost entry", section.CostEntries, func(c CostEntry) uuid.UUID { return c.ID }); err != nil {
+		return nil, err
+	}
+	for _, entry := range section.CostEntries {
+		if !known[entry.VehicleID] {
+			return nil, module.InvalidSectionf("cost entry %s belongs to vehicle %s, which is not in the file", entry.ID, entry.VehicleID)
+		}
 	}
 
-	for _, vehicle := range section.Vehicles {
-		if err := m.store.CreateVehicle(ctx, userID, vehicle); err != nil {
-			return err
+	return func(ctx context.Context, userID string, res *module.ImportResult) error {
+		for _, vehicle := range section.Vehicles {
+			if err := m.store.CreateVehicle(ctx, userID, vehicle); err != nil {
+				return err
+			}
 		}
-	}
-	res.Add("vehicles", len(section.Vehicles))
-	for _, entry := range section.CostEntries {
-		if err := m.store.CreateCostEntry(ctx, userID, entry); err != nil {
-			return err
+		res.Add("vehicles", len(section.Vehicles))
+		for _, entry := range section.CostEntries {
+			if err := m.store.CreateCostEntry(ctx, userID, entry); err != nil {
+				return err
+			}
 		}
-	}
-	res.Add("costEntries", len(section.CostEntries))
-	return nil
+		res.Add("costEntries", len(section.CostEntries))
+		return nil
+	}, nil
 }
 
 func (m *Module) PruneDeadLinks(ctx context.Context, userID string, res *module.ImportResult) error {

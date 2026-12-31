@@ -8,10 +8,12 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/middleware"
 	"github.com/reusing-code/kontor/backend/internal/module"
 	"github.com/reusing-code/kontor/backend/internal/paperless"
+	"github.com/reusing-code/kontor/backend/internal/storage"
 	"github.com/reusing-code/kontor/backend/internal/version"
 )
 
@@ -117,6 +119,7 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request, modules []modul
 
 // Import restores an export file. Every module present in the file must be
 // empty for the user; IDs are preserved verbatim so cross-references survive.
+// The whole file is checked before anything is written.
 func (h *Handler) Import(w http.ResponseWriter, r *http.Request) {
 	h.importEnvelope(w, r, "")
 }
@@ -190,53 +193,176 @@ func (h *Handler) importEnvelope(w http.ResponseWriter, r *http.Request, onlyMod
 		}
 	}
 
+	if onlyModule != "" {
+		envelope.Paperless, envelope.Settings = nil, nil
+	}
 	result := module.NewImportResult()
+	plan, err := h.prepareImport(ctx, userID, envelope, targets, result)
+	if errors.Is(err, module.ErrInvalidSection) {
+		httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if err != nil {
+		httputil.StoreError(h.logger, w, err)
+		return
+	}
+	if err := h.runImport(ctx, userID, plan, result); err != nil {
+		httputil.StoreError(h.logger, w, err)
+		return
+	}
+	httputil.WriteJSON(h.logger, w, http.StatusOK, result)
+}
 
+// importPlan is an export file whose content is checked.
+type importPlan struct {
+	modules  []module.Module
+	write    []module.ImportFunc
+	links    []paperless.Link
+	settings *UserSettings
+}
+
+// prepareImport checks everything the import will write, before the first
+// write. A file that cannot be restored is a module.ErrInvalidSection.
+func (h *Handler) prepareImport(ctx context.Context, userID string, envelope exportEnvelope, targets []module.Module, result *module.ImportResult) (importPlan, error) {
+	plan := importPlan{modules: targets}
 	for _, m := range targets {
-		if err := m.ImportSection(ctx, userID, envelope.Modules[m.ID()], result); err != nil {
-			if errors.Is(err, module.ErrInvalidSection) {
-				httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
-				return
-			}
-			httputil.StoreError(h.logger, w, err)
-			return
+		write, err := m.PrepareImport(envelope.Modules[m.ID()], result)
+		if err != nil {
+			return importPlan{}, err
+		}
+		plan.write = append(plan.write, write)
+	}
+	if envelope.Paperless != nil {
+		plan.links = h.checkImportedLinks(envelope.Paperless.Links, result)
+	}
+	if envelope.Settings != nil {
+		current, err := h.store.GetSettings(ctx, userID)
+		if err != nil {
+			return importPlan{}, err
+		}
+		settings, err := h.checkImportedSettings(current, *envelope.Settings, result)
+		if err != nil {
+			return importPlan{}, err
+		}
+		plan.settings = &settings
+	}
+	return plan, nil
+}
+
+// checkImportedLinks leaves out links that can belong to no entity and writes
+// the entity IDs the way the store looks them up.
+func (h *Handler) checkImportedLinks(links []paperless.Link, result *module.ImportResult) []paperless.Link {
+	if h.paperlessLinks == nil {
+		result.Warnf("paperless links were not imported")
+		return nil
+	}
+	kept := make([]paperless.Link, 0, len(links))
+	unknownType, invalid := 0, 0
+	for _, l := range links {
+		if !paperless.ValidEntityType(l.EntityType) {
+			unknownType++
+			continue
+		}
+		id, err := uuid.Parse(l.EntityID)
+		if err != nil || l.DocumentID <= 0 {
+			invalid++
+			continue
+		}
+		l.EntityID = id.String()
+		kept = append(kept, l)
+	}
+	if unknownType > 0 {
+		result.Warnf("paperless: skipped %d link(s) with an unknown entity type", unknownType)
+	}
+	if invalid > 0 {
+		result.Warnf("paperless: skipped %d link(s) with an invalid entity or document ID", invalid)
+	}
+	return kept
+}
+
+// checkImportedSettings applies the rules of PUT /settings. A module this
+// server does not have is left out: the file may come from another version.
+func (h *Handler) checkImportedSettings(current, imported UserSettings, result *module.ImportResult) (UserSettings, error) {
+	if err := validateSettings(imported.RenewalDays, imported.ReminderFrequency); err != nil {
+		return UserSettings{}, module.InvalidSectionf("settings: %v", err)
+	}
+	if imported.ReminderFrequency == "" {
+		imported.ReminderFrequency = current.ReminderFrequency
+	}
+	disabled := []string{}
+	for _, id := range imported.DisabledModules {
+		if _, ok := h.registry.Get(id); !ok {
+			result.Warnf("settings: ignored the unknown module %q", id)
+			continue
+		}
+		disabled = append(disabled, id)
+	}
+	imported.DisabledModules = disabled
+	return imported, nil
+}
+
+// runImport writes a checked file.
+func (h *Handler) runImport(ctx context.Context, userID string, plan importPlan, result *module.ImportResult) error {
+	for _, write := range plan.write {
+		if err := write(ctx, userID, result); err != nil {
+			return err
 		}
 	}
-
-	for _, m := range targets {
+	for _, m := range plan.modules {
 		if err := m.PruneDeadLinks(ctx, userID, result); err != nil {
-			httputil.StoreError(h.logger, w, err)
-			return
+			return err
 		}
 	}
-
-	if onlyModule == "" && envelope.Paperless != nil {
-		if h.paperlessLinks == nil {
-			result.Warnf("paperless links were not imported")
-		} else {
-			links := make([]paperless.Link, 0, len(envelope.Paperless.Links))
-			for _, l := range envelope.Paperless.Links {
-				if !paperless.ValidEntityType(l.EntityType) {
-					result.Warnf("skipped paperless link with unknown entity type %q", l.EntityType)
-					continue
-				}
-				links = append(links, l)
-			}
-			if err := h.paperlessLinks.ImportLinks(ctx, userID, links); err != nil {
-				httputil.StoreError(h.logger, w, err)
-				return
-			}
+	links, err := importedEntityLinks(ctx, userID, plan, result)
+	if err != nil {
+		return err
+	}
+	if len(links) > 0 {
+		if err := h.paperlessLinks.ImportLinks(ctx, userID, links); err != nil {
+			return err
 		}
 	}
-
 	// Settings are applied last so imported disabled-module preferences
 	// cannot interfere with the import itself.
-	if onlyModule == "" && envelope.Settings != nil {
-		if err := h.store.UpdateSettings(ctx, userID, *envelope.Settings); err != nil {
-			httputil.StoreError(h.logger, w, err)
-			return
+	if plan.settings != nil {
+		return h.store.UpdateSettings(ctx, userID, *plan.settings)
+	}
+	return nil
+}
+
+// importedEntityLinks returns the links whose entity this import stored.
+// Exports of older versions also have links of entities deleted before.
+func importedEntityLinks(ctx context.Context, userID string, plan importPlan, result *module.ImportResult) ([]paperless.Link, error) {
+	kept := make([]paperless.Link, 0, len(plan.links))
+	for _, l := range plan.links {
+		imported, err := entityIn(ctx, userID, plan.modules, l.EntityType, uuid.MustParse(l.EntityID))
+		if err != nil {
+			return nil, err
+		}
+		if imported {
+			kept = append(kept, l)
 		}
 	}
+	if skipped := len(plan.links) - len(kept); skipped > 0 {
+		result.Warnf("paperless: skipped %d link(s) of entities that are not in the file", skipped)
+	}
+	return kept, nil
+}
 
-	httputil.WriteJSON(h.logger, w, http.StatusOK, result)
+// entityIn reports whether one of the modules has the entity.
+func entityIn(ctx context.Context, userID string, modules []module.Module, entityType string, id uuid.UUID) (bool, error) {
+	for _, m := range modules {
+		locator, ok := m.(module.EntityLocator)
+		if !ok {
+			continue
+		}
+		_, owned, err := locator.LocateEntity(ctx, userID, entityType, id)
+		if errors.Is(err, storage.ErrNotFound) {
+			return false, nil
+		}
+		if err != nil || owned {
+			return owned, err
+		}
+	}
+	return false, nil
 }

@@ -1,6 +1,7 @@
 package auto
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -11,6 +12,15 @@ import (
 	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/module"
 )
+
+// ImportSection checks and writes a section like the import handler does.
+func (m *Module) ImportSection(ctx context.Context, userID string, data json.RawMessage, res *module.ImportResult) error {
+	write, err := m.PrepareImport(data, res)
+	if err != nil {
+		return err
+	}
+	return write(ctx, userID, res)
+}
 
 func TestModule_Basics(t *testing.T) {
 	env := newHandlerEnv(t)

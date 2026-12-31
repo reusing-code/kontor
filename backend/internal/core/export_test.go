@@ -29,6 +29,7 @@ import (
 const exportTestUser = "00000000-0000-0000-0000-000000000001"
 
 type exportHarness struct {
+	engine    *storage.Engine
 	catStore  *categories.Store
 	coreStore *core.Store
 	contracts *contracts.Module
@@ -73,6 +74,7 @@ func newExportHarness(t *testing.T) *exportHarness {
 	})
 
 	return &exportHarness{
+		engine:    engine,
 		catStore:  catStore,
 		coreStore: coreStore,
 		contracts: contractsMod,
@@ -82,6 +84,10 @@ func newExportHarness(t *testing.T) *exportHarness {
 		paperless: paperlessStore,
 		mux:       wrapped,
 	}
+}
+
+func (h *exportHarness) modules() []module.Module {
+	return []module.Module{h.contracts, h.purchases, h.auto, h.ledger}
 }
 
 func (h *exportHarness) do(t *testing.T, method, path string, body []byte) *httptest.ResponseRecorder {
@@ -811,8 +817,9 @@ func TestImport_OrphanTransactionsGetSyntheticBatch(t *testing.T) {
 func TestExportImport_PaperlessLinksRoundTrip(t *testing.T) {
 	ctx := context.Background()
 	src := newExportHarness(t)
+	data := seedAllModules(t, src)
 
-	entityID := uuid.NewString()
+	entityID := data.contract.ID.String()
 	linkA := paperless.Link{
 		EntityType: paperless.EntityContract,
 		EntityID:   entityID,
@@ -823,7 +830,7 @@ func TestExportImport_PaperlessLinksRoundTrip(t *testing.T) {
 	}
 	linkB := paperless.Link{
 		EntityType: paperless.EntityTransaction,
-		EntityID:   uuid.NewString(),
+		EntityID:   data.transaction.ID.String(),
 		DocumentID: 34,
 		Title:      "Receipt",
 		EntityURL:  "https://kontor.example/ledger/transactions/x",
@@ -834,7 +841,7 @@ func TestExportImport_PaperlessLinksRoundTrip(t *testing.T) {
 	}
 
 	exported := exportFull(t, src)
-	if !bytes.Contains(exported, []byte(`"paperless"`)) {
+	if !bytes.Contains(exported, []byte(`"paperless":{`)) {
 		t.Fatal("export should contain a paperless section")
 	}
 

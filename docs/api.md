@@ -28,13 +28,19 @@ Lists marked *paged* take `limit` (default 100, at most 500; a larger value is r
 |--------|------|-------------|
 | GET | `/export` | Download all user data (v2 envelope) |
 | GET | `/modules/{module}/export` | Download a single module's data |
-| POST | `/import` | Import an export into empty, enabled modules |
+| POST | `/import` | Import an export into empty, enabled modules; returns `{restored, warnings}` (see [importing an export](#importing-an-export)) |
 | POST | `/modules/{module}/import` | Import a single module's section |
 | GET | `/modules` | List modules and their enabled state |
 | GET | `/capabilities` | Server-wide feature flags (`{"llm": bool, "llmVision": bool, "bankImport": bool}`) |
 | GET/PUT | `/settings` | Settings incl. enabled modules |
 | PUT | `/settings/password` | Change password (8 characters to 72 bytes); ends every login session and returns `{token}` for the current one |
 | PUT | `/settings/email` | Change the email address (`{currentPassword, newEmail}`); returns the user, sessions stay valid. 400 for an invalid address or a wrong current password, 409 when another account uses the address. Not reachable with a personal access token |
+
+### Importing an export
+
+The whole file is checked before anything is written. A file with a record Kontor cannot have exported is a `400` that names the type and ID of the first one, and nothing is stored: an ID that occurs twice, a cost entry of a vehicle that is not in the file, a cycle of ledger categories, two accounts with one IBAN, two imports of one file, an email account with invalid connection settings, or invalid settings.
+
+References that lead nowhere but can be in an export are repaired, and `warnings` says how: missing categories and accounts are created under a "Restored …" name so their items stay reachable, a missing category or transfer partner of a transaction is cleared and the transaction needs review again, and paperless links of entities that are not in the file are skipped.
 
 ## Contracts and purchases
 
