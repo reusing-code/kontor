@@ -110,6 +110,7 @@ The contract, purchase and cost imports take a `multipart/form-data` request wit
 | GET | `/ledger/review-queue` | Review queue for ledger transactions ([paged](#paging), newest first) |
 | GET | `/ledger/transactions/{id}` | Get ledger transaction details |
 | PUT | `/ledger/transactions/{id}` | Update note and links (`{note, links}`). The cross references stay as they are and have their own calls below; a body with `references`, as older versions accepted, is answered with 400 `invalid request body` and changes nothing |
+| DELETE | `/ledger/transactions/{id}` | Delete one transaction with its links; it stays deleted, a later import or bank sync counts its row as a duplicate |
 | POST | `/ledger/transactions/{id}/references` | Add one cross reference (`{type, targetId}`, type `purchase`, `contract`, `vehicle` or `cost`; idempotent, never removes anything; `links` scope) |
 | DELETE | `/ledger/transactions/{id}/references/{type}/{targetId}` | Remove one cross reference and the link back from its target; answers the transaction, also when the reference was not there. Works while the target's module is disabled; not reachable with a personal access token |
 | GET | `/ledger/transactions/{id}/transfer-candidates` | List matching internal transfer candidates |

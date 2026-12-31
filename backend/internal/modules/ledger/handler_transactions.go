@@ -168,6 +168,21 @@ func (h *Handler) UpdateLedgerTransactionDetails(w http.ResponseWriter, r *http.
 	httputil.WriteJSON(h.logger, w, http.StatusOK, ledgerTxn)
 }
 
+func (h *Handler) DeleteLedgerTransaction(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("transactionId"))
+	if err != nil {
+		httputil.Error(h.logger, w, http.StatusBadRequest, "invalid transactionId")
+		return
+	}
+	userID := middleware.GetUserID(r.Context())
+	if err := h.store.DeleteLedgerTransaction(r.Context(), userID, id); err != nil {
+		h.storeError(w, err)
+		return
+	}
+	h.logger.Info("ledger transaction deleted", "user_id", userID, "transaction_id", id)
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // SetLedgerTransactionSplits replaces the parts of a transaction
 // (`{splits: [...]}`, an empty list removes the split).
 func (h *Handler) SetLedgerTransactionSplits(w http.ResponseWriter, r *http.Request) {

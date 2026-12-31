@@ -145,7 +145,7 @@ func (s *Store) DeleteLedgerAccount(ctx context.Context, userID string, id uuid.
 					return s.deleteLedgerAccountRecordTxn(txn, userID, id)
 				}
 				for _, txnID := range ids {
-					if err := s.deleteLedgerTransactionTxn(txn, userID, id, txnID); err != nil {
+					if err := s.deleteLedgerTransactionTxn(txn, userID, id, txnID, freeFingerprint); err != nil {
 						return err
 					}
 				}
@@ -187,9 +187,36 @@ func unmapLedgerAccountTxn(txn *badger.Txn, userID string, id uuid.UUID) error {
 	return nil
 }
 
+// fingerprintFate says whether the bank row of a deleted transaction can be
+// imported again.
+type fingerprintFate int
+
+const (
+	// freeFingerprint: the next file or sync with the row imports it again.
+	freeFingerprint fingerprintFate = iota
+	// keepFingerprint leaves the fingerprint, and the one of an API row
+	// absorbed into the transaction, with the ID of the deleted transaction,
+	// so the row stays a duplicate.
+	keepFingerprint
+)
+
+// DeleteLedgerTransaction removes one transaction and everything that points
+// at it. Its fingerprint stays, so no later import or sync brings it back.
+func (s *Store) DeleteLedgerTransaction(ctx context.Context, userID string, id uuid.UUID) error {
+	return retryConflicts(ctx, func() error {
+		return s.e.Update(func(txn *badger.Txn) error {
+			t, err := loadLedgerTransaction(txn, userID, id)
+			if err != nil {
+				return err
+			}
+			return s.deleteLedgerTransactionTxn(txn, userID, t.AccountID, id, keepFingerprint)
+		})
+	})
+}
+
 // deleteLedgerTransactionTxn removes one transaction of account accountID and
 // everything that points at it.
-func (s *Store) deleteLedgerTransactionTxn(txn *badger.Txn, userID string, accountID, txnID uuid.UUID) error {
+func (s *Store) deleteLedgerTransactionTxn(txn *badger.Txn, userID string, accountID, txnID uuid.UUID, fate fingerprintFate) error {
 	t, err := loadLedgerTransaction(txn, userID, txnID)
 	if errors.Is(err, storage.ErrNotFound) {
 		// a dangling index entry
@@ -212,7 +239,7 @@ func (s *Store) deleteLedgerTransactionTxn(txn *badger.Txn, userID string, accou
 	if t.TransferPairTransactionID != nil {
 		paired, err := loadLedgerTransaction(txn, userID, *t.TransferPairTransactionID)
 		switch {
-		case err == nil && paired.AccountID != accountID && paired.TransferPairTransactionID != nil && *paired.TransferPairTransactionID == t.ID:
+		case err == nil && paired.TransferPairTransactionID != nil && *paired.TransferPairTransactionID == t.ID:
 			clearLedgerTransferState(&paired)
 			if err := storeLedgerTransaction(txn, userID, paired); err != nil {
 				return err
@@ -226,25 +253,13 @@ func (s *Store) deleteLedgerTransactionTxn(txn *badger.Txn, userID string, accou
 			return err
 		}
 	}
-	if err := deleteIfValue(txn, idxLedTxnFPKey(userID, t.Fingerprint), t.ID.String()); err != nil {
-		return err
-	}
-	// an API row absorbed into this (CSV) transaction becomes importable again
-	if item, err := txn.Get(idxLedXAbsKey(userID, t.ID)); err == nil {
-		var fp []byte
-		if fp, err = item.ValueCopy(nil); err != nil {
+	if fate == freeFingerprint {
+		if err := freeLedgerFingerprintsTxn(txn, userID, t); err != nil {
 			return err
 		}
-		if err := deleteIfValue(txn, idxLedXDupKey(userID, string(fp)), t.ID.String()); err != nil {
-			return err
-		}
-		if err := txn.Delete(idxLedXAbsKey(userID, t.ID)); err != nil {
-			return err
-		}
-	} else if !errors.Is(err, badger.ErrKeyNotFound) {
-		return err
 	}
 	for _, key := range [][]byte{
+		idxLedXAbsKey(userID, t.ID),
 		idxLedImpTxnKey(userID, t.ImportBatchID, t.ID),
 		idxLedAccTxnKey(userID, t.AccountID, t.BookingDate, t.ID),
 		ledSugKey(userID, t.ID),
@@ -255,6 +270,26 @@ func (s *Store) deleteLedgerTransactionTxn(txn *badger.Txn, userID string, accou
 		}
 	}
 	return nil
+}
+
+// freeLedgerFingerprintsTxn makes the bank row of a transaction importable
+// again, and the API row absorbed into it.
+func freeLedgerFingerprintsTxn(txn *badger.Txn, userID string, t LedgerTransaction) error {
+	if err := deleteIfValue(txn, idxLedTxnFPKey(userID, t.Fingerprint), t.ID.String()); err != nil {
+		return err
+	}
+	item, err := txn.Get(idxLedXAbsKey(userID, t.ID))
+	if errors.Is(err, badger.ErrKeyNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	absorbed, err := item.ValueCopy(nil)
+	if err != nil {
+		return err
+	}
+	return deleteIfValue(txn, idxLedXDupKey(userID, string(absorbed)), t.ID.String())
 }
 
 // detachLedgerEmailOrderTxn removes one transaction from an email order; an

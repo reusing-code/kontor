@@ -63,6 +63,7 @@ func newMux(h *Handler) http.Handler {
 	mux.HandleFunc("GET /api/v1/ledger/transactions", h.ListAllLedgerTransactions)
 	mux.HandleFunc("GET /api/v1/ledger/transactions/{transactionId}", h.GetLedgerTransaction)
 	mux.HandleFunc("PUT /api/v1/ledger/transactions/{transactionId}", h.UpdateLedgerTransactionDetails)
+	mux.HandleFunc("DELETE /api/v1/ledger/transactions/{transactionId}", h.DeleteLedgerTransaction)
 	mux.HandleFunc("POST /api/v1/ledger/transactions/{transactionId}/references", h.AddLedgerTransactionReference)
 	mux.HandleFunc("DELETE /api/v1/ledger/transactions/{transactionId}/references/{type}/{targetId}", h.RemoveLedgerTransactionReference)
 	mux.HandleFunc("PUT /api/v1/ledger/transactions/{transactionId}/splits", h.SetLedgerTransactionSplits)

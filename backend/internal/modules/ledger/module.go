@@ -255,6 +255,7 @@ func (m *Module) RegisterRoutes(r *module.Router) {
 	r.Handle("GET /api/v1/ledger/transactions", h.ListAllLedgerTransactions)
 	r.Handle("GET /api/v1/ledger/transactions/{transactionId}", h.GetLedgerTransaction)
 	r.Handle("PUT /api/v1/ledger/transactions/{transactionId}", h.UpdateLedgerTransactionDetails)
+	r.Handle("DELETE /api/v1/ledger/transactions/{transactionId}", h.DeleteLedgerTransaction)
 	r.Handle("POST /api/v1/ledger/transactions/{transactionId}/references", h.AddLedgerTransactionReference)
 	r.Handle("DELETE /api/v1/ledger/transactions/{transactionId}/references/{type}/{targetId}", h.RemoveLedgerTransactionReference)
 	r.Handle("PUT /api/v1/ledger/transactions/{transactionId}/splits", h.SetLedgerTransactionSplits)

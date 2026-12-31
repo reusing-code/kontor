@@ -374,12 +374,11 @@ func absorbCrossSource(txn *badger.Txn, userID string, pending []LedgerTransacti
 		it.Close()
 		var found []LedgerTransaction
 		for _, id := range ids {
-			item, err := txn.Get(ledTxnKey(userID, id))
-			if err != nil {
-				return nil, err
+			t, err := loadLedgerTransaction(txn, userID, id)
+			if errors.Is(err, storage.ErrNotFound) {
+				continue
 			}
-			var t LedgerTransaction
-			if err := item.Value(func(val []byte) error { return json.Unmarshal(val, &t) }); err != nil {
+			if err != nil {
 				return nil, err
 			}
 			if t.SourceType == string(SourceEnableBanking) {

@@ -102,6 +102,7 @@ var routeRules = map[string]middleware.Rule{
 	"PUT /api/v1/ledger/bank/connections/{id}/accounts/{uid}":             middleware.RuleDenied,
 	"DELETE /api/v1/ledger/categories/{id}":                               middleware.RuleDenied,
 	"DELETE /api/v1/ledger/email-accounts/{emailAccountId}":               middleware.RuleDenied,
+	"DELETE /api/v1/ledger/transactions/{transactionId}":                  middleware.RuleDenied,
 	"DELETE /api/v1/ledger/transactions/{transactionId}/transfer-link":    middleware.RuleDenied,
 	"DELETE /api/v1/modules/{module}/categories/{id}":                     middleware.RuleDenied,
 	"DELETE /api/v1/paperless/config":                                     middleware.RuleDenied,
