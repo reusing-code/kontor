@@ -42,9 +42,8 @@ func (i *LedgerTransactionReferenceInput) Validate() error {
 }
 
 type LedgerTransactionDetailsInput struct {
-	Note       string                       `json:"note,omitempty"`
-	Links      []string                     `json:"links,omitempty"`
-	References []LedgerTransactionReference `json:"references,omitempty"`
+	Note  string   `json:"note,omitempty"`
+	Links []string `json:"links,omitempty"`
 }
 
 type LedgerTransferCandidate struct {
@@ -167,27 +166,16 @@ func NormalizeLinkedTransactionIDs(ids []uuid.UUID) []uuid.UUID {
 	return normalized
 }
 
-// Validation errors of the transaction details, answered with 400.
-var (
-	ErrLedgerLinksInvalid      = errors.New("links must contain valid absolute URLs")
-	ErrLedgerReferencesInvalid = errors.New("references contain an invalid type")
-)
+// ErrLedgerLinksInvalid is answered with 400.
+var ErrLedgerLinksInvalid = errors.New("links must contain valid absolute URLs")
 
 func (i *LedgerTransactionDetailsInput) Validate() error {
 	i.Note = strings.TrimSpace(i.Note)
 	i.Links = NormalizeLedgerTransactionLinks(i.Links)
-	i.References = NormalizeLedgerTransactionReferences(i.References)
 	for _, link := range i.Links {
 		parsed, err := url.ParseRequestURI(link)
 		if err != nil || parsed.Scheme == "" || parsed.Host == "" {
 			return ErrLedgerLinksInvalid
-		}
-	}
-	for _, reference := range i.References {
-		switch reference.Type {
-		case LedgerReferencePurchase, LedgerReferenceContract, LedgerReferenceVehicle, LedgerReferenceCost:
-		default:
-			return ErrLedgerReferencesInvalid
 		}
 	}
 	return nil

@@ -144,3 +144,24 @@ func (s *Store) addLedgerTransactionReference(userID string, id uuid.UUID, ref L
 	})
 	return result, added && err == nil, err
 }
+
+// RemoveLedgerTransactionReference removes one reference and the target's
+// back-link in a single transaction. A reference that is not there leaves the
+// transaction unchanged; nothing else is touched.
+func (s *Store) RemoveLedgerTransactionReference(ctx context.Context, userID string, id uuid.UUID, ref LedgerTransactionReference) (LedgerTransaction, error) {
+	var result LedgerTransaction
+	err := storage.RetryConflicts(ctx, referenceRetries, func() error {
+		return s.e.Update(func(txn *badger.Txn) error {
+			if err := s.RemoveReferences(txn, userID, []uuid.UUID{id}, ref.Type, ref.TargetID); err != nil {
+				return err
+			}
+			var err error
+			result, err = loadLedgerTransaction(txn, userID, id)
+			return err
+		})
+	})
+	if err != nil {
+		return LedgerTransaction{}, err
+	}
+	return result, nil
+}

@@ -2,7 +2,6 @@ package ledger
 
 import (
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -47,7 +46,7 @@ func hasCostReference(t *testing.T, s *testStores, txnID, costID uuid.UUID) bool
 	return slices.Contains(stored.References, LedgerTransactionReference{Type: LedgerReferenceCost, TargetID: costID})
 }
 
-func TestCostReference_AddViaPostAndRemoveViaPut(t *testing.T) {
+func TestCostReference_AddAndRemove(t *testing.T) {
 	h, s := newTestHandler(t)
 	mux := newMux(h)
 	txnID := addTransaction(t, s, addAccount(t, s, "Main"), nil)
@@ -64,31 +63,15 @@ func TestCostReference_AddViaPostAndRemoveViaPut(t *testing.T) {
 		t.Fatalf("back-links = %v", got)
 	}
 
-	rec = httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest("PUT", "/api/v1/ledger/transactions/"+txnID.String(), jsonBody(map[string]any{"note": "n"})))
+	rec = deleteReference(mux, txnID.String(), "cost", costID.String())
 	if rec.Code != http.StatusOK {
-		t.Fatalf("PUT status = %d, body = %s", rec.Code, rec.Body)
+		t.Fatalf("DELETE status = %d, body = %s", rec.Code, rec.Body)
+	}
+	if hasCostReference(t, s, txnID, costID) {
+		t.Fatal("reference left behind")
 	}
 	if got := costLinks(t, s, costID); len(got) != 0 {
 		t.Fatalf("back-link left behind: %v", got)
-	}
-}
-
-func TestCostReference_AddViaPut(t *testing.T) {
-	h, s := newTestHandler(t)
-	mux := newMux(h)
-	txnID := addTransaction(t, s, addAccount(t, s, "Main"), nil)
-	_, costID := addVehicleWithCost(t, s)
-
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest("PUT", "/api/v1/ledger/transactions/"+txnID.String(), jsonBody(map[string]any{
-		"references": []map[string]any{{"type": "cost", "targetId": costID.String()}},
-	})))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body)
-	}
-	if got := costLinks(t, s, costID); !slices.Equal(got, []uuid.UUID{txnID}) {
-		t.Fatalf("back-links = %v", got)
 	}
 }
 

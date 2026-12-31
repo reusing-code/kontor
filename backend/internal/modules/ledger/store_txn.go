@@ -72,26 +72,26 @@ func (s *Store) GetLedgerTransaction(_ context.Context, userID string, id uuid.U
 	return ledgerTxn, err
 }
 
-func (s *Store) UpdateLedgerTransactionDetails(_ context.Context, userID string, id uuid.UUID, input LedgerTransactionDetailsInput) (LedgerTransaction, error) {
+// UpdateLedgerTransactionDetails sets the note and the links. References have
+// their own calls, which may run at the same time.
+func (s *Store) UpdateLedgerTransactionDetails(ctx context.Context, userID string, id uuid.UUID, input LedgerTransactionDetailsInput) (LedgerTransaction, error) {
 	updatedAt := time.Now().UTC()
 	var updated LedgerTransaction
-	err := s.e.Update(func(txn *badger.Txn) error {
-		ledgerTxn, err := loadLedgerTransaction(txn, userID, id)
-		if err != nil {
-			return err
-		}
-		if err := s.syncLedgerReferences(txn, userID, ledgerTxn.ID, ledgerTxn.References, input.References); err != nil {
-			return err
-		}
-		ledgerTxn.Note = input.Note
-		ledgerTxn.Links = input.Links
-		ledgerTxn.References = input.References
-		ledgerTxn.UpdatedAt = updatedAt
-		if err := storeLedgerTransaction(txn, userID, ledgerTxn); err != nil {
-			return err
-		}
-		updated = ledgerTxn
-		return nil
+	err := storage.RetryConflicts(ctx, referenceRetries, func() error {
+		return s.e.Update(func(txn *badger.Txn) error {
+			ledgerTxn, err := loadLedgerTransaction(txn, userID, id)
+			if err != nil {
+				return err
+			}
+			ledgerTxn.Note = input.Note
+			ledgerTxn.Links = input.Links
+			ledgerTxn.UpdatedAt = updatedAt
+			if err := storeLedgerTransaction(txn, userID, ledgerTxn); err != nil {
+				return err
+			}
+			updated = ledgerTxn
+			return nil
+		})
 	})
 	if err != nil {
 		return LedgerTransaction{}, err

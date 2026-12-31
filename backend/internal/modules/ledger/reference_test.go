@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -211,27 +212,173 @@ func TestAddReference_LinkedTransferKeepsProtections(t *testing.T) {
 	}
 }
 
-func TestUpdateDetails_StillReplacesReferences(t *testing.T) {
+func putDetails(mux http.Handler, txnID uuid.UUID, body any) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("PUT", "/api/v1/ledger/transactions/"+txnID.String(), jsonBody(body)))
+	return rec
+}
+
+func TestUpdateDetails_KeepsReferences(t *testing.T) {
 	h, s := newTestHandler(t)
 	mux := newMux(h)
-	accountID := addAccount(t, s, "Main")
-	txnID := addTransaction(t, s, accountID, nil)
+	txnID := addTransaction(t, s, addAccount(t, s, "Main"), nil)
 	purchaseID := addPurchase(t, s)
 	if rec := postReference(mux, txnID.String(), map[string]any{"type": "purchase", "targetId": purchaseID.String()}); rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
 	}
 
-	rec := httptest.NewRecorder()
-	mux.ServeHTTP(rec, httptest.NewRequest("PUT", "/api/v1/ledger/transactions/"+txnID.String(), jsonBody(map[string]any{"note": "n"})))
+	rec := putDetails(mux, txnID, map[string]any{"note": "n"})
 	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d", rec.Code)
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body)
 	}
-	if got := decodeJSON[LedgerTransaction](t, rec); len(got.References) != 0 {
-		t.Fatalf("PUT should drop references as before: %#v", got.References)
+	if got := decodeJSON[LedgerTransaction](t, rec); got.Note != "n" || len(got.References) != 1 {
+		t.Fatalf("after PUT = %#v", got)
+	}
+
+	// A client of the old contract is told instead of losing its change.
+	rec = putDetails(mux, txnID, map[string]any{"note": "other", "references": []any{}})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("PUT with references: status = %d", rec.Code)
+	}
+	stored, _ := s.GetLedgerTransaction(t.Context(), testUserID, txnID)
+	if stored.Note != "n" || len(stored.References) != 1 {
+		t.Fatalf("stored = %#v", stored)
 	}
 	purchase, _ := s.GetPurchase(t.Context(), testUserID, purchaseID)
-	if len(purchase.LinkedTransactionIDs) != 0 {
-		t.Fatalf("back-link left behind: %v", purchase.LinkedTransactionIDs)
+	if !slices.Equal(purchase.LinkedTransactionIDs, []uuid.UUID{txnID}) {
+		t.Fatalf("back-links = %v", purchase.LinkedTransactionIDs)
+	}
+}
+
+func deleteReference(mux http.Handler, txnID, refType, targetID string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("DELETE", "/api/v1/ledger/transactions/"+txnID+"/references/"+refType+"/"+targetID, nil))
+	return rec
+}
+
+func TestRemoveReference_UnlinksBothSidesAndIsIdempotent(t *testing.T) {
+	h, s := newTestHandler(t)
+	mux := newMux(h)
+	accountID := addAccount(t, s, "Main")
+	txnID := addTransaction(t, s, accountID, func(x *LedgerTransaction) { x.Note = "keep me" })
+	other := addTransaction(t, s, accountID, nil)
+	removed, kept := addPurchase(t, s), addPurchase(t, s)
+	for _, ref := range []struct{ txn, purchase uuid.UUID }{{txnID, removed}, {txnID, kept}, {other, removed}} {
+		if rec := postReference(mux, ref.txn.String(), map[string]any{"type": "purchase", "targetId": ref.purchase.String()}); rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body)
+		}
+	}
+
+	var updatedAt time.Time
+	for i := range 2 {
+		rec := deleteReference(mux, txnID.String(), "purchase", removed.String())
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, body = %s", rec.Code, rec.Body)
+		}
+		got := decodeJSON[LedgerTransaction](t, rec)
+		if !slices.Equal(got.References, []LedgerTransactionReference{{Type: "purchase", TargetID: kept}}) || got.Note != "keep me" {
+			t.Fatalf("after DELETE = %#v", got)
+		}
+		if i == 1 && !got.UpdatedAt.Equal(updatedAt) {
+			t.Fatal("repeating the DELETE changed the transaction")
+		}
+		updatedAt = got.UpdatedAt
+	}
+
+	for id, want := range map[uuid.UUID][]uuid.UUID{removed: {other}, kept: {txnID}} {
+		purchase, err := s.GetPurchase(t.Context(), testUserID, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(purchase.LinkedTransactionIDs, want) {
+			t.Fatalf("back-links = %v, want %v", purchase.LinkedTransactionIDs, want)
+		}
+	}
+}
+
+func TestRemoveReference_Errors(t *testing.T) {
+	h, s := newTestHandler(t)
+	mux := newMux(h)
+	txnID := addTransaction(t, s, addAccount(t, s, "Main"), nil).String()
+	id := uuid.NewString()
+
+	tests := []struct {
+		name, txn, refType, target string
+		want                       int
+	}{
+		{"unknown transaction", id, "purchase", id, 404},
+		{"unknown target", txnID, "purchase", id, 200},
+		{"invalid type", txnID, "account", id, 400},
+		{"bad transaction id", "nope", "purchase", id, 400},
+		{"bad target id", txnID, "purchase", "nope", 400},
+		{"nil target id", txnID, "purchase", uuid.Nil.String(), 400},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if rec := deleteReference(mux, tt.txn, tt.refType, tt.target); rec.Code != tt.want {
+				t.Fatalf("status = %d, want %d, body = %s", rec.Code, tt.want, rec.Body)
+			}
+		})
+	}
+}
+
+func TestRemoveReference_DisabledTargetModule(t *testing.T) {
+	h, s := newTestHandler(t)
+	mux := newMux(h)
+	txnID := addTransaction(t, s, addAccount(t, s, "Main"), nil)
+	purchaseID := addPurchase(t, s)
+	if rec := postReference(mux, txnID.String(), map[string]any{"type": "purchase", "targetId": purchaseID.String()}); rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+
+	h.enabled = fakeEnablement{disabled: map[string]bool{"purchases": true}}
+	rec := deleteReference(mux, txnID.String(), "purchase", purchaseID.String())
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body)
+	}
+	if got := decodeJSON[LedgerTransaction](t, rec); len(got.References) != 0 {
+		t.Fatalf("references = %#v", got.References)
+	}
+}
+
+// The transaction page saves the note and changes references independently, so
+// the calls can overlap and none may lose another's change.
+func TestReferences_ConcurrentChangesAreAllKept(t *testing.T) {
+	h, s := newTestHandler(t)
+	mux := newMux(h)
+	txnID := addTransaction(t, s, addAccount(t, s, "Main"), nil)
+	old := []uuid.UUID{addPurchase(t, s), addPurchase(t, s), addPurchase(t, s)}
+	added := addPurchase(t, s)
+	for _, id := range old {
+		if rec := postReference(mux, txnID.String(), map[string]any{"type": "purchase", "targetId": id.String()}); rec.Code != http.StatusOK {
+			t.Fatalf("status = %d", rec.Code)
+		}
+	}
+
+	calls := []func() *httptest.ResponseRecorder{
+		func() *httptest.ResponseRecorder { return putDetails(mux, txnID, map[string]any{"note": "n"}) },
+		func() *httptest.ResponseRecorder {
+			return postReference(mux, txnID.String(), map[string]any{"type": "purchase", "targetId": added.String()})
+		},
+	}
+	for _, id := range old {
+		calls = append(calls, func() *httptest.ResponseRecorder {
+			return deleteReference(mux, txnID.String(), "purchase", id.String())
+		})
+	}
+	var wg sync.WaitGroup
+	for _, call := range calls {
+		wg.Go(func() {
+			if rec := call(); rec.Code != http.StatusOK {
+				t.Errorf("status = %d, body = %s", rec.Code, rec.Body)
+			}
+		})
+	}
+	wg.Wait()
+
+	stored, _ := s.GetLedgerTransaction(t.Context(), testUserID, txnID)
+	if stored.Note != "n" || !slices.Equal(stored.References, []LedgerTransactionReference{{Type: "purchase", TargetID: added}}) {
+		t.Fatalf("stored = %#v", stored)
 	}
 }
 

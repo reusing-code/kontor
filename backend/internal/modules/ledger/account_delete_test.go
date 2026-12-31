@@ -76,9 +76,7 @@ func TestDeleteLedgerAccount_RemovesEverythingThatPointsAtIt(t *testing.T) {
 	if err := s.CreatePurchase(ctx, testUserID, purchases.Purchase{ID: purchaseID, CategoryID: uuid.New(), ItemName: "Desk", CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.UpdateLedgerTransactionDetails(ctx, testUserID, referenced, LedgerTransactionDetailsInput{
-		References: []LedgerTransactionReference{{Type: LedgerReferencePurchase, TargetID: purchaseID}},
-	}); err != nil {
+	if _, _, err := s.AddLedgerTransactionReference(ctx, testUserID, referenced, LedgerTransactionReference{Type: LedgerReferencePurchase, TargetID: purchaseID}); err != nil {
 		t.Fatalf("reference: %v", err)
 	}
 	if _, err := s.LinkLedgerTransfer(ctx, testUserID, transfer, LedgerTransferLinkInput{PairedTransactionID: partner}); err != nil {

@@ -360,7 +360,7 @@ func TestLedgerCategory_DeleteUncategorizesTransactions(t *testing.T) {
 	}
 }
 
-func TestUpdateLedgerTransactionDetails_SyncsBidirectionalReferences(t *testing.T) {
+func TestLedgerTransactionReferences_SyncBothSides(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
 	userID := "user-1"
@@ -387,16 +387,15 @@ func TestUpdateLedgerTransactionDetails_SyncsBidirectionalReferences(t *testing.
 		t.Fatalf("CommitLedgerImport: %v", err)
 	}
 
-	updated, err := s.UpdateLedgerTransactionDetails(ctx, userID, txnID, LedgerTransactionDetailsInput{
-		Note:  "invoice and subscription",
-		Links: []string{"https://example.com/doc.pdf"},
-		References: []LedgerTransactionReference{
-			{Type: LedgerReferencePurchase, TargetID: purchaseID},
-			{Type: LedgerReferenceContract, TargetID: contractID},
-		},
-	})
-	if err != nil {
-		t.Fatalf("UpdateLedgerTransactionDetails: %v", err)
+	var updated LedgerTransaction
+	for _, ref := range []LedgerTransactionReference{
+		{Type: LedgerReferencePurchase, TargetID: purchaseID},
+		{Type: LedgerReferenceContract, TargetID: contractID},
+	} {
+		var err error
+		if updated, _, err = s.AddLedgerTransactionReference(ctx, userID, txnID, ref); err != nil {
+			t.Fatalf("AddLedgerTransactionReference: %v", err)
+		}
 	}
 	if len(updated.References) != 2 {
 		t.Fatalf("len(references) = %d, want 2", len(updated.References))
@@ -418,11 +417,9 @@ func TestUpdateLedgerTransactionDetails_SyncsBidirectionalReferences(t *testing.
 		t.Fatalf("contract linkedTransactionIds = %#v", contract.LinkedTransactionIDs)
 	}
 
-	updated, err = s.UpdateLedgerTransactionDetails(ctx, userID, txnID, LedgerTransactionDetailsInput{
-		References: []LedgerTransactionReference{{Type: LedgerReferencePurchase, TargetID: purchaseID}},
-	})
+	updated, err = s.RemoveLedgerTransactionReference(ctx, userID, txnID, LedgerTransactionReference{Type: LedgerReferenceContract, TargetID: contractID})
 	if err != nil {
-		t.Fatalf("UpdateLedgerTransactionDetails second: %v", err)
+		t.Fatalf("RemoveLedgerTransactionReference: %v", err)
 	}
 	if len(updated.References) != 1 || updated.References[0].Type != LedgerReferencePurchase {
 		t.Fatalf("updated references = %#v", updated.References)
@@ -458,7 +455,6 @@ func TestDeletePurchase_RemovesLedgerReference(t *testing.T) {
 		AccountID:     accountID,
 		BookingDate:   "2026-04-02",
 		Currency:      "EUR",
-		References:    []LedgerTransactionReference{{Type: LedgerReferencePurchase, TargetID: purchaseID}},
 		Fingerprint:   "fp-delete-purchase-link",
 		ImportBatchID: batch.ID,
 		CreatedAt:     now,
@@ -466,10 +462,8 @@ func TestDeletePurchase_RemovesLedgerReference(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("CommitLedgerImport: %v", err)
 	}
-	if _, err := s.UpdateLedgerTransactionDetails(ctx, userID, txnID, LedgerTransactionDetailsInput{
-		References: []LedgerTransactionReference{{Type: LedgerReferencePurchase, TargetID: purchaseID}},
-	}); err != nil {
-		t.Fatalf("UpdateLedgerTransactionDetails: %v", err)
+	if _, _, err := s.AddLedgerTransactionReference(ctx, userID, txnID, LedgerTransactionReference{Type: LedgerReferencePurchase, TargetID: purchaseID}); err != nil {
+		t.Fatalf("AddLedgerTransactionReference: %v", err)
 	}
 
 	if err := s.DeletePurchase(ctx, userID, purchaseID); err != nil {

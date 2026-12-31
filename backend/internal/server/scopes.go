@@ -153,4 +153,6 @@ var routeRules = map[string]middleware.Rule{
 	"PUT /api/v1/purchases/{id}/category":                                 middleware.RuleDenied,
 	"PUT /api/v1/settings":                                                middleware.RuleDenied,
 	"PUT /api/v1/vehicles/{id}":                                           middleware.RuleDenied,
+
+	"DELETE /api/v1/ledger/transactions/{transactionId}/references/{type}/{targetId}": middleware.RuleDenied,
 }

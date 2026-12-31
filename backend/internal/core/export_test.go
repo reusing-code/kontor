@@ -207,13 +207,13 @@ func seedAllModules(t *testing.T, h *exportHarness) seededData {
 		t.Fatalf("committing ledger import: %v", err)
 	}
 	// Cross-module references: transaction -> purchase and cost entry (both link back).
-	if _, err := h.ledger.Store().UpdateLedgerTransactionDetails(ctx, exportTestUser, d.transaction.ID, ledger.LedgerTransactionDetailsInput{
-		References: []ledger.LedgerTransactionReference{
-			{Type: ledger.LedgerReferencePurchase, TargetID: d.purchase.ID},
-			{Type: ledger.LedgerReferenceCost, TargetID: d.costEntry.ID},
-		},
-	}); err != nil {
-		t.Fatalf("linking transaction to purchase and cost: %v", err)
+	for _, ref := range []ledger.LedgerTransactionReference{
+		{Type: ledger.LedgerReferencePurchase, TargetID: d.purchase.ID},
+		{Type: ledger.LedgerReferenceCost, TargetID: d.costEntry.ID},
+	} {
+		if _, _, err := h.ledger.Store().AddLedgerTransactionReference(ctx, exportTestUser, d.transaction.ID, ref); err != nil {
+			t.Fatalf("linking transaction to %s: %v", ref.Type, err)
+		}
 	}
 
 	d.emailAccount = ledger.LedgerEmailAccount{

@@ -246,6 +246,33 @@ func (h *Handler) AddLedgerTransactionReference(w http.ResponseWriter, r *http.R
 	httputil.WriteJSON(h.logger, w, http.StatusOK, ledgerTxn)
 }
 
+// RemoveLedgerTransactionReference removes one reference. It works for a
+// disabled target module too: the user must be able to drop a link the UI
+// still shows.
+func (h *Handler) RemoveLedgerTransactionReference(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("transactionId"))
+	if err != nil {
+		httputil.Error(h.logger, w, http.StatusBadRequest, "invalid transactionId")
+		return
+	}
+	targetID, err := uuid.Parse(r.PathValue("targetId"))
+	if err != nil {
+		httputil.Error(h.logger, w, http.StatusBadRequest, "invalid targetId")
+		return
+	}
+	input := LedgerTransactionReferenceInput{Type: r.PathValue("type"), TargetID: targetID}
+	if err := input.Validate(); err != nil {
+		httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
+		return
+	}
+	ledgerTxn, err := h.store.RemoveLedgerTransactionReference(r.Context(), middleware.GetUserID(r.Context()), id, LedgerTransactionReference(input))
+	if err != nil {
+		h.storeError(w, err)
+		return
+	}
+	httputil.WriteJSON(h.logger, w, http.StatusOK, ledgerTxn)
+}
+
 func (h *Handler) ListLedgerTransferCandidates(w http.ResponseWriter, r *http.Request) {
 	id, err := uuid.Parse(r.PathValue("transactionId"))
 	if err != nil {

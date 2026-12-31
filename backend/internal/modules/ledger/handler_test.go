@@ -18,7 +18,6 @@ import (
 	"github.com/reusing-code/kontor/backend/internal/cryptoutil"
 	"github.com/reusing-code/kontor/backend/internal/llm"
 	"github.com/reusing-code/kontor/backend/internal/middleware"
-	"github.com/reusing-code/kontor/backend/internal/modules/purchases"
 )
 
 const testUserID = "00000000-0000-0000-0000-000000000001"
@@ -65,6 +64,7 @@ func newMux(h *Handler) http.Handler {
 	mux.HandleFunc("GET /api/v1/ledger/transactions/{transactionId}", h.GetLedgerTransaction)
 	mux.HandleFunc("PUT /api/v1/ledger/transactions/{transactionId}", h.UpdateLedgerTransactionDetails)
 	mux.HandleFunc("POST /api/v1/ledger/transactions/{transactionId}/references", h.AddLedgerTransactionReference)
+	mux.HandleFunc("DELETE /api/v1/ledger/transactions/{transactionId}/references/{type}/{targetId}", h.RemoveLedgerTransactionReference)
 	mux.HandleFunc("PUT /api/v1/ledger/transactions/{transactionId}/splits", h.SetLedgerTransactionSplits)
 	mux.HandleFunc("GET /api/v1/ledger/transactions/{transactionId}/transfer-candidates", h.ListLedgerTransferCandidates)
 	mux.HandleFunc("POST /api/v1/ledger/transactions/{transactionId}/transfer-link", h.LinkLedgerTransfer)
@@ -567,7 +567,6 @@ func TestUpdateLedgerTransactionDetails_Success(t *testing.T) {
 
 	accountID := addAccount(t, s, "Main")
 	transactionID := uuid.New()
-	purchaseID := uuid.New()
 	commitTransactions(t, s, accountID, LedgerTransaction{
 		ID:          transactionID,
 		AccountID:   accountID,
@@ -575,18 +574,11 @@ func TestUpdateLedgerTransactionDetails_Success(t *testing.T) {
 		Currency:    "EUR",
 		Fingerprint: "fp-details",
 	})
-	now := time.Now().UTC()
-	if err := s.CreatePurchase(t.Context(), testUserID, purchases.Purchase{
-		ID: purchaseID, CategoryID: uuid.New(), ItemName: "Desk", CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		t.Fatalf("CreatePurchase: %v", err)
-	}
 
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("PUT", "/api/v1/ledger/transactions/"+transactionID.String(), jsonBody(map[string]any{
-		"note":       "linked invoice",
-		"links":      []string{"https://example.com/invoice.pdf"},
-		"references": []map[string]string{{"type": LedgerReferencePurchase, "targetId": purchaseID.String()}},
+		"note":  "linked invoice",
+		"links": []string{"https://example.com/invoice.pdf"},
 	}))
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -602,9 +594,6 @@ func TestUpdateLedgerTransactionDetails_Success(t *testing.T) {
 	}
 	if len(response.Links) != 1 || response.Links[0] != "https://example.com/invoice.pdf" {
 		t.Fatalf("links = %#v", response.Links)
-	}
-	if len(response.References) != 1 || response.References[0].TargetID != purchaseID {
-		t.Fatalf("references = %#v", response.References)
 	}
 }
 
