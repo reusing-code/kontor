@@ -272,8 +272,16 @@ func TestOrderScan_ActionIsGivenUpAfterRepeatedRefusals(t *testing.T) {
 	if got := x.pending(t); len(got) != 0 {
 		t.Fatalf("pending = %+v", got)
 	}
+	entries, err := x.store.allLedgerEmailPending(testUserID, x.account.ID)
+	if err != nil || len(entries) != 1 || entries[0].GivenUpAt == nil || entries[0].Attempts != maxEmailActionAttempts {
+		t.Fatalf("records = %+v, %v; want the given-up one", entries, err)
+	}
+	moves := len(x.imap.sent("UID MOVE"))
 	if result := x.scan(t); len(result.Warnings) != 0 {
 		t.Errorf("a given-up message warns again: %q", result.Warnings)
+	}
+	if got := len(x.imap.sent("UID MOVE")); got != moves {
+		t.Errorf("a given-up message was tried again: %d moves, want %d", got, moves)
 	}
 	assertFolder(t, x.imap, "Orders", 1)
 	x.assertOrders(t, 1)

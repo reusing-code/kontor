@@ -221,6 +221,7 @@ func (m *Module) RegisterRoutes(r *module.Router) {
 	r.Handle("POST /api/v1/ledger/email-accounts/{emailAccountId}/test", h.TestLedgerEmailAccount)
 	r.Handle("POST /api/v1/ledger/email-accounts/{emailAccountId}/scan", h.ScanLedgerEmailAccount)
 	r.Handle("GET /api/v1/ledger/email-accounts/{emailAccountId}/scan", h.GetLedgerEmailScanStatus)
+	r.Handle("POST /api/v1/ledger/email-accounts/{emailAccountId}/mailbox-actions/retry", h.RetryLedgerEmailMailboxActions)
 	r.Handle("GET /api/v1/ledger/email-orders", h.ListLedgerEmailOrders)
 	r.Handle("GET /api/v1/ledger/email-orders/{emailOrderId}", h.GetLedgerEmailOrder)
 	r.Handle("GET /api/v1/ledger/email-orders/{emailOrderId}/candidates", h.ListLedgerEmailOrderCandidates)

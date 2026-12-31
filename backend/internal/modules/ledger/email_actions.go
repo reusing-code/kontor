@@ -15,7 +15,8 @@ import (
 
 const (
 	// maxEmailActionAttempts is how often the server may refuse the mailbox
-	// action of a message before it is given up and the message stays.
+	// action of a message before it is given up and the message stays until
+	// the user retries it.
 	maxEmailActionAttempts = 5
 	// emailActionKickTimeout bounds the mailbox work started by a draft decision.
 	emailActionKickTimeout = 30 * time.Second
@@ -206,15 +207,12 @@ func (a *emailActions) run(ctx context.Context, pass emailActionPass, entries []
 			err = drop()
 		case errors.Is(err, errIMAPCommandFailed):
 			var attempts int
-			if attempts, err = a.store.RecordLedgerEmailPendingFailure(ctx, pass.userID, pass.accountID, entry.Key); err != nil {
-				return err
-			}
+			attempts, err = a.store.RecordLedgerEmailPendingFailure(ctx, pass.userID, pass.accountID, entry.Key)
 			if attempts < maxEmailActionAttempts {
 				res.Failed++
-				continue
+			} else {
+				res.GivenUp++
 			}
-			res.GivenUp++
-			err = drop()
 		case errors.Is(err, ErrIMAP):
 			return err
 		default:

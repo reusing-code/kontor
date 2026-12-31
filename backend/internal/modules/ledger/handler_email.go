@@ -18,12 +18,34 @@ import (
 )
 
 func (h *Handler) ListLedgerEmailAccounts(w http.ResponseWriter, r *http.Request) {
-	items, err := h.store.ListLedgerEmailAccounts(r.Context(), middleware.GetUserID(r.Context()))
+	userID := middleware.GetUserID(r.Context())
+	accounts, err := h.store.ListLedgerEmailAccounts(r.Context(), userID)
 	if err != nil {
 		h.storeError(w, err)
 		return
 	}
+	items := make([]ledgerEmailAccountView, len(accounts))
+	for i, account := range accounts {
+		if items[i], err = h.emailAccountView(r.Context(), userID, account); err != nil {
+			h.storeError(w, err)
+			return
+		}
+	}
 	httputil.WriteJSON(h.logger, w, http.StatusOK, items)
+}
+
+func (h *Handler) emailAccountView(ctx context.Context, userID string, account LedgerEmailAccount) (ledgerEmailAccountView, error) {
+	givenUp, err := h.store.CountLedgerEmailGivenUp(ctx, userID, account.ID)
+	return ledgerEmailAccountView{LedgerEmailAccount: account, MailboxActionsGivenUp: givenUp}, err
+}
+
+func (h *Handler) writeEmailAccount(w http.ResponseWriter, r *http.Request, status int, account LedgerEmailAccount) {
+	view, err := h.emailAccountView(r.Context(), middleware.GetUserID(r.Context()), account)
+	if err != nil {
+		h.storeError(w, err)
+		return
+	}
+	httputil.WriteJSON(h.logger, w, status, view)
 }
 
 func (h *Handler) CreateLedgerEmailAccount(w http.ResponseWriter, r *http.Request) {
@@ -64,7 +86,7 @@ func (h *Handler) CreateLedgerEmailAccount(w http.ResponseWriter, r *http.Reques
 		h.storeError(w, err)
 		return
 	}
-	httputil.WriteJSON(h.logger, w, http.StatusCreated, account)
+	h.writeEmailAccount(w, r, http.StatusCreated, account)
 }
 
 func (h *Handler) GetLedgerEmailAccount(w http.ResponseWriter, r *http.Request) {
@@ -78,7 +100,7 @@ func (h *Handler) GetLedgerEmailAccount(w http.ResponseWriter, r *http.Request) 
 		h.storeError(w, err)
 		return
 	}
-	httputil.WriteJSON(h.logger, w, http.StatusOK, item)
+	h.writeEmailAccount(w, r, http.StatusOK, item)
 }
 
 func (h *Handler) UpdateLedgerEmailAccount(w http.ResponseWriter, r *http.Request) {
@@ -135,7 +157,28 @@ func (h *Handler) UpdateLedgerEmailAccount(w http.ResponseWriter, r *http.Reques
 		h.storeError(w, err)
 		return
 	}
-	httputil.WriteJSON(h.logger, w, http.StatusOK, existing)
+	h.writeEmailAccount(w, r, http.StatusOK, existing)
+}
+
+// RetryLedgerEmailMailboxActions tries the refused mailbox actions of an
+// account again in the background (202 with the account).
+func (h *Handler) RetryLedgerEmailMailboxActions(w http.ResponseWriter, r *http.Request) {
+	id, err := uuid.Parse(r.PathValue("emailAccountId"))
+	if err != nil {
+		httputil.Error(h.logger, w, http.StatusBadRequest, "invalid emailAccountId")
+		return
+	}
+	userID := middleware.GetUserID(r.Context())
+	if err := h.ledgerEmail.RetryMailboxActions(r.Context(), userID, id); err != nil {
+		h.storeError(w, err)
+		return
+	}
+	account, err := h.store.GetLedgerEmailAccount(r.Context(), userID, id)
+	if err != nil {
+		h.storeError(w, err)
+		return
+	}
+	h.writeEmailAccount(w, r, http.StatusAccepted, account)
 }
 
 func (h *Handler) DeleteLedgerEmailAccount(w http.ResponseWriter, r *http.Request) {

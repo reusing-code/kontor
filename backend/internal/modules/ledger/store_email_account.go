@@ -86,7 +86,8 @@ func (s *Store) UpdateLedgerEmailAccount(_ context.Context, userID string, accou
 // ModifyLedgerEmailAccount applies fn to the stored account in one
 // transaction, so concurrent scan-state writes are not lost. When the
 // account needs a rescan afterwards, the markers and counters keyed by UID go:
-// in another folder the same UIDs are other messages.
+// in another folder the same UIDs are other messages. With the action
+// keep the queued mailbox actions go too.
 func (s *Store) ModifyLedgerEmailAccount(ctx context.Context, userID string, id uuid.UUID, fn func(*LedgerEmailAccount)) (LedgerEmailAccount, error) {
 	var updated LedgerEmailAccount
 	err := retryConflicts(ctx, func() error {
@@ -100,6 +101,11 @@ func (s *Store) ModifyLedgerEmailAccount(ctx context.Context, userID string, id 
 			updated = account
 			if before.needsRescan(account) {
 				if err := deleteLedgerEmailUIDMarkers(txn, userID, id); err != nil {
+					return err
+				}
+			}
+			if action, _ := account.processedAction(); action == EmailActionKeep {
+				if err := deleteKeysWithPrefix(txn, idxLedEmailPendingPrefix(userID, id), nil); err != nil {
 					return err
 				}
 			}

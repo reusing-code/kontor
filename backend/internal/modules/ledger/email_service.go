@@ -104,6 +104,17 @@ func (s *EmailService) SetEntrySide(classifier *extraction.Classifier, draftStor
 	s.classifier, s.drafts = classifier, draftStore
 }
 
+// RetryMailboxActions tries the mailbox actions of an account again that the
+// server refused, given-up ones included. The mailbox work runs in the
+// background; what fails is left to the next scan.
+func (s *EmailService) RetryMailboxActions(ctx context.Context, userID string, accountID uuid.UUID) error {
+	if err := s.store.RetryLedgerEmailPending(ctx, userID, accountID); err != nil {
+		return err
+	}
+	s.actions.Kick(userID, accountID)
+	return nil
+}
+
 // SetMaxExtractionFailures overrides the default limit; values below 1 are ignored.
 func (s *EmailService) SetMaxExtractionFailures(n int) {
 	if n >= 1 {

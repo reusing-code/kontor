@@ -85,6 +85,14 @@ type LedgerEmailAccount struct {
 	UpdatedAt  time.Time        `json:"updatedAt"`
 }
 
+// ledgerEmailAccountView is the account as the API returns it.
+type ledgerEmailAccountView struct {
+	LedgerEmailAccount
+	// MailboxActionsGivenUp counts the processed messages the mail server
+	// refused to move or delete until Kontor stopped trying.
+	MailboxActionsGivenUp int `json:"mailboxActionsGivenUp"`
+}
+
 // emailScanCursor is the last message of the pages already listed. UIDs are
 // ordered per folder, but only mean something together with the UIDVALIDITY.
 type emailScanCursor struct {

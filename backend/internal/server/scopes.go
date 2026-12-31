@@ -155,4 +155,7 @@ var routeRules = map[string]middleware.Rule{
 	"PUT /api/v1/vehicles/{id}":                                           middleware.RuleDenied,
 
 	"DELETE /api/v1/ledger/transactions/{transactionId}/references/{type}/{targetId}": middleware.RuleDenied,
+
+	// never reachable with a token: moves or deletes mail
+	"POST /api/v1/ledger/email-accounts/{emailAccountId}/mailbox-actions/retry": middleware.RuleDenied,
 }
