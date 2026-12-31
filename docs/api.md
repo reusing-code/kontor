@@ -121,8 +121,8 @@ The contract, purchase and cost imports take a `multipart/form-data` request wit
 | POST | `/ledger/category-suggestions/run` | Ask the LLM for category suggestions now (409 without LLM or while a run is going) |
 | GET | `/ledger/category-suggestions/status` | `{running}` for the current user |
 | POST | `/ledger/recurring/run` | Detect recurring payments now and propose new groups as contract drafts (`{groups, created, skipped}`; 409 while a run is going, 403 `module_disabled` when contracts are disabled) |
-| GET/POST | `/ledger/categories` | List / create ledger categories |
-| GET/PUT/DELETE | `/ledger/categories/{id}` | Ledger category CRUD |
+| GET/POST | `/ledger/categories` | List / create ledger categories; the match words apply right away to the uncategorized transactions in the review queue |
+| GET/PUT/DELETE | `/ledger/categories/{id}` | Ledger category CRUD; an update applies the match words like a create, removing one uncategorizes nothing |
 
 Internal transfers are protected from accidental category assignment. To recategorize a linked transfer as a normal transaction, unlink it first. After every import Kontor links clear-cut transfers between your accounts by itself: two unreviewed transactions with opposite amounts on two of your accounts within three days that have no other possible match, and where one names the other account's IBAN or both show the same counterparty name. Reviewed transactions are left alone.
 

@@ -24,6 +24,8 @@ import (
 
 const ModuleID = "ledger"
 
+const reapplyMatchWordsTimeout = 30 * time.Second
+
 type Handler struct {
 	store         *Store
 	logger        *slog.Logger
@@ -41,7 +43,8 @@ type Handler struct {
 
 // afterImport links the new internal transfers first, so the suggestions do
 // not categorize them, and then starts the background runs that follow new
-// transactions.
+// transactions. A suggestion run applies the match words itself; without the
+// LLM that is done here.
 func (h *Handler) afterImport(userID string) {
 	ctx, cancel := context.WithTimeout(context.Background(), transferDetectTimeout)
 	linked, err := h.store.AutoLinkLedgerTransfers(ctx, userID)
@@ -51,8 +54,27 @@ func (h *Handler) afterImport(userID string) {
 	} else if linked > 0 {
 		h.logger.Info("ledger transfers linked", "userId", userID, "pairs", linked)
 	}
-	h.suggester.RunInBackground(userID)
+	if h.suggester.Enabled() {
+		h.suggester.RunInBackground(userID)
+	} else {
+		h.reapplyMatchWords(context.Background(), userID)
+	}
 	h.recurring.RunInBackground(userID)
+}
+
+// reapplyMatchWords runs after a category changed: the open transactions that
+// its match words now catch get the category. The change itself is already
+// stored, so a failure is only logged.
+func (h *Handler) reapplyMatchWords(ctx context.Context, userID string) int {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), reapplyMatchWordsTimeout)
+	defer cancel()
+	matched, err := h.store.ReapplyLedgerMatchWords(ctx, userID)
+	if err != nil {
+		h.logger.Warn("re-applying ledger match words failed", "userId", userID, "error", err)
+	} else if matched > 0 {
+		h.logger.Info("ledger match words re-applied", "userId", userID, "matched", matched)
+	}
+	return matched
 }
 
 type Module struct {

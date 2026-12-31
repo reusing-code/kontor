@@ -63,6 +63,10 @@ func deleteIfPresent(txn *badger.Txn, key []byte) error {
 	return txn.Delete(key)
 }
 
+// ledgerCommitChunk is how many transactions one badger transaction writes;
+// more could exceed its size limit.
+var ledgerCommitChunk = 500
+
 const conflictAttempts = 3
 
 // retryConflicts reruns a write that lost an optimistic-concurrency race

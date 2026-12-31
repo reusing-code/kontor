@@ -137,8 +137,8 @@ func (s *CategorySuggester) run(ctx context.Context, userID string) (LedgerSugge
 		return result, err
 	}
 
-	candidates, ruleMatches := selectSuggestionCandidates(state)
-	if result.RuleMatched, err = s.store.ApplyLedgerRuleMatches(ctx, userID, ruleMatches); err != nil {
+	candidates, matches := selectSuggestionCandidates(state)
+	if result.RuleMatched, err = s.store.ApplyLedgerRuleMatches(ctx, userID, matches); err != nil {
 		return result, err
 	}
 	result.Candidates = len(candidates)
@@ -228,13 +228,9 @@ func selectSuggestionCandidates(state suggestionState) ([]LedgerTransaction, map
 		lastCategoryChange = maxTime(lastCategoryChange, c.CreatedAt, c.UpdatedAt)
 	}
 	var candidates []LedgerTransaction
-	ruleMatches := map[uuid.UUID]uuid.UUID{}
+	matches := ruleMatches(state.Categories, state.Transactions)
 	for _, t := range state.Transactions {
-		if !isSuggestionCandidate(t) {
-			continue
-		}
-		if m := MatchFields(state.Categories, t.CounterpartyName, t.Purpose); m.Category != nil {
-			ruleMatches[t.ID] = m.Category.ID
+		if _, matched := matches[t.ID]; matched || !isSuggestionCandidate(t) {
 			continue
 		}
 		if strings.TrimSpace(t.CounterpartyName) == "" && strings.TrimSpace(t.Purpose) == "" {
@@ -251,7 +247,22 @@ func selectSuggestionCandidates(state suggestionState) ([]LedgerTransaction, map
 		candidates = append(candidates, t)
 	}
 	sortLedgerTransactions(candidates)
-	return candidates, ruleMatches
+	return candidates, matches
+}
+
+// ruleMatches returns the category for every suggestion candidate that a
+// match word catches (transaction ID → category ID).
+func ruleMatches(categories []LedgerCategory, txns []LedgerTransaction) map[uuid.UUID]uuid.UUID {
+	matches := map[uuid.UUID]uuid.UUID{}
+	for _, t := range txns {
+		if !isSuggestionCandidate(t) {
+			continue
+		}
+		if m := MatchFields(categories, t.CounterpartyName, t.Purpose); m.Category != nil {
+			matches[t.ID] = m.Category.ID
+		}
+	}
+	return matches
 }
 
 func maxTime(ts ...time.Time) time.Time {

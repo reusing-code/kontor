@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { invalidateCategorization } from "@/modules/ledger/hooks/invalidate-categorization"
 import { ledgerKeys } from "@/modules/ledger/keys"
 import {
   getLedgerCategorySuggestionStatus,
@@ -30,15 +31,7 @@ export function useReviewLedgerTransaction() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: LedgerReviewInput }) => reviewLedgerTransaction(id, data),
-    onSuccess: async (result) => {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ledgerKeys.categories() }),
-        qc.invalidateQueries({ queryKey: ledgerKeys.review() }),
-        qc.invalidateQueries({ queryKey: ledgerKeys.transaction(result.transaction.id) }),
-        qc.invalidateQueries({ queryKey: ledgerKeys.accountTransactions(result.transaction.accountId) }),
-        qc.invalidateQueries({ queryKey: ledgerKeys.transactionList() }),
-      ])
-    },
+    onSuccess: () => invalidateCategorization(qc),
   })
 }
 
@@ -47,15 +40,7 @@ export function useReviewLedgerTransactionsBatch() {
   return useMutation({
     mutationFn: (items: LedgerBatchReviewItem[]) => reviewLedgerTransactionsBatch(items),
     // also after a failed chunk: the chunks before it were stored
-    onSettled: async () => {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ledgerKeys.categories() }),
-        qc.invalidateQueries({ queryKey: ledgerKeys.review() }),
-        qc.invalidateQueries({ queryKey: ledgerKeys.transactions() }),
-        qc.invalidateQueries({ queryKey: ledgerKeys.accounts() }),
-        qc.invalidateQueries({ queryKey: ledgerKeys.transactionList() }),
-      ])
-    },
+    onSettled: () => invalidateCategorization(qc),
   })
 }
 

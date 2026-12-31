@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { screen, within } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import { renderWithProviders } from "@/test/render"
 import { mockApi } from "@/test/api-mock"
 import type { LedgerCategory } from "@/modules/ledger/types"
 import { LedgerCategoryTreeManager } from "@/modules/ledger/components/ledger-category-tree-manager"
+import { useLedgerReviewCount } from "@/modules/ledger/hooks/use-ledger-review"
+import { useAllLedgerTransactions } from "@/modules/ledger/hooks/use-ledger-transactions"
 
 function category(id: string, name: string, parentId?: string, matchWords: string[] = []): LedgerCategory {
   const at = "2026-11-01T10:00:00Z"
@@ -102,5 +104,31 @@ describe("LedgerCategoryTreeManager", () => {
 
     await user.click(parent)
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual(["No parent", "Food", "Groceries", "Rent"])
+  })
+
+  it("refreshes the review queue and the transaction lists after a save, since match words apply to them", async () => {
+    const api = mockApi({
+      "PUT /ledger/categories/rent": category("rent", "Rent", undefined, ["landlord"]),
+      "GET /ledger/review-queue": { items: [], offset: 0, total: 0 },
+      "GET /ledger/transactions": { items: [], offset: 0, total: 0 },
+    })
+    function Observer() {
+      useLedgerReviewCount()
+      useAllLedgerTransactions([], {}, 0)
+      return null
+    }
+    const { user } = renderWithProviders(
+      <>
+        <LedgerCategoryTreeManager categories={categories} />
+        <Observer />
+      </>,
+    )
+    const gets = () => api.calls.filter((c) => c.method === "GET").length
+    await waitFor(() => expect(gets()).toBe(2))
+
+    await user.click(screen.getByRole("button", { name: "Edit Rent" }))
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Save" }))
+
+    await waitFor(() => expect(gets()).toBe(4))
   })
 })

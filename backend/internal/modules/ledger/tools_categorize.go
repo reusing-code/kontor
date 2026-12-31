@@ -23,6 +23,11 @@ type updateCategoryIn struct {
 	RemoveMatchWords []string `json:"removeMatchWords,omitempty" jsonschema:"match words to remove (case-insensitive); unknown words are ignored"`
 }
 
+type updateCategoryOut struct {
+	categoryItem
+	RuleMatched int `json:"ruleMatched" jsonschema:"how many uncategorized transactions of the review queue the match words caught after the change"`
+}
+
 type setTransactionCategoryIn struct {
 	TransactionID string `json:"transactionId" jsonschema:"UUID of the ledger transaction"`
 	CategoryID    string `json:"categoryId" jsonschema:"UUID of the ledger category (list_ledger_categories)"`
@@ -49,8 +54,9 @@ func (m *Module) registerCategorizeTools(r *mcptool.Registrar) {
 
 	mcptool.Add(r, spec("update_ledger_category",
 		"Change a ledger category directly (no draft): rename it, move it under another parent or to the top level, add or remove match words. "+
-			"Fields you omit stay as they are. Match words only categorize transactions imported later and unreviewed ones in the next suggestion run."),
-		func(ctx context.Context, c mcptool.Call, in updateCategoryIn) (categoryItem, error) {
+			"Fields you omit stay as they are. Match words categorize transactions imported later and, right away, the uncategorized ones still in the review queue (their number is ruleMatched); "+
+			"they stay in the review queue, and removing a match word uncategorizes nothing."),
+		func(ctx context.Context, c mcptool.Call, in updateCategoryIn) (updateCategoryOut, error) {
 			return m.updateCategory(ctx, c, in)
 		})
 
@@ -130,36 +136,36 @@ func (m *Module) registerCategorizeTools(r *mcptool.Registrar) {
 		})
 }
 
-func (m *Module) updateCategory(ctx context.Context, c mcptool.Call, in updateCategoryIn) (categoryItem, error) {
+func (m *Module) updateCategory(ctx context.Context, c mcptool.Call, in updateCategoryIn) (updateCategoryOut, error) {
 	id, err := parseToolUUID("categoryId", in.CategoryID)
 	if err != nil {
-		return categoryItem{}, err
+		return updateCategoryOut{}, err
 	}
 	if in.Name == nil && in.ParentID == nil && len(in.AddMatchWords) == 0 && len(in.RemoveMatchWords) == 0 {
-		return categoryItem{}, mcptool.Errorf(mcptool.CodeInvalidInput, "nothing to change")
+		return updateCategoryOut{}, mcptool.Errorf(mcptool.CodeInvalidInput, "nothing to change")
 	}
 	var name string
 	if in.Name != nil {
 		name = strings.TrimSpace(*in.Name)
 		if err := mcptool.CheckLen("name", name, 1, 200); err != nil {
-			return categoryItem{}, err
+			return updateCategoryOut{}, err
 		}
 	}
 	var parent *uuid.UUID
 	if in.ParentID != nil && *in.ParentID != "" {
 		p, err := parseToolUUID("parentId", *in.ParentID)
 		if err != nil {
-			return categoryItem{}, err
+			return updateCategoryOut{}, err
 		}
 		parent = &p
 	}
 	if len(in.AddMatchWords) > maxMatchWordsPerEdit || len(in.RemoveMatchWords) > maxMatchWordsPerEdit {
-		return categoryItem{}, mcptool.Errorf(mcptool.CodeInvalidInput, "at most %d match words per list", maxMatchWordsPerEdit)
+		return updateCategoryOut{}, mcptool.Errorf(mcptool.CodeInvalidInput, "at most %d match words per list", maxMatchWordsPerEdit)
 	}
 	add := NormalizeLedgerMatchWords(in.AddMatchWords)
 	for _, w := range add {
 		if err := mcptool.CheckLen("match word", w, 1, maxMatchWordLength); err != nil {
-			return categoryItem{}, err
+			return updateCategoryOut{}, err
 		}
 	}
 	remove := make(map[string]bool, len(in.RemoveMatchWords))
@@ -185,15 +191,15 @@ func (m *Module) updateCategory(ctx context.Context, c mcptool.Call, in updateCa
 	})
 	switch {
 	case errors.Is(err, errLedgerParentMissing):
-		return categoryItem{}, mcptool.Errorf(mcptool.CodeInvalidInput, "parentId does not match a ledger category")
+		return updateCategoryOut{}, mcptool.Errorf(mcptool.CodeInvalidInput, "parentId does not match a ledger category")
 	case errors.Is(err, ErrLedgerCategoryHasCycle):
-		return categoryItem{}, mcptool.Errorf(mcptool.CodeInvalidInput, "the parent must not be the category itself or one of its subcategories")
+		return updateCategoryOut{}, mcptool.Errorf(mcptool.CodeInvalidInput, "the parent must not be the category itself or one of its subcategories")
 	case errors.Is(err, storage.ErrNotFound):
-		return categoryItem{}, mcptool.Errorf(mcptool.CodeNotFound, "no ledger category with this id")
+		return updateCategoryOut{}, mcptool.Errorf(mcptool.CodeNotFound, "no ledger category with this id")
 	case err != nil:
-		return categoryItem{}, err
+		return updateCategoryOut{}, err
 	}
-	return categoryResult(updated), nil
+	return updateCategoryOut{categoryItem: categoryResult(updated), RuleMatched: m.handler.reapplyMatchWords(ctx, c.UserID)}, nil
 }
 
 func parseToolUUID(field, value string) (uuid.UUID, error) {

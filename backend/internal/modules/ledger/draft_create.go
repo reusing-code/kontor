@@ -44,7 +44,11 @@ func (m *Module) createCategoryFromDraft(ctx context.Context, userID string, req
 	if err := input.Validate(); err != nil {
 		return "", drafts.InvalidInput(err)
 	}
-	return path, m.store.CreateLedgerCategory(ctx, userID, newLedgerCategory(req.EntityID, input, time.Now().UTC()))
+	if err := m.store.CreateLedgerCategory(ctx, userID, newLedgerCategory(req.EntityID, input, time.Now().UTC())); err != nil {
+		return "", err
+	}
+	m.handler.reapplyMatchWords(ctx, userID)
+	return path, nil
 }
 
 func (m *Module) createAccountFromDraft(ctx context.Context, userID string, req drafts.CreateRequest) (string, error) {

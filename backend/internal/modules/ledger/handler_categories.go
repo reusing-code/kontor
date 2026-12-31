@@ -47,6 +47,7 @@ func (h *Handler) CreateLedgerCategory(w http.ResponseWriter, r *http.Request) {
 		h.storeError(w, err)
 		return
 	}
+	h.reapplyMatchWords(r.Context(), middleware.GetUserID(r.Context()))
 	httputil.WriteJSON(h.logger, w, http.StatusCreated, category)
 }
 
@@ -78,6 +79,7 @@ func (h *Handler) UpdateLedgerCategory(w http.ResponseWriter, r *http.Request) {
 		h.storeError(w, err)
 		return
 	}
+	h.reapplyMatchWords(r.Context(), middleware.GetUserID(r.Context()))
 	httputil.WriteJSON(h.logger, w, http.StatusOK, existing)
 }
 

@@ -24,3 +24,7 @@ func (i *LedgerTransactionReviewInput) Validate() error {
 	i.AddMatchWords = NormalizeLedgerMatchWords(i.AddMatchWords)
 	return nil
 }
+
+func (i LedgerTransactionReviewInput) addsMatchWords() bool {
+	return len(i.AddMatchWords) > 0 || i.NewCategory != nil && len(i.NewCategory.MatchWords) > 0
+}

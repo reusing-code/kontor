@@ -225,9 +225,9 @@ func TestSync_InterruptionBetweenChunksLosesNothing(t *testing.T) {
 	}
 	f.fake.SetTransactions("uid-1", all)
 
-	oldChunk := bankCommitChunk
-	bankCommitChunk = 2
-	t.Cleanup(func() { bankCommitChunk = oldChunk; bankAfterChunkHook = nil })
+	oldChunk := ledgerCommitChunk
+	ledgerCommitChunk = 2
+	t.Cleanup(func() { ledgerCommitChunk = oldChunk; bankAfterChunkHook = nil })
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	bankAfterChunkHook = cancel

@@ -61,6 +61,9 @@ func (h *Handler) ReviewLedgerTransaction(w http.ResponseWriter, r *http.Request
 		h.storeError(w, err)
 		return
 	}
+	if input.addsMatchWords() {
+		h.reapplyMatchWords(r.Context(), middleware.GetUserID(r.Context()))
+	}
 	httputil.WriteJSON(h.logger, w, http.StatusOK, ledgerReviewResponse(result))
 }
 
@@ -81,14 +84,17 @@ func (h *Handler) ReviewLedgerTransactionsBatch(w http.ResponseWriter, r *http.R
 	}
 	userID := middleware.GetUserID(r.Context())
 	result := LedgerBatchReviewResult{Failed: []LedgerBatchReviewFailure{}}
+	matchWordsAdded := false
 	for _, item := range input.Items {
-		_, err := h.store.ReviewLedgerTransaction(r.Context(), userID, item.TransactionID, LedgerTransactionReviewInput{
+		review := LedgerTransactionReviewInput{
 			CategoryID:    item.CategoryID,
 			AddMatchWords: item.AddMatchWords,
-		})
+		}
+		_, err := h.store.ReviewLedgerTransaction(r.Context(), userID, item.TransactionID, review)
 		switch {
 		case err == nil:
 			result.Reviewed++
+			matchWordsAdded = matchWordsAdded || review.addsMatchWords()
 			continue
 		case errors.Is(err, storage.ErrNotFound):
 			result.Failed = append(result.Failed, LedgerBatchReviewFailure{TransactionID: item.TransactionID, Code: "not_found"})
@@ -98,6 +104,9 @@ func (h *Handler) ReviewLedgerTransactionsBatch(w http.ResponseWriter, r *http.R
 			h.logger.Error("batch review failed", "transactionId", item.TransactionID, "error", err)
 			result.Failed = append(result.Failed, LedgerBatchReviewFailure{TransactionID: item.TransactionID, Code: "internal_error"})
 		}
+	}
+	if matchWordsAdded {
+		h.reapplyMatchWords(r.Context(), userID)
 	}
 	httputil.WriteJSON(h.logger, w, http.StatusOK, result)
 }

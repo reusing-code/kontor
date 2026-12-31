@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/dgraph-io/badger/v4"
@@ -68,19 +70,52 @@ func (s *Store) loadSuggestionState(userID string) (suggestionState, error) {
 	return state, err
 }
 
+// ReapplyLedgerMatchWords categorizes the open transactions that the current
+// match words catch and returns how many.
+func (s *Store) ReapplyLedgerMatchWords(ctx context.Context, userID string) (int, error) {
+	var matches map[uuid.UUID]uuid.UUID
+	err := s.e.View(func(txn *badger.Txn) error {
+		categories, err := collectLedgerCategories(txn, userID)
+		if err != nil {
+			return err
+		}
+		transactions, err := collectLedgerTransactions(txn, userID)
+		if err != nil {
+			return err
+		}
+		matches = ruleMatches(categories, transactions)
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return s.ApplyLedgerRuleMatches(ctx, userID, matches)
+}
+
 // ApplyLedgerRuleMatches categorizes transactions that a match-word rule now
 // catches (transaction ID → category ID) and drops their suggestions. A
-// transaction that is no longer a candidate is left alone.
+// transaction that is no longer a candidate is left alone. Many matches are
+// stored in several badger transactions.
 func (s *Store) ApplyLedgerRuleMatches(ctx context.Context, userID string, matches map[uuid.UUID]uuid.UUID) (int, error) {
-	if len(matches) == 0 {
-		return 0, nil
+	total := 0
+	for ids := range slices.Chunk(slices.Collect(maps.Keys(matches)), ledgerCommitChunk) {
+		applied, err := s.applyLedgerRuleMatches(ctx, userID, matches, ids)
+		if err != nil {
+			return total, err
+		}
+		total += applied
 	}
+	return total, nil
+}
+
+func (s *Store) applyLedgerRuleMatches(ctx context.Context, userID string, matches map[uuid.UUID]uuid.UUID, ids []uuid.UUID) (int, error) {
 	applied := 0
 	err := storage.RetryConflicts(ctx, suggestionStoreAttempts, func() error {
 		applied = 0
 		now := time.Now().UTC()
 		return s.e.Update(func(txn *badger.Txn) error {
-			for txnID, categoryID := range matches {
+			for _, txnID := range ids {
+				categoryID := matches[txnID]
 				t, err := loadLedgerTransaction(txn, userID, txnID)
 				if errors.Is(err, storage.ErrNotFound) {
 					continue
@@ -96,8 +131,7 @@ func (s *Store) ApplyLedgerRuleMatches(ctx context.Context, userID string, match
 				} else if err != nil {
 					return err
 				}
-				id := categoryID
-				t.CategoryID = &id
+				t.CategoryID = &categoryID
 				t.CategorizationSource = LedgerCategorizationKeyword
 				t.UpdatedAt = now
 				if err := storeLedgerTransaction(txn, userID, t); err != nil {

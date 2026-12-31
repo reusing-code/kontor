@@ -16,7 +16,6 @@ import (
 const bankMaxPages = 200
 
 var (
-	bankCommitChunk        = 500
 	bankSyncAccountTimeout = 10 * time.Minute
 	// bankAfterChunkHook runs after each committed chunk; tests use it to
 	// interrupt a sync.
@@ -307,11 +306,11 @@ func (s *BankService) fetchAndCommit(ctx context.Context, userID string, account
 	}
 
 	imported, duplicates := 0, 0
-	for start := 0; start < len(txns); start += bankCommitChunk {
+	for start := 0; start < len(txns); start += ledgerCommitChunk {
 		if err := ctx.Err(); err != nil {
 			return stats, imported, duplicates, err
 		}
-		end := min(start+bankCommitChunk, len(txns))
+		end := min(start+ledgerCommitChunk, len(txns))
 		res, err := s.store.CommitLedgerSync(ctx, userID, batch, txns[start:end])
 		if err != nil {
 			return stats, imported, duplicates, err
