@@ -152,12 +152,13 @@ func (s *Store) DeleteLedgerCategory(_ context.Context, userID string, id uuid.U
 			}
 		}
 
+		deleted := map[uuid.UUID]struct{}{id: {}}
 		transactions, err := collectLedgerTransactions(txn, userID)
 		if err != nil {
 			return err
 		}
 		for _, ledgerTxn := range transactions {
-			if !hasLedgerCategory(ledgerTxn, id) {
+			if !hasLedgerCategoryIn(ledgerTxn, deleted) {
 				continue
 			}
 			if ledgerTxn.CategoryID != nil && *ledgerTxn.CategoryID == id {

@@ -240,13 +240,13 @@ func (h *Handler) ListLedgerTransactions(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	pageRequest, err := httputil.PageQuery(r.URL.Query())
+	options, err := transactionListQuery(r.URL.Query())
 	if err != nil {
 		httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
 		return
 	}
 
-	page, err := h.store.ListLedgerAccountTransactionsPage(r.Context(), userID, accountID, pageRequest)
+	page, err := h.store.ListLedgerAccountTransactionsPage(r.Context(), userID, accountID, options)
 	if err != nil {
 		h.storeError(w, err)
 		return

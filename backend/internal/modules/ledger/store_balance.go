@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
@@ -162,9 +163,10 @@ type LedgerPageBalance struct {
 	OpeningMinor int64 `json:"openingMinor"`
 }
 
-// LedgerAccountTransactionPage is a page of an account's transactions in list
-// order with its offset, the number of all the account's transactions and the
-// balances; both balances are nil when the account has no snapshot.
+// LedgerAccountTransactionPage is a page of an account's matching
+// transactions with the balances. Balance is nil when the account has no
+// snapshot; PageBalance is also nil outside the default order and for a page
+// without transactions of a filtered list.
 type LedgerAccountTransactionPage struct {
 	httputil.Page[LedgerTransaction]
 	PageBalance *LedgerPageBalance
@@ -172,28 +174,54 @@ type LedgerAccountTransactionPage struct {
 }
 
 // ListLedgerAccountTransactionsPage returns the requested page of an account's
-// transactions and the balances around it, derived from the current balance by
-// taking back every transaction listed above it.
-func (s *Store) ListLedgerAccountTransactionsPage(_ context.Context, userID string, accountID uuid.UUID, req httputil.PageRequest) (LedgerAccountTransactionPage, error) {
+// matching transactions and the balances around it; the account filters of
+// options are not looked at.
+func (s *Store) ListLedgerAccountTransactionsPage(_ context.Context, userID string, accountID uuid.UUID, options LedgerTransactionListOptions) (LedgerAccountTransactionPage, error) {
+	options.AccountID, options.AccountIDs = nil, nil
 	var page LedgerAccountTransactionPage
 	err := s.e.View(func(txn *badger.Txn) error {
-		txns, err := filterLedgerTransactions(txn, userID, LedgerTransactionListOptions{AccountID: &accountID})
+		listed, err := filterLedgerTransactions(txn, userID, LedgerTransactionListOptions{AccountID: &accountID})
 		if err != nil {
 			return err
 		}
-		page.Page = httputil.PageOf(txns, req)
+		matches, err := ledgerTransactionMatcher(txn, userID, options)
+		if err != nil {
+			return err
+		}
+		matched := slices.DeleteFunc(slices.Clone(listed), func(t LedgerTransaction) bool { return !matches(t) })
+		if !isDefaultLedgerSort(options.Sort) {
+			sortLedgerTransactionsBy(matched, options.Sort)
+		}
+		page.Page = httputil.PageOf(matched, options.Page)
 		snapshots, err := collectLedgerBalanceSnapshots(txn, ledBalAccountPrefix(userID, accountID))
 		if err != nil {
 			return err
 		}
-		page.Balance = computeLedgerAccountBalance(snapshots, txns)
-		if page.Balance != nil {
-			closing := page.Balance.CurrentMinor - sumAmounts(txns[:page.Offset])
-			page.PageBalance = &LedgerPageBalance{ClosingMinor: closing, OpeningMinor: closing - sumAmounts(page.Items)}
+		page.Balance = computeLedgerAccountBalance(snapshots, listed)
+		if page.Balance != nil && isDefaultLedgerSort(options.Sort) {
+			page.PageBalance = ledgerPageBalance(page.Balance.CurrentMinor, listed, page.Page)
 		}
 		return nil
 	})
 	return page, err
+}
+
+// ledgerPageBalance takes back from the current balance every transaction
+// listed above the page. listed holds all transactions of the account in the
+// default order, so the transactions a filter hides count as well.
+func ledgerPageBalance(current int64, listed []LedgerTransaction, page httputil.Page[LedgerTransaction]) *LedgerPageBalance {
+	start, end := page.Offset, page.Offset+len(page.Items)
+	if page.Total != len(listed) {
+		if len(page.Items) == 0 {
+			return nil
+		}
+		position := func(t LedgerTransaction) int {
+			return slices.IndexFunc(listed, func(other LedgerTransaction) bool { return other.ID == t.ID })
+		}
+		start, end = position(page.Items[0]), position(page.Items[len(page.Items)-1])+1
+	}
+	closing := current - sumAmounts(listed[:start])
+	return &LedgerPageBalance{ClosingMinor: closing, OpeningMinor: closing - sumAmounts(listed[start:end])}
 }
 
 func sumAmounts(txns []LedgerTransaction) int64 {

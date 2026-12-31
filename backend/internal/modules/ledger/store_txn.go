@@ -4,38 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
-	"strings"
 	"time"
 
 	"github.com/dgraph-io/badger/v4"
 	"github.com/google/uuid"
-	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/storage"
 	"github.com/reusing-code/kontor/backend/internal/storage/link"
 )
-
-type LedgerTransactionListOptions struct {
-	AccountID *uuid.UUID
-	// AccountIDs keeps the transactions of any of these accounts; empty does
-	// not filter.
-	AccountIDs   []uuid.UUID
-	CategoryID   *uuid.UUID
-	ReviewStatus string
-	Page         httputil.PageRequest
-}
-
-// LedgerTransactionSearch filters SearchLedgerTransactions; empty fields do
-// not filter. Amount bounds compare the absolute amount in minor units.
-type LedgerTransactionSearch struct {
-	Query       string
-	DateFrom    string
-	DateTo      string
-	MinAbsMinor *int64
-	MaxAbsMinor *int64
-	AccountID   *uuid.UUID
-	Limit       int
-}
 
 var (
 	ErrTransactionNotFound = fmt.Errorf("%w: transaction", storage.ErrNotFound)
@@ -87,82 +62,6 @@ func collectLedgerTransactions(txn *badger.Txn, userID string) ([]LedgerTransact
 	return txns, nil
 }
 
-func sortLedgerTransactions(txns []LedgerTransaction) {
-	sort.Slice(txns, func(i, j int) bool {
-		if txns[i].BookingDate == txns[j].BookingDate {
-			return txns[i].ID.String() > txns[j].ID.String()
-		}
-		return txns[i].BookingDate > txns[j].BookingDate
-	})
-}
-
-// ListLedgerTransactions returns every transaction of an account, unpaged.
-func (s *Store) ListLedgerTransactions(ctx context.Context, userID string, accountID uuid.UUID) ([]LedgerTransaction, error) {
-	page, err := s.ListLedgerTransactionsFiltered(ctx, userID, LedgerTransactionListOptions{AccountID: &accountID, Page: httputil.PageRequest{All: true}})
-	if err != nil {
-		return nil, err
-	}
-	return page.Items, nil
-}
-
-// ListAllLedgerTransactions returns every transaction of the user, including
-// those of an account that no longer exists, in key order.
-func (s *Store) ListAllLedgerTransactions(_ context.Context, userID string) ([]LedgerTransaction, error) {
-	var txns []LedgerTransaction
-	err := s.e.View(func(txn *badger.Txn) error {
-		var err error
-		txns, err = collectLedgerTransactions(txn, userID)
-		return err
-	})
-	return txns, err
-}
-
-// ListLedgerTransactionsFiltered returns the requested page of the matching
-// transactions; its total counts all of them.
-func (s *Store) ListLedgerTransactionsFiltered(_ context.Context, userID string, options LedgerTransactionListOptions) (httputil.Page[LedgerTransaction], error) {
-	var filtered []LedgerTransaction
-	err := s.e.View(func(txn *badger.Txn) error {
-		var err error
-		filtered, err = filterLedgerTransactions(txn, userID, options)
-		return err
-	})
-	if err != nil {
-		return httputil.Page[LedgerTransaction]{}, err
-	}
-	return httputil.PageOf(filtered, options.Page), nil
-}
-
-// filterLedgerTransactions returns the matching transactions in list order
-// (newest booking date first); Page is not looked at.
-func filterLedgerTransactions(txn *badger.Txn, userID string, options LedgerTransactionListOptions) ([]LedgerTransaction, error) {
-	all, err := collectLedgerTransactions(txn, userID)
-	if err != nil {
-		return nil, err
-	}
-	accountSet := make(map[uuid.UUID]struct{}, len(options.AccountIDs))
-	for _, id := range options.AccountIDs {
-		accountSet[id] = struct{}{}
-	}
-	var filtered []LedgerTransaction
-	for _, ledgerTxn := range all {
-		if options.AccountID != nil && ledgerTxn.AccountID != *options.AccountID {
-			continue
-		}
-		if _, ok := accountSet[ledgerTxn.AccountID]; len(accountSet) > 0 && !ok {
-			continue
-		}
-		if options.CategoryID != nil && !hasLedgerCategory(ledgerTxn, *options.CategoryID) {
-			continue
-		}
-		if options.ReviewStatus != "" && ledgerTxn.ReviewStatus != options.ReviewStatus {
-			continue
-		}
-		filtered = append(filtered, ledgerTxn)
-	}
-	sortLedgerTransactions(filtered)
-	return filtered, nil
-}
-
 func (s *Store) GetLedgerTransaction(_ context.Context, userID string, id uuid.UUID) (LedgerTransaction, error) {
 	var ledgerTxn LedgerTransaction
 	err := s.e.View(func(txn *badger.Txn) error {
@@ -198,64 +97,6 @@ func (s *Store) UpdateLedgerTransactionDetails(_ context.Context, userID string,
 		return LedgerTransaction{}, err
 	}
 	return updated, nil
-}
-
-// SearchLedgerTransactions returns the newest matching transactions, at most
-// Limit; truncated reports that more matched. Like the list endpoints it
-// reads all transactions of the user and filters in memory.
-func (s *Store) SearchLedgerTransactions(_ context.Context, userID string, q LedgerTransactionSearch) ([]LedgerTransaction, bool, error) {
-	var matched []LedgerTransaction
-	err := s.e.View(func(txn *badger.Txn) error {
-		all, err := collectLedgerTransactions(txn, userID)
-		if err != nil {
-			return err
-		}
-		sortLedgerTransactions(all)
-		for _, t := range all {
-			if q.AccountID != nil && t.AccountID != *q.AccountID {
-				continue
-			}
-			if q.DateFrom != "" && t.BookingDate < q.DateFrom || q.DateTo != "" && t.BookingDate > q.DateTo {
-				continue
-			}
-			abs := t.AmountMinor
-			if abs < 0 {
-				abs = -abs
-			}
-			if q.MinAbsMinor != nil && abs < *q.MinAbsMinor || q.MaxAbsMinor != nil && abs > *q.MaxAbsMinor {
-				continue
-			}
-			if q.Query != "" && !containsFold(q.Query, t.CounterpartyName, t.Purpose, t.Note) {
-				continue
-			}
-			matched = append(matched, t)
-			if q.Limit > 0 && len(matched) > q.Limit {
-				break
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, false, err
-	}
-	truncated := q.Limit > 0 && len(matched) > q.Limit
-	if truncated {
-		matched = matched[:q.Limit]
-	}
-	if matched == nil {
-		matched = []LedgerTransaction{}
-	}
-	return matched, truncated, nil
-}
-
-func containsFold(needle string, fields ...string) bool {
-	needle = strings.ToLower(needle)
-	for _, f := range fields {
-		if strings.Contains(strings.ToLower(f), needle) {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *Store) ReviewLedgerTransaction(_ context.Context, userID string, id uuid.UUID, input LedgerTransactionReviewInput) (LedgerReviewResult, error) {

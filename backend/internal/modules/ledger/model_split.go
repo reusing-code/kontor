@@ -3,6 +3,7 @@ package ledger
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -82,16 +83,17 @@ func ledgerSplitRemainder(t LedgerTransaction) int64 {
 	return rest
 }
 
-func hasLedgerCategory(t LedgerTransaction, id uuid.UUID) bool {
-	if t.CategoryID != nil && *t.CategoryID == id {
-		return true
-	}
-	for _, part := range t.Splits {
-		if part.CategoryID != nil && *part.CategoryID == id {
-			return true
+// hasLedgerCategoryIn reports whether the transaction or one of its parts is
+// booked to one of the categories.
+func hasLedgerCategoryIn(t LedgerTransaction, categories map[uuid.UUID]struct{}) bool {
+	in := func(id *uuid.UUID) bool {
+		if id == nil {
+			return false
 		}
+		_, ok := categories[*id]
+		return ok
 	}
-	return false
+	return in(t.CategoryID) || slices.ContainsFunc(t.Splits, func(part LedgerTransactionSplit) bool { return in(part.CategoryID) })
 }
 
 // clearLedgerSplitCategory drops category id from the parts and reports

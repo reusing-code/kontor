@@ -6,6 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/httputil"
@@ -21,17 +26,95 @@ type ledgerTransferLinkResponse struct {
 	PairedTransaction *LedgerTransaction `json:"pairedTransaction,omitempty"`
 }
 
-// ListAllLedgerTransactions pages the transactions of all accounts by offset,
-// newest booking date first; repeated accountId parameters narrow it to those
-// accounts.
+// filterQuery reads optional filter parameters; err names the first invalid
+// one.
+type filterQuery struct {
+	values url.Values
+	err    error
+}
+
+func (q *filterQuery) invalid(name string) {
+	if q.err == nil {
+		q.err = fmt.Errorf("invalid %s", name)
+	}
+}
+
+func (q *filterQuery) oneOf(name string, allowed ...string) string {
+	raw := q.values.Get(name)
+	if raw != "" && !slices.Contains(allowed, raw) {
+		q.invalid(name)
+	}
+	return raw
+}
+
+func (q *filterQuery) date(name string) string {
+	raw := q.values.Get(name)
+	if raw != "" {
+		if _, err := time.Parse(time.DateOnly, raw); err != nil {
+			q.invalid(name)
+		}
+	}
+	return raw
+}
+
+// amount reads an absolute amount in minor units.
+func (q *filterQuery) amount(name string) *int64 {
+	raw := q.values.Get(name)
+	if raw == "" {
+		return nil
+	}
+	amount, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || amount < 0 {
+		q.invalid(name)
+	}
+	return &amount
+}
+
+func (q *filterQuery) id(name string) *uuid.UUID {
+	raw := q.values.Get(name)
+	if raw == "" {
+		return nil
+	}
+	id, err := uuid.Parse(raw)
+	if err != nil {
+		q.invalid(name)
+	}
+	return &id
+}
+
+// transactionListQuery reads the page, the filters and the order both
+// transaction lists take; an error names the invalid parameter.
+func transactionListQuery(values url.Values) (LedgerTransactionListOptions, error) {
+	page, err := httputil.PageQuery(values)
+	if err != nil {
+		return LedgerTransactionListOptions{}, err
+	}
+	q := &filterQuery{values: values}
+	options := LedgerTransactionListOptions{
+		CategoryID:    q.id("categoryId"),
+		Uncategorized: q.oneOf("uncategorized", "true", "false") == "true",
+		ReviewStatus:  q.oneOf("reviewStatus", LedgerTransactionReviewNeedsReview, LedgerTransactionReviewConfirmed),
+		DateFrom:      q.date("dateFrom"),
+		DateTo:        q.date("dateTo"),
+		MinAbsMinor:   q.amount("minAmount"),
+		MaxAbsMinor:   q.amount("maxAmount"),
+		Direction:     q.oneOf("direction", LedgerDirectionIn, LedgerDirectionOut),
+		Query:         strings.TrimSpace(values.Get("q")),
+		Sort:          q.oneOf("sort", LedgerSortDate, LedgerSortDateAsc, LedgerSortAmount, LedgerSortAmountAsc, LedgerSortCounterparty),
+		Page:          page,
+	}
+	return options, q.err
+}
+
+// ListAllLedgerTransactions pages the matching transactions of all accounts;
+// repeated accountId parameters narrow it to those accounts.
 func (h *Handler) ListAllLedgerTransactions(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	pageRequest, err := httputil.PageQuery(query)
+	options, err := transactionListQuery(query)
 	if err != nil {
 		httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
 		return
 	}
-	options := LedgerTransactionListOptions{Page: pageRequest}
 	for _, raw := range query["accountId"] {
 		id, err := uuid.Parse(raw)
 		if err != nil {

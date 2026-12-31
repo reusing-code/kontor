@@ -161,6 +161,31 @@ func (t ledgerCategoryTree) isTopLevel(id uuid.UUID) bool {
 	return ok && top == id
 }
 
+// subtree returns the category and everything below it; empty for an ID that
+// names none.
+func (t ledgerCategoryTree) subtree(id uuid.UUID) map[uuid.UUID]struct{} {
+	set := map[uuid.UUID]struct{}{}
+	if _, ok := t.byID[id]; !ok {
+		return set
+	}
+	children := map[uuid.UUID][]uuid.UUID{}
+	for _, c := range t.byID {
+		if c.ParentID != nil {
+			children[*c.ParentID] = append(children[*c.ParentID], c.ID)
+		}
+	}
+	for open := []uuid.UUID{id}; len(open) > 0; {
+		current := open[len(open)-1]
+		open = open[:len(open)-1]
+		if _, seen := set[current]; seen {
+			continue
+		}
+		set[current] = struct{}{}
+		open = append(open, children[current]...)
+	}
+	return set
+}
+
 func isLedgerTransfer(t LedgerTransaction) bool {
 	return t.SpecialCategory == LedgerSpecialCategoryInternalTransfer || t.TransferPairTransactionID != nil
 }
@@ -536,8 +561,7 @@ func ledgerTopCounterparties(in LedgerAnalysisInput, rng LedgerAnalysisRange) []
 	}
 	groups := map[string]*group{}
 	eachCountedLedgerTransaction(in, rng, nil, func(t LedgerTransaction, _ int) {
-		name := strings.Join(strings.Fields(t.CounterpartyName), " ")
-		key := strings.ToLower(name)
+		name, key := collapseSpaces(t.CounterpartyName), ledgerCounterpartyKey(t.CounterpartyName)
 		g, ok := groups[key]
 		switch {
 		case !ok:

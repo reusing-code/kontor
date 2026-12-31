@@ -82,7 +82,7 @@ The contract, purchase and cost imports take a `multipart/form-data` request wit
 | PUT | `/ledger/accounts/{id}` | Rename a ledger account (`{name, bank}`; IBAN and currency are fixed) |
 | GET | `/ledger/accounts/{id}/delete-summary` | What deleting the account removes (transactions, imports, links, mapped bank accounts) |
 | DELETE | `/ledger/accounts/{id}` | Delete a ledger account with its transactions and imports |
-| GET | `/ledger/accounts/{id}/transactions` | List transactions for an account ([paged](#paging)), with the balance after and before the page |
+| GET | `/ledger/accounts/{id}/transactions` | List transactions for an account ([paged](#paging), [filters](#transaction-filters)), with the balance after and before the page (`pageBalance`, only in the default order) |
 | POST | `/ledger/accounts/{id}/balance` | Set the account balance by hand (`{amountMinor, asOf?}`; JWT only) |
 | DELETE | `/ledger/accounts/{id}/balance/{asOf}` | Delete a balance set by hand (JWT only) |
 | GET | `/ledger/imports` | List ledger import batches |
@@ -106,7 +106,7 @@ The contract, purchase and cost imports take a `multipart/form-data` request wit
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/ledger/transactions` | List the transactions of all accounts, newest first ([paged](#paging); repeatable `accountId` to narrow to some accounts) |
+| GET | `/ledger/transactions` | List the transactions of all accounts, newest first ([paged](#paging), [filters](#transaction-filters); repeatable `accountId` to narrow to some accounts) |
 | GET | `/ledger/review-queue` | Review queue for ledger transactions ([paged](#paging), newest first) |
 | GET | `/ledger/transactions/{id}` | Get ledger transaction details |
 | PUT | `/ledger/transactions/{id}` | Update note, links, and cross references |
@@ -124,6 +124,23 @@ The contract, purchase and cost imports take a `multipart/form-data` request wit
 | GET/PUT/DELETE | `/ledger/categories/{id}` | Ledger category CRUD |
 
 Internal transfers are protected from accidental category assignment. To recategorize a linked transfer as a normal transaction, unlink it first. After every import Kontor links clear-cut transfers between your accounts by itself: two unreviewed transactions with opposite amounts on two of your accounts within three days that have no other possible match, and where one names the other account's IBAN or both show the same counterparty name. Reviewed transactions are left alone.
+
+### Transaction filters
+
+`GET /ledger/transactions` and `GET /ledger/accounts/{id}/transactions` take the same optional parameters. All given filters must match, and `total` counts the matches.
+
+| Parameter | Meaning |
+|-----------|---------|
+| `categoryId` | Transactions of this category or one of its subcategories, also when only a split part is booked there. An unknown category matches nothing |
+| `uncategorized` | `true`: transactions without a category, not counting internal transfers |
+| `reviewStatus` | `needsReview` or `confirmed` |
+| `dateFrom`, `dateTo` | Booking date range (`YYYY-MM-DD`, both inclusive) |
+| `minAmount`, `maxAmount` | Range of the absolute amount in minor units (cents), both inclusive |
+| `direction` | `in` (positive amounts) or `out` (negative amounts) |
+| `q` | Text in counterparty, purpose or note, ignoring case |
+| `sort` | `date` (default, newest first), `date_asc`, `amount` (largest absolute amount first), `amount_asc` or `counterparty` (no name last). Ties are ordered newest first |
+
+An invalid value is a 400 that names the parameter. With a filter, `pageBalance` still gives the real account balance after the first and before the last listed transaction; with another `sort` than `date` it is left out.
 
 ## Ledger analysis
 
