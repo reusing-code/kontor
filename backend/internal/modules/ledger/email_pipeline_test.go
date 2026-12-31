@@ -753,7 +753,7 @@ func TestScan_OnlyOneScanPerAccountAtATime(t *testing.T) {
 	if _, ok := p.svc.beginScan(other.ID, EmailScanTriggerUpload); !ok {
 		t.Error("another account is blocked")
 	}
-	if got := p.svc.ScanStatus(p.account.ID); got.State != EmailScanStateRunning || got.Trigger != EmailScanTriggerUpload {
+	if got := scanStatus(t, p.svc, p.account.ID); got.State != EmailScanStateRunning || got.Trigger != EmailScanTriggerUpload {
 		t.Errorf("status during the scan = %+v", got)
 	}
 
@@ -761,7 +761,7 @@ func TestScan_OnlyOneScanPerAccountAtATime(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatalf("first scan: %v", err)
 	}
-	if got := p.svc.ScanStatus(p.account.ID); got.State != EmailScanStateDone || got.OrdersNew != 1 {
+	if got := scanStatus(t, p.svc, p.account.ID); got.State != EmailScanStateDone || got.OrdersNew != 1 {
 		t.Errorf("status after the scan = %+v", got)
 	}
 	if _, ok := p.svc.beginScan(p.account.ID, EmailScanTriggerUpload); !ok {

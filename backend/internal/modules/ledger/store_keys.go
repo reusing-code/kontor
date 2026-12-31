@@ -76,6 +76,11 @@ func ledEmailAccPrefix(userID string) []byte {
 	return []byte(fmt.Sprintf("u/%s/mod/ledger/emailacc/", userID))
 }
 
+// ledEmailScanKey holds the last finished scan of an email account.
+func ledEmailScanKey(userID string, accountID uuid.UUID) []byte {
+	return []byte(fmt.Sprintf("u/%s/mod/ledger/escan/%s", userID, accountID))
+}
+
 func ledEmailOrderKey(userID string, id uuid.UUID) []byte {
 	return []byte(fmt.Sprintf("u/%s/mod/ledger/eord/%s", userID, id))
 }

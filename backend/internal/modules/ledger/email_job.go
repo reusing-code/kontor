@@ -23,14 +23,16 @@ const (
 	EmailScanTriggerUpload    = "upload"
 
 	scanTimeLimitWarning = "scan stopped at the time limit"
+	scanInterruptedText  = "interrupted"
 )
 
 // emailScanResumeDelay is how long after a partial scan (time limit, repeated
 // LLM failures) the scheduler continues it. A variable so tests can shorten it.
 var emailScanResumeDelay = 5 * time.Minute
 
-// LedgerEmailScanStatus is the scan of an account as kept in memory: the
-// running one, or the last finished one since the server started.
+// LedgerEmailScanStatus is the running or last finished scan of an account.
+// The last finished one is stored (escan/{accountId}), a running one is kept
+// in memory only.
 type LedgerEmailScanStatus struct {
 	State         string     `json:"state"`
 	Trigger       string     `json:"trigger,omitempty"`
@@ -67,15 +69,25 @@ func (s *EmailService) SetBackground(ctx context.Context, wg *sync.WaitGroup) {
 	s.baseCtx, s.wg = ctx, wg
 }
 
-// ScanStatus returns the running or last finished scan of an account.
-func (s *EmailService) ScanStatus(id uuid.UUID) LedgerEmailScanStatus {
+// ScanStatus returns the running or last finished scan of an account; after
+// a restart that is the stored one.
+func (s *EmailService) ScanStatus(ctx context.Context, userID string, id uuid.UUID) (LedgerEmailScanStatus, error) {
 	s.scanMu.Lock()
-	defer s.scanMu.Unlock()
-	if st, ok := s.scans[id]; ok {
+	st, ok := s.scans[id]
+	s.scanMu.Unlock()
+	if ok {
 		st.Warnings = slices.Clone(st.Warnings)
-		return st
+		return st, nil
 	}
-	return LedgerEmailScanStatus{State: EmailScanStateIdle, Warnings: []string{}}
+	st, found, err := s.store.GetLedgerEmailScanStatus(ctx, userID, id)
+	if err != nil {
+		return LedgerEmailScanStatus{}, err
+	}
+	if !found {
+		return LedgerEmailScanStatus{State: EmailScanStateIdle, Warnings: []string{}}, nil
+	}
+	st.Resumes = st.Resumes && s.autoResume
+	return st, nil
 }
 
 // beginScan takes the account's scan slot. One scan per account at a time, so
@@ -104,12 +116,22 @@ func (s *EmailService) publishScan(id uuid.UUID, result *LedgerEmailScanResult) 
 	s.scans[id] = st
 }
 
-// endScan records the outcome and frees the account's scan slot.
-func (s *EmailService) endScan(ctx context.Context, id uuid.UUID, result LedgerEmailScanResult, err error) {
-	timedOut := scanTimedOut(ctx, err)
+// endScan stores the outcome and frees the account's scan slot.
+func (s *EmailService) endScan(ctx context.Context, userID string, accountID uuid.UUID, result LedgerEmailScanResult, err error) {
+	s.scanMu.Lock()
+	st := s.scans[accountID]
+	s.scanMu.Unlock()
+	s.finishStatus(ctx, &st, result, err)
+	if err := s.store.FinishLedgerEmailScan(ctx, userID, accountID, st); err != nil {
+		s.logger.Error("storing email scan status", "userID", userID, "accountID", accountID, "error", err)
+	}
 	s.scanMu.Lock()
 	defer s.scanMu.Unlock()
-	st := s.scans[id]
+	s.scans[accountID] = st
+}
+
+func (s *EmailService) finishStatus(ctx context.Context, st *LedgerEmailScanStatus, result LedgerEmailScanResult, err error) {
+	timedOut := scanTimedOut(ctx, err)
 	now := time.Now().UTC()
 	st.FinishedAt = &now
 	st.setCounts(result)
@@ -119,6 +141,9 @@ func (s *EmailService) endScan(ctx context.Context, id uuid.UUID, result LedgerE
 		if !slices.Contains(st.Warnings, scanTimeLimitWarning) {
 			st.Warnings = append(st.Warnings, scanTimeLimitWarning)
 		}
+	case scanInterrupted(ctx, err):
+		st.State = EmailScanStateFailed
+		st.Error = scanInterruptedText
 	case err != nil:
 		st.State = EmailScanStateFailed
 		st.Error = scanErrorText(err)
@@ -128,12 +153,16 @@ func (s *EmailService) endScan(ctx context.Context, id uuid.UUID, result LedgerE
 		st.State = EmailScanStateDone
 	}
 	st.Resumes = s.autoResume && st.Trigger != EmailScanTriggerUpload && scanResumesSoon(result, err, timedOut)
-	s.scans[id] = st
 }
 
 // scanTimedOut reports whether the scan ended at its own time limit.
 func scanTimedOut(ctx context.Context, err error) bool {
 	return err != nil && errors.Is(err, context.DeadlineExceeded) && ctx.Err() != nil
+}
+
+// scanInterrupted reports whether the shutdown of the server cut the scan.
+func scanInterrupted(ctx context.Context, err error) bool {
+	return err != nil && errors.Is(ctx.Err(), context.Canceled)
 }
 
 // scanResumesSoon reports whether a scan stopped with work left that a prompt
@@ -155,7 +184,7 @@ func scanErrorText(err error) string {
 	case errors.Is(err, ErrEmailLLMDisabled), errors.Is(err, ErrEmailFolderMissing):
 		return err.Error()
 	case errors.Is(err, context.Canceled):
-		return "scan interrupted"
+		return scanInterruptedText
 	case errors.Is(err, context.DeadlineExceeded):
 		return "scan timed out"
 	default:
@@ -202,7 +231,7 @@ func (s *EmailService) runScan(ctx context.Context, userID string, account Ledge
 	if record != nil {
 		record(result, err)
 	}
-	s.endScan(ctx, account.ID, result, err)
+	s.endScan(ctx, userID, account.ID, result, err)
 	return result, err
 }
 
@@ -220,7 +249,7 @@ func (s *EmailService) recordManualScan(ctx context.Context, userID string, acco
 		result.Partial = true
 		state.Status = manualScanStatus(account.Folder, false, result)
 		s.logger.Info("manual mailbox scan timed out", attrs...)
-	case err != nil && errors.Is(ctx.Err(), context.Canceled):
+	case scanInterrupted(ctx, err):
 		s.logger.Debug("manual mailbox scan interrupted by shutdown", attrs...)
 		return
 	case err != nil:

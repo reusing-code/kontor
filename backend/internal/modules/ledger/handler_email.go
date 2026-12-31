@@ -398,11 +398,17 @@ func (h *Handler) GetLedgerEmailScanStatus(w http.ResponseWriter, r *http.Reques
 		httputil.Error(h.logger, w, http.StatusBadRequest, "invalid emailAccountId")
 		return
 	}
-	if _, err := h.store.GetLedgerEmailAccount(r.Context(), middleware.GetUserID(r.Context()), id); err != nil {
+	userID := middleware.GetUserID(r.Context())
+	if _, err := h.store.GetLedgerEmailAccount(r.Context(), userID, id); err != nil {
 		h.storeError(w, err)
 		return
 	}
-	httputil.WriteJSON(h.logger, w, http.StatusOK, h.ledgerEmail.ScanStatus(id))
+	status, err := h.ledgerEmail.ScanStatus(r.Context(), userID, id)
+	if err != nil {
+		h.storeError(w, err)
+		return
+	}
+	httputil.WriteJSON(h.logger, w, http.StatusOK, status)
 }
 
 // ScanLedgerEmailAccount starts an IMAP scan as a background job (202 with

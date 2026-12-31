@@ -132,7 +132,7 @@ func (s *EmailService) ScanUploadedMessages(ctx context.Context, userID string, 
 		return result, ErrEmailScanRunning
 	}
 	err := s.processUploads(ctx, userID, account, files, &result)
-	s.endScan(ctx, account.ID, result, err)
+	s.endScan(ctx, userID, account.ID, result, err)
 	return result, err
 }
 

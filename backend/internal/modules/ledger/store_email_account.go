@@ -166,6 +166,36 @@ func (s *Store) setLedgerEmailAccountScanState(userID string, id uuid.UUID, stat
 	})
 }
 
+// GetLedgerEmailScanStatus returns the last finished scan of an account;
+// false when none was stored.
+func (s *Store) GetLedgerEmailScanStatus(_ context.Context, userID string, accountID uuid.UUID) (LedgerEmailScanStatus, bool, error) {
+	var status LedgerEmailScanStatus
+	err := s.e.View(func(txn *badger.Txn) error {
+		return storage.GetJSON(txn, ledEmailScanKey(userID, accountID), &status)
+	})
+	if errors.Is(err, storage.ErrNotFound) {
+		return LedgerEmailScanStatus{}, false, nil
+	}
+	return status, err == nil, err
+}
+
+// FinishLedgerEmailScan stores the status of a finished scan; an account
+// deleted while the scan ran gets none.
+func (s *Store) FinishLedgerEmailScan(ctx context.Context, userID string, accountID uuid.UUID, status LedgerEmailScanStatus) error {
+	return retryConflicts(ctx, func() error {
+		return s.e.Update(func(txn *badger.Txn) error {
+			_, err := loadLedgerEmailAccount(txn, userID, accountID)
+			if errors.Is(err, storage.ErrNotFound) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			return storage.SetJSON(txn, ledEmailScanKey(userID, accountID), status)
+		})
+	})
+}
+
 func (s *Store) DeleteLedgerEmailAccount(_ context.Context, userID string, id uuid.UUID) error {
 	return s.e.Update(func(txn *badger.Txn) error {
 		account, err := loadLedgerEmailAccount(txn, userID, id)
@@ -196,6 +226,9 @@ func (s *Store) DeleteLedgerEmailAccount(_ context.Context, userID string, id uu
 			return err
 		}
 		if err := deleteLedgerEmailDraftData(txn, userID, id); err != nil {
+			return err
+		}
+		if err := deleteIfPresent(txn, ledEmailScanKey(userID, id)); err != nil {
 			return err
 		}
 		return txn.Delete(ledEmailAccKey(userID, id))

@@ -254,7 +254,7 @@ func TestScanAccount_RepeatedLLMFailuresResumeSoon(t *testing.T) {
 	if !accountDue(got, time.Now().UTC().Add(emailScanResumeDelay), x.scheduler.interval) {
 		t.Error("account is not due after the resume delay")
 	}
-	if st := x.scheduler.service.ScanStatus(x.account.ID); st.State != EmailScanStatePartial || !st.Resumes || st.Skipped != maxConsecutiveLLMFailures {
+	if st := scanStatus(t, x.scheduler.service, x.account.ID); st.State != EmailScanStatePartial || !st.Resumes || st.Skipped != maxConsecutiveLLMFailures {
 		t.Errorf("status = %+v", st)
 	}
 }
