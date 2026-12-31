@@ -77,9 +77,43 @@ type LedgerEmailAccount struct {
 	LastScanStatusMessage string     `json:"lastScanStatusMessage,omitempty"`
 	// ScanResumePending marks a partial scan that the scheduler continues
 	// after emailScanResumeDelay instead of the full interval.
-	ScanResumePending bool      `json:"scanResumePending,omitempty"`
-	CreatedAt         time.Time `json:"createdAt"`
-	UpdatedAt         time.Time `json:"updatedAt"`
+	ScanResumePending bool `json:"scanResumePending,omitempty"`
+	// ScanCursor is where the next scan continues while a listing of more
+	// than maxFetchedMessages is worked off; internal to the scans.
+	ScanCursor *emailScanCursor `json:"-"`
+	CreatedAt  time.Time        `json:"createdAt"`
+	UpdatedAt  time.Time        `json:"updatedAt"`
+}
+
+// emailScanCursor is the last message of the pages already listed. UIDs are
+// ordered per folder, but only mean something together with the UIDVALIDITY.
+type emailScanCursor struct {
+	UIDValidity uint32 `json:"uidValidity"`
+	UID         uint32 `json:"uid"`
+	// Skipped: one of those pages left a message to retry, so the end of the
+	// listing must not move the lookback anchor past it.
+	Skipped bool `json:"skipped,omitempty"`
+}
+
+// needsRescan reports whether a scan state gained with a says nothing about
+// b: another folder or mailbox, or an earlier start of the lookback. The
+// security mode only changes how the server is reached.
+func (a LedgerEmailAccount) needsRescan(b LedgerEmailAccount) bool {
+	return a.IMAPHost != b.IMAPHost || a.IMAPPort != b.IMAPPort || a.Username != b.Username || a.Folder != b.Folder ||
+		b.ScanSince < a.ScanSince
+}
+
+// makeDue lets the next scheduler tick scan the account.
+func (a *LedgerEmailAccount) makeDue() {
+	a.LastScanAttemptAt = nil
+	a.ScanResumePending = false
+}
+
+// resetScanAnchor starts the lookback over at ScanSince.
+func (a *LedgerEmailAccount) resetScanAnchor() {
+	a.LastScanAt = nil
+	a.ScanCursor = nil
+	a.makeDue()
 }
 
 // storableLedgerEmailAccount includes EncryptedPassword for persistence
@@ -100,8 +134,10 @@ type storableLedgerEmailAccount struct {
 	LastScanAttemptAt     *time.Time    `json:"lastScanAttemptAt,omitempty"`
 	LastScanStatusMessage string        `json:"lastScanStatusMessage,omitempty"`
 	ScanResumePending     bool          `json:"scanResumePending,omitempty"`
-	CreatedAt             time.Time     `json:"createdAt"`
-	UpdatedAt             time.Time     `json:"updatedAt"`
+
+	ScanCursor *emailScanCursor `json:"scanCursor,omitempty"`
+	CreatedAt  time.Time        `json:"createdAt"`
+	UpdatedAt  time.Time        `json:"updatedAt"`
 }
 
 // storedLedgerEmailAccount reads a stored account: records written before
@@ -137,6 +173,11 @@ type LedgerEmailScanState struct {
 	AttemptedAt *time.Time
 	CompletedAt *time.Time
 	Resume      bool
+	// Scanned is the account as the mailbox scan started with it, nil when
+	// no mailbox was scanned. When the account needs a rescan by now, only
+	// Status is stored. Cursor replaces the account's cursor (nil clears it).
+	Scanned *LedgerEmailAccount
+	Cursor  *emailScanCursor
 }
 
 type LedgerEmailAccountInput struct {
@@ -373,12 +414,35 @@ type LedgerEmailScanResult struct {
 	// Skipped counts messages that were left unprocessed for a reason that is
 	// worth retrying (transient LLM or IMAP failure).
 	Skipped int `json:"skipped,omitempty"`
+	// More: the folder has more matching messages than one scan lists; the
+	// next scan continues at cursor.
+	More bool `json:"more,omitempty"`
+	// skippedEarlier: this scan listed the last page, but an earlier page
+	// left a message to retry.
+	skippedEarlier bool
+	// cursor is where the next scan continues.
+	cursor *emailScanCursor
 }
 
-// Complete reports whether every message of the scan was dealt with, so the
-// next scan may start after it.
+// Complete reports whether every matching message was dealt with, by this
+// scan and the earlier pages of its listing, so the next scan may start
+// after it.
 func (r LedgerEmailScanResult) Complete() bool {
-	return !r.Partial && r.Skipped == 0
+	return !r.Partial && r.Skipped == 0 && !r.More && !r.skippedEarlier
+}
+
+// finishPage moves the cursor past a page whose messages were all handled or
+// counted as skipped. After the last page the round is over: the cursor is
+// cleared, and with a skipped message the next round lists it again.
+func (r *LedgerEmailScanResult) finishPage(uidValidity uint32, page []uint32, more bool) {
+	skipped := r.cursor != nil && r.cursor.Skipped
+	if !more {
+		r.skippedEarlier = skipped
+		r.cursor = nil
+		return
+	}
+	r.More = true
+	r.cursor = &emailScanCursor{UIDValidity: uidValidity, UID: page[len(page)-1], Skipped: skipped || r.Skipped > 0}
 }
 
 const maxEmailFolderRunes = 255

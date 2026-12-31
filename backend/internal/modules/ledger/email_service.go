@@ -132,7 +132,7 @@ func (s *EmailService) ScanUploadedMessages(ctx context.Context, userID string, 
 		return result, ErrEmailScanRunning
 	}
 	err := s.processUploads(ctx, userID, account, files, &result)
-	s.endScan(ctx, userID, account.ID, result, err)
+	s.endScan(ctx, userID, account, result, err)
 	return result, err
 }
 
@@ -182,6 +182,7 @@ func (s *EmailService) scanMailbox(ctx context.Context, userID string, account L
 
 func (s *EmailService) scanFolder(ctx context.Context, userID string, account LedgerEmailAccount, password string) (LedgerEmailScanResult, error) {
 	result := newScanResult()
+	result.cursor = account.ScanCursor
 	client, err := openMailbox(account, password, account.Folder, s.tlsConfig)
 	if err != nil {
 		return result, err
@@ -203,7 +204,21 @@ func (s *EmailService) scanFolder(ctx context.Context, userID string, account Le
 	return result, err
 }
 
-// scanSelected scans the selected order folder of the account.
+// nextPage returns the oldest maxFetchedMessages UIDs after the cursor,
+// ascending, and whether more follow.
+func nextPage(uids []uint32, cursor *emailScanCursor) (page []uint32, more bool) {
+	page = slices.Sorted(slices.Values(uids))
+	if cursor != nil {
+		page = slices.DeleteFunc(page, func(uid uint32) bool { return uid <= cursor.UID })
+	}
+	if len(page) > maxFetchedMessages {
+		return page[:maxFetchedMessages], true
+	}
+	return page, false
+}
+
+// scanSelected scans the next page of matching messages in the selected
+// folder of the account.
 func (s *EmailService) scanSelected(ctx context.Context, client *imapClient, userID string, account LedgerEmailAccount, result *LedgerEmailScanResult) error {
 	searchSince := account.ScanSince
 	if account.LastScanAt != nil {
@@ -212,18 +227,15 @@ func (s *EmailService) scanSelected(ctx context.Context, client *imapClient, use
 			searchSince = lastScan
 		}
 	}
+	if result.cursor != nil && result.cursor.UIDValidity != client.UIDValidity() {
+		result.cursor = nil
+	}
 	uids, err := client.SearchSince(searchSince)
 	if err != nil {
 		return imapError(err)
 	}
-	if len(uids) == 0 {
-		return nil
-	}
-	if len(uids) > maxFetchedMessages {
-		result.Warnings = append(result.Warnings, fmt.Sprintf("scan limited to the newest %d matching messages in the selected folder", maxFetchedMessages))
-		uids = uids[len(uids)-maxFetchedMessages:]
-	}
-	msgs, err := listMessages(ctx, client, uids, headerListing{
+	page, more := nextPage(uids, result.cursor)
+	msgs, err := listMessages(ctx, client, page, headerListing{
 		ignored: func(uidKey string) (bool, error) {
 			return s.store.HasLedgerEmailSeen(ctx, userID, account.ID, uidKey)
 		},
@@ -242,7 +254,11 @@ func (s *EmailService) scanSelected(ctx context.Context, client *imapClient, use
 		}
 		return err
 	}
-	return s.processMessages(ctx, userID, account, msgs, result)
+	if err := s.processMessages(ctx, userID, account, msgs, result); err != nil || result.Partial {
+		return err
+	}
+	result.finishPage(client.UIDValidity(), page, more)
+	return nil
 }
 
 // accountPassword decrypts the stored IMAP password of the account;
@@ -296,7 +312,7 @@ func listMessages(ctx context.Context, client *imapClient, uids []uint32, h head
 		}
 		uid := uids[i]
 		label := fmt.Sprintf("uid %d", uid)
-		uidKey := fmt.Sprintf("uid:%d", uid)
+		uidKey := fmt.Sprintf("%s%d", emailUIDKeyPrefix, uid)
 		ignored, err := h.ignored(uidKey)
 		if err != nil {
 			return nil, err

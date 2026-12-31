@@ -84,7 +84,9 @@ func (s *Store) UpdateLedgerEmailAccount(_ context.Context, userID string, accou
 }
 
 // ModifyLedgerEmailAccount applies fn to the stored account in one
-// transaction, so concurrent scan-state writes are not lost.
+// transaction, so concurrent scan-state writes are not lost. When the
+// account needs a rescan afterwards, the markers and counters keyed by UID go:
+// in another folder the same UIDs are other messages.
 func (s *Store) ModifyLedgerEmailAccount(ctx context.Context, userID string, id uuid.UUID, fn func(*LedgerEmailAccount)) (LedgerEmailAccount, error) {
 	var updated LedgerEmailAccount
 	err := retryConflicts(ctx, func() error {
@@ -93,8 +95,14 @@ func (s *Store) ModifyLedgerEmailAccount(ctx context.Context, userID string, id 
 			if err != nil {
 				return err
 			}
+			before := account
 			fn(&account)
 			updated = account
+			if before.needsRescan(account) {
+				if err := deleteLedgerEmailUIDMarkers(txn, userID, id); err != nil {
+					return err
+				}
+			}
 			return storeLedgerEmailAccount(txn, userID, account)
 		})
 	})
@@ -139,7 +147,10 @@ func (s *Store) incrementCounter(ctx context.Context, k []byte) (int, error) {
 }
 
 // SetLedgerEmailAccountScanState records a scan outcome without touching any
-// other account field, so edits made while the scan ran are not reverted.
+// other account field, so edits made while the scan ran are not reverted. A
+// scan that outlived an edit after which the account needs a rescan only
+// leaves its status: its anchor and cursor belong to the settings of before,
+// and the account stays due.
 func (s *Store) SetLedgerEmailAccountScanState(ctx context.Context, userID string, id uuid.UUID, state LedgerEmailScanState) error {
 	return retryConflicts(ctx, func() error { return s.setLedgerEmailAccountScanState(userID, id, state) })
 }
@@ -149,6 +160,13 @@ func (s *Store) setLedgerEmailAccountScanState(userID string, id uuid.UUID, stat
 		account, err := loadLedgerEmailAccount(txn, userID, id)
 		if err != nil {
 			return err
+		}
+		if state.Scanned != nil {
+			if state.Scanned.needsRescan(account) {
+				state = LedgerEmailScanState{Status: state.Status}
+			} else {
+				account.ScanCursor = state.Cursor
+			}
 		}
 		if account.LastScanStatusMessage == state.Status && state.AttemptedAt == nil && state.CompletedAt == nil {
 			return nil
@@ -179,19 +197,26 @@ func (s *Store) GetLedgerEmailScanStatus(_ context.Context, userID string, accou
 	return status, err == nil, err
 }
 
-// FinishLedgerEmailScan stores the status of a finished scan; an account
-// deleted while the scan ran gets none.
-func (s *Store) FinishLedgerEmailScan(ctx context.Context, userID string, accountID uuid.UUID, status LedgerEmailScanStatus) error {
+// FinishLedgerEmailScan stores the status of a finished scan; a deleted
+// account gets none. scanned is the account the scan started with: when the
+// account needs a rescan by now, the UID markers the scan wrote after the edit
+// are dropped as well.
+func (s *Store) FinishLedgerEmailScan(ctx context.Context, userID string, scanned LedgerEmailAccount, status LedgerEmailScanStatus) error {
 	return retryConflicts(ctx, func() error {
 		return s.e.Update(func(txn *badger.Txn) error {
-			_, err := loadLedgerEmailAccount(txn, userID, accountID)
+			account, err := loadLedgerEmailAccount(txn, userID, scanned.ID)
 			if errors.Is(err, storage.ErrNotFound) {
 				return nil
 			}
 			if err != nil {
 				return err
 			}
-			return storage.SetJSON(txn, ledEmailScanKey(userID, accountID), status)
+			if scanned.needsRescan(account) {
+				if err := deleteLedgerEmailUIDMarkers(txn, userID, scanned.ID); err != nil {
+					return err
+				}
+			}
+			return storage.SetJSON(txn, ledEmailScanKey(userID, scanned.ID), status)
 		})
 	})
 }
@@ -236,27 +261,31 @@ func (s *Store) DeleteLedgerEmailAccount(_ context.Context, userID string, id uu
 }
 
 func deleteLedgerEmailSeen(txn *badger.Txn, userID string, accountID uuid.UUID) error {
-	var keys [][]byte
-	prefixes := [][]byte{
+	for _, prefix := range [][]byte{
 		idxLedEmailSeenPrefix(userID, accountID),
 		idxLedEmailRejectPrefix(userID, accountID),
 		idxLedEmailExtractFailPrefix(userID, accountID),
 		idxLedEmailPendingPrefix(userID, accountID),
 		idxLedEmailRoutePrefix(userID, accountID),
-	}
-	for _, prefix := range prefixes {
-		it := txn.NewIterator(badger.IteratorOptions{Prefix: prefix})
-		for it.Rewind(); it.Valid(); it.Next() {
-			keys = append(keys, it.Item().KeyCopy(nil))
-		}
-		it.Close()
-	}
-	for _, key := range keys {
-		if err := txn.Delete(key); err != nil {
+	} {
+		if err := deleteKeysWithPrefix(txn, prefix, nil); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// emailUIDKeyPrefix starts the key of a message whose headers could not be
+// read, so that only its UID identifies it.
+const emailUIDKeyPrefix = "uid:"
+
+// deleteLedgerEmailUIDMarkers drops what is known about messages by UID
+// only. Everything keyed by the dedup key stays valid in any folder.
+func deleteLedgerEmailUIDMarkers(txn *badger.Txn, userID string, accountID uuid.UUID) error {
+	if err := deleteKeysWithPrefix(txn, idxLedEmailSeenKey(userID, accountID, emailUIDKeyPrefix), nil); err != nil {
+		return err
+	}
+	return deleteKeysWithPrefix(txn, idxLedEmailRejectKey(userID, accountID, emailUIDKeyPrefix), nil)
 }
 
 // HasLedgerEmailSeen reports whether a message of the account was processed

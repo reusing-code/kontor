@@ -27,7 +27,8 @@ const (
 )
 
 // emailScanResumeDelay is how long after a partial scan (time limit, repeated
-// LLM failures) the scheduler continues it. A variable so tests can shorten it.
+// LLM failures, more messages than one scan lists) the scheduler continues it.
+// A variable so tests can shorten it.
 var emailScanResumeDelay = 5 * time.Minute
 
 // LedgerEmailScanStatus is the running or last finished scan of an account.
@@ -46,6 +47,8 @@ type LedgerEmailScanStatus struct {
 	Skipped       int        `json:"skipped"`
 	Warnings      []string   `json:"warnings"`
 	Error         string     `json:"error,omitempty"`
+	// More: the folder has more messages, which the next scan lists.
+	More bool `json:"more,omitempty"`
 	// Resumes is set when the scheduler continues a partial scan shortly.
 	Resumes bool `json:"resumes,omitempty"`
 }
@@ -57,6 +60,7 @@ func (st *LedgerEmailScanStatus) setCounts(result LedgerEmailScanResult) {
 	st.DraftsCreated = result.DraftsCreated
 	st.RoutedOut = result.RoutedOut
 	st.Skipped = result.Skipped
+	st.More = result.More
 	st.Warnings = append([]string{}, result.Warnings...)
 }
 
@@ -116,18 +120,19 @@ func (s *EmailService) publishScan(id uuid.UUID, result *LedgerEmailScanResult) 
 	s.scans[id] = st
 }
 
-// endScan stores the outcome and frees the account's scan slot.
-func (s *EmailService) endScan(ctx context.Context, userID string, accountID uuid.UUID, result LedgerEmailScanResult, err error) {
+// endScan stores the outcome and frees the account's scan slot. account is
+// the one the scan started with.
+func (s *EmailService) endScan(ctx context.Context, userID string, account LedgerEmailAccount, result LedgerEmailScanResult, err error) {
 	s.scanMu.Lock()
-	st := s.scans[accountID]
+	st := s.scans[account.ID]
 	s.scanMu.Unlock()
 	s.finishStatus(ctx, &st, result, err)
-	if err := s.store.FinishLedgerEmailScan(ctx, userID, accountID, st); err != nil {
-		s.logger.Error("storing email scan status", "userID", userID, "accountID", accountID, "error", err)
+	if err := s.store.FinishLedgerEmailScan(ctx, userID, account, st); err != nil {
+		s.logger.Error("storing email scan status", "userID", userID, "accountID", account.ID, "error", err)
 	}
 	s.scanMu.Lock()
 	defer s.scanMu.Unlock()
-	s.scans[accountID] = st
+	s.scans[account.ID] = st
 }
 
 func (s *EmailService) finishStatus(ctx context.Context, st *LedgerEmailScanStatus, result LedgerEmailScanResult, err error) {
@@ -166,9 +171,10 @@ func scanInterrupted(ctx context.Context, err error) bool {
 }
 
 // scanResumesSoon reports whether a scan stopped with work left that a prompt
-// rerun can pick up: at the time limit or after repeated LLM failures.
+// rerun can pick up: at the time limit, after repeated LLM failures or with
+// more messages to list.
 func scanResumesSoon(result LedgerEmailScanResult, err error, timedOut bool) bool {
-	return timedOut || (err == nil && result.Partial)
+	return timedOut || (err == nil && (result.Partial || result.More))
 }
 
 // imapFailureText replaces an IMAP error for the user: the error carries
@@ -231,7 +237,7 @@ func (s *EmailService) runScan(ctx context.Context, userID string, account Ledge
 	if record != nil {
 		record(result, err)
 	}
-	s.endScan(ctx, userID, account.ID, result, err)
+	s.endScan(ctx, userID, account, result, err)
 	return result, err
 }
 
@@ -243,7 +249,7 @@ func (s *EmailService) recordManualScan(ctx context.Context, userID string, acco
 		"draftsCreated", result.DraftsCreated, "routedOut", result.RoutedOut,
 	}
 	now := time.Now().UTC()
-	state := LedgerEmailScanState{AttemptedAt: &now, Resume: scanResumesSoon(result, err, timedOut)}
+	state := LedgerEmailScanState{AttemptedAt: &now, Resume: scanResumesSoon(result, err, timedOut), Scanned: &account, Cursor: result.cursor}
 	switch {
 	case timedOut:
 		result.Partial = true
@@ -272,7 +278,10 @@ func manualScanStatus(folder string, isUpload bool, result LedgerEmailScanResult
 	if !isUpload {
 		status = fmt.Sprintf("Scanned folder %q via IMAP", folder)
 	}
-	if !result.Complete() {
+	switch {
+	case result.More:
+		status += fmt.Sprintf(" (more messages follow, %d warnings)", len(result.Warnings))
+	case !result.Complete():
 		status += fmt.Sprintf(" (incomplete, %d warnings)", len(result.Warnings))
 	}
 	return status

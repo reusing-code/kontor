@@ -10,6 +10,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/core"
+	"github.com/reusing-code/kontor/backend/internal/storage"
 )
 
 // emailScanTimeout bounds one account scan, scheduled or manual. A variable so
@@ -101,12 +102,20 @@ func (s *EmailScanScheduler) scanUser(ctx context.Context, userID string) error 
 	if err != nil {
 		return fmt.Errorf("listing email accounts: %w", err)
 	}
-	now := time.Now().UTC()
 	for _, account := range accounts {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if !accountDue(account, now, s.interval) {
+		// the scans before this one can take minutes, in which the account
+		// may have been edited, scanned or deleted
+		account, err := s.store.GetLedgerEmailAccount(ctx, userID, account.ID)
+		if errors.Is(err, storage.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("loading email account: %w", err)
+		}
+		if !accountDue(account, time.Now().UTC(), s.interval) {
 			continue
 		}
 		s.scanAccount(ctx, userID, account)
@@ -148,7 +157,8 @@ func (s *EmailScanScheduler) scanAccount(ctx context.Context, userID string, acc
 		s.logScanOutcome(userID, account, result, err, complete)
 		s.finishScan(ctx, userID, account.ID, scanRecord{
 			status: status, attempted: true, complete: complete,
-			resume: scanResumesSoon(result, err, scanTimedOut(scanCtx, err)),
+			resume:  scanResumesSoon(result, err, scanTimedOut(scanCtx, err)),
+			scanned: &account, cursor: result.cursor,
 		})
 	})
 	if errors.Is(err, ErrEmailScanRunning) {
@@ -168,12 +178,20 @@ func scanOutcome(folder string, result LedgerEmailScanResult, err error, timedOu
 		return "Background scan failed: " + scanErrorText(err), false
 	case result.Partial:
 		return fmt.Sprintf("Background scan of folder %q stopped after repeated LLM failures; it is retried shortly", folder), false
-	case result.Skipped > 0:
-		return fmt.Sprintf("Background scan of folder %q: %d emails scanned, %d new orders, %d linked; %d skipped and retried on the next run",
-			folder, result.EmailsScanned, result.OrdersNew, result.OrdersLinked, result.Skipped), false
-	default:
-		return scanStatusMessage(folder, result), true
 	}
+	status = scanStatusMessage(folder, result)
+	switch {
+	case result.More && result.Skipped > 0:
+		status += fmt.Sprintf("; %d skipped and retried on a later run", result.Skipped)
+	case result.Skipped > 0:
+		status += fmt.Sprintf("; %d skipped and retried on the next run", result.Skipped)
+	case result.skippedEarlier:
+		status += "; messages skipped earlier are retried on the next run"
+	}
+	if result.More {
+		status += "; more messages follow, it continues shortly"
+	}
+	return status, result.Complete()
 }
 
 func (s *EmailScanScheduler) logScanOutcome(userID string, account LedgerEmailAccount, result LedgerEmailScanResult, err error, complete bool) {
@@ -216,11 +234,14 @@ type scanRecord struct {
 	attempted bool
 	complete  bool
 	resume    bool
+	// scanned and cursor: see LedgerEmailScanState
+	scanned *LedgerEmailAccount
+	cursor  *emailScanCursor
 }
 
 // finishScan records the scan outcome on the account.
 func (s *EmailScanScheduler) finishScan(ctx context.Context, userID string, accountID uuid.UUID, rec scanRecord) {
-	state := LedgerEmailScanState{Status: rec.status, Resume: rec.resume}
+	state := LedgerEmailScanState{Status: rec.status, Resume: rec.resume, Scanned: rec.scanned, Cursor: rec.cursor}
 	now := time.Now().UTC()
 	if rec.attempted {
 		state.AttemptedAt = &now

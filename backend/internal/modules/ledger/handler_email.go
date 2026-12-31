@@ -110,13 +110,7 @@ func (h *Handler) UpdateLedgerEmailAccount(w http.ResponseWriter, r *http.Reques
 		encryptedPassword = encrypted
 	}
 	existing, err := h.store.ModifyLedgerEmailAccount(r.Context(), middleware.GetUserID(r.Context()), id, func(a *LedgerEmailAccount) {
-		// Changed connection settings (or a new password) may fix a failed
-		// scan: make the account due on the next scheduler tick.
-		if a.IMAPHost != input.IMAPHost || a.IMAPPort != input.IMAPPort || a.Username != input.Username ||
-			a.Security != input.Security || a.Folder != input.Folder || encryptedPassword != "" {
-			a.LastScanAttemptAt = nil
-			a.ScanResumePending = false
-		}
+		before := *a
 		a.Name = input.Name
 		a.IMAPHost = input.IMAPHost
 		a.IMAPPort = input.IMAPPort
@@ -127,6 +121,13 @@ func (h *Handler) UpdateLedgerEmailAccount(w http.ResponseWriter, r *http.Reques
 		a.ScanSince = input.ScanSince
 		if encryptedPassword != "" {
 			a.EncryptedPassword = encryptedPassword
+		}
+		switch {
+		case before.needsRescan(*a):
+			a.resetScanAnchor()
+		case before.Security != a.Security || encryptedPassword != "":
+			// may fix a failed scan
+			a.makeDue()
 		}
 		a.UpdatedAt = time.Now().UTC()
 	})
