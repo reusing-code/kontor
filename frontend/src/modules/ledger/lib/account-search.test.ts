@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { ledgerAccountSearch, parseLedgerAccountSearch } from "@/modules/ledger/lib/account-search"
+import { parseLedgerAccountSearch } from "@/modules/ledger/lib/account-search"
 
 describe("parseLedgerAccountSearch", () => {
   it("keeps a page after the first and nothing else", () => {
@@ -7,11 +7,8 @@ describe("parseLedgerAccountSearch", () => {
     expect(parseLedgerAccountSearch({ page: 1 })).toEqual({})
     expect(parseLedgerAccountSearch({ page: "abc" })).toEqual({})
   })
-})
 
-describe("ledgerAccountSearch", () => {
-  it("leaves the first page out of the URL", () => {
-    expect(ledgerAccountSearch(1)).toEqual({})
-    expect(ledgerAccountSearch(2)).toEqual({ page: 2 })
+  it("keeps the filters next to the page, but no account selection", () => {
+    expect(parseLedgerAccountSearch({ q: "rent", sort: "amount", page: 2, accounts: ["a"] })).toEqual({ q: "rent", sort: "amount", page: 2 })
   })
 })

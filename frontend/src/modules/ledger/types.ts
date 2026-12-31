@@ -351,8 +351,9 @@ export interface LedgerPageBalance {
   openingMinor: number
 }
 
-// A page of one account's transactions; total counts the account's transactions.
+// A page of one account's transactions; total counts the matches on all pages.
 export interface LedgerTransactionsPage extends Page<LedgerTransaction> {
+  // only in the default order, and with a balance snapshot
   pageBalance?: LedgerPageBalance
   accountBalance?: LedgerAccountBalance
 }

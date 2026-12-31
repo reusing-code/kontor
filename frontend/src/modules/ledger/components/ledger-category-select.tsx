@@ -14,6 +14,8 @@ interface LedgerCategorySelectProps extends TriggerProps {
   onValueChange: (value: string) => void
   // offers "no category" with this label when set
   noneLabel?: string
+  // a choice above the categories that is not one, e.g. "uncategorized"
+  extraOption?: { value: string; label: string }
   placeholder?: string
   // categories that cannot be picked (e.g. a category and its subtree as its own parent)
   exclude?: ReadonlySet<string>
@@ -27,6 +29,7 @@ export function LedgerCategorySelect({
   value,
   onValueChange,
   noneLabel,
+  extraOption,
   placeholder,
   exclude,
   className,
@@ -34,17 +37,19 @@ export function LedgerCategorySelect({
 }: LedgerCategorySelectProps) {
   const entries = useMemo(() => flattenCategoryTree(categories), [categories])
   const selected = entries.find((entry) => entry.category.id === value)
-  const selectValue = selected ? value : noneLabel !== undefined ? noneValue : ""
+  const extraSelected = extraOption !== undefined && extraOption.value === value
+  const selectValue = selected || extraSelected ? value : noneLabel !== undefined ? noneValue : ""
 
   return (
     <Select value={selectValue} onValueChange={(next) => onValueChange(next === noneValue ? "" : next)}>
       <SelectTrigger className={className ?? "w-full"} {...triggerProps}>
         <SelectValue placeholder={placeholder}>
-          {selected ? selected.path.join(categoryPathSeparator) : noneLabel}
+          {selected ? selected.path.join(categoryPathSeparator) : extraSelected ? extraOption.label : noneLabel}
         </SelectValue>
       </SelectTrigger>
       <SelectContent>
         {noneLabel !== undefined && <SelectItem value={noneValue}>{noneLabel}</SelectItem>}
+        {extraOption && <SelectItem value={extraOption.value}>{extraOption.label}</SelectItem>}
         {entries
           .filter((entry) => !exclude?.has(entry.category.id))
           .map((entry) => (

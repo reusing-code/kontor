@@ -46,7 +46,8 @@ function Harness({ initialPage, onPageChange }: { initialPage: number; onPageCha
     <LedgerAccountTransactions
       accountId="acc"
       categories={[]}
-      page={page}
+      search={{ page }}
+      onFilterChange={() => {}}
       onPageChange={(next, options) => {
         onPageChange?.(next, options)
         setPage(next)

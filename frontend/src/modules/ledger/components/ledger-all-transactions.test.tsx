@@ -4,6 +4,7 @@ import { screen, waitFor, within } from "@testing-library/react"
 import { mockApi, type ApiCall } from "@/test/api-mock"
 import { renderWithProviders } from "@/test/render"
 import type { LedgerAccount, LedgerTransaction } from "@/modules/ledger/types"
+import type { AllTransactionsSearch } from "@/modules/ledger/lib/transaction-filter"
 import { LedgerAllTransactions } from "@/modules/ledger/components/ledger-all-transactions"
 
 vi.mock("@tanstack/react-router", async (importOriginal) => ({
@@ -35,13 +36,13 @@ function listCalls(calls: ApiCall[]) {
 // 102 transactions: "a", "b", then "t3" … "t102"; pages of 100.
 const all = [txn("a", "acc-giro", "2026-11-03"), txn("b", "acc-savings", "2026-11-02"), ...Array.from({ length: 100 }, (_, i) => txn(`t${i + 3}`, "acc-giro", "2026-10-01"))]
 
-function Harness({ accountIds, onAccountIdsChange }: { accountIds?: string[]; onAccountIdsChange: (ids: string[]) => void }) {
+function Harness({ accounts, onSearchChange }: { accounts?: string[]; onSearchChange: (change: AllTransactionsSearch) => void }) {
   const [page, setPage] = useState(1)
-  return <LedgerAllTransactions accountIds={accountIds} onAccountIdsChange={onAccountIdsChange} page={page} onPageChange={setPage} />
+  return <LedgerAllTransactions search={{ accounts, page }} onSearchChange={onSearchChange} onPageChange={setPage} />
 }
 
-function setup(accountIds?: string[]) {
-  const onAccountIdsChange = vi.fn()
+function setup(accounts?: string[]) {
+  const onSearchChange = vi.fn()
   const api = mockApi({
     "GET /ledger/accounts": [giro, savings],
     "GET /ledger/categories": [],
@@ -52,8 +53,8 @@ function setup(accountIds?: string[]) {
       return { items: all.slice(offset, offset + limit), offset, total: all.length }
     },
   })
-  const view = renderWithProviders(<Harness accountIds={accountIds} onAccountIdsChange={onAccountIdsChange} />)
-  return { api, onAccountIdsChange, ...view }
+  const view = renderWithProviders(<Harness accounts={accounts} onSearchChange={onSearchChange} />)
+  return { api, onSearchChange, ...view }
 }
 
 describe("LedgerAllTransactions", () => {
@@ -87,14 +88,14 @@ describe("LedgerAllTransactions", () => {
   })
 
   it("changes the selection through the filter", async () => {
-    const { onAccountIdsChange, user } = setup(["acc-giro"])
+    const { onSearchChange, user } = setup(["acc-giro"])
 
     await screen.findByText("Shop a")
     await user.click(screen.getByRole("button", { name: "Filter accounts: Giro" }))
     await user.click(await screen.findByRole("menuitemcheckbox", { name: "Savings" }))
-    expect(onAccountIdsChange).toHaveBeenLastCalledWith(["acc-giro", "acc-savings"])
+    expect(onSearchChange).toHaveBeenLastCalledWith({ accounts: ["acc-giro", "acc-savings"] })
 
     await user.click(screen.getByRole("menuitem", { name: "Show all accounts" }))
-    await waitFor(() => expect(onAccountIdsChange).toHaveBeenLastCalledWith([]))
+    await waitFor(() => expect(onSearchChange).toHaveBeenLastCalledWith({ accounts: [] }))
   })
 })

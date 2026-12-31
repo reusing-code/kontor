@@ -15,6 +15,7 @@ import {
   unlinkLedgerTransfer,
   updateLedgerTransactionDetails,
 } from "@/modules/ledger/lib/ledger-repository"
+import type { LedgerTransactionFilter } from "@/modules/ledger/lib/transaction-filter"
 import type {
   LedgerTransaction,
   LedgerTransactionDetailsInput,
@@ -24,22 +25,29 @@ import type {
   LedgerTransferLinkResult,
 } from "@/modules/ledger/types"
 
-// The shown page stays on screen while another page of the same account loads.
-export function useLedgerTransactions(accountId: string, limit: number, offset: number) {
+// The shown page stays on screen while another page or filter of the same
+// account loads.
+export function useLedgerTransactions(accountId: string, filter: LedgerTransactionFilter, limit: number, offset: number) {
   return useQuery({
-    queryKey: ledgerKeys.accountTransactionsPage(accountId, limit, offset),
-    queryFn: () => getLedgerTransactions(accountId, limit, offset),
+    queryKey: ledgerKeys.accountTransactionsPage(accountId, filter, limit, offset),
+    queryFn: () => getLedgerTransactions(accountId, filter, limit, offset),
     enabled: accountId !== "",
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === accountId ? previous : undefined),
   })
 }
 
-// The shown page stays on screen while another page or selection loads.
-export function useAllLedgerTransactions(accountIds: readonly string[], offset: number, enabled: boolean = true, limit: number = 100) {
+// The shown page stays on screen while another page, selection or filter loads.
+export function useAllLedgerTransactions(
+  accountIds: readonly string[],
+  filter: LedgerTransactionFilter,
+  offset: number,
+  enabled: boolean = true,
+  limit: number = 100,
+) {
   const sorted = [...accountIds].sort()
   return useQuery({
-    queryKey: ledgerKeys.transactionListPage(sorted, limit, offset),
-    queryFn: () => getAllLedgerTransactions(sorted, limit, offset),
+    queryKey: ledgerKeys.transactionListPage(sorted, filter, limit, offset),
+    queryFn: () => getAllLedgerTransactions(sorted, filter, limit, offset),
     enabled,
     placeholderData: keepPreviousData,
   })

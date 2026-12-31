@@ -909,9 +909,38 @@
         "none": "No account has a balance yet."
       }
     },
+    "transactionFilter": {
+      "label": "Filter transactions",
+      "q": "Search",
+      "qPlaceholder": "Counterparty, purpose, note",
+      "anyCategory": "All categories",
+      "uncategorized": "Uncategorized",
+      "anyReviewStatus": "Any state",
+      "dateFrom": "From",
+      "dateTo": "To",
+      "minAmount": "Amount from",
+      "maxAmount": "Amount to",
+      "amountHint": "An amount such as {{example}}, regardless of the direction",
+      "direction": "Direction",
+      "directions": {
+        "any": "In and out",
+        "in": "Incoming",
+        "out": "Outgoing"
+      },
+      "sort": "Sort by",
+      "sorts": {
+        "date": "Newest first",
+        "date_asc": "Oldest first",
+        "amount": "Largest amount",
+        "amount_asc": "Smallest amount",
+        "counterparty": "Counterparty"
+      },
+      "clear": "Clear filters",
+      "empty": "No matching transactions."
+    },
     "allTransactions": {
       "title": "Transactions",
-      "description": "The transactions of all accounts, newest first.",
+      "description": "The transactions of all accounts.",
       "allAccounts": "All accounts",
       "accountCount_one": "{{count}} account",
       "accountCount_other": "{{count}} accounts",

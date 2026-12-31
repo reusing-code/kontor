@@ -8,7 +8,8 @@ import { usePageTitle } from "@/hooks/use-page-title"
 import { useDeleteLedgerAccount, useLedgerAccount, useUpdateLedgerAccount } from "@/modules/ledger/hooks/use-ledger-accounts"
 import { useLedgerCategories } from "@/modules/ledger/hooks/use-ledger-categories"
 import { LedgerAccountTransactions } from "@/modules/ledger/components/ledger-account-transactions"
-import { ledgerAccountSearch } from "@/modules/ledger/lib/account-search"
+import { parseLedgerAccountSearch, type LedgerAccountSearch } from "@/modules/ledger/lib/account-search"
+import type { LedgerTransactionFilter } from "@/modules/ledger/lib/transaction-filter"
 import { LedgerAccountEditDialog } from "@/modules/ledger/components/ledger-account-edit-dialog"
 import { LedgerAccountDeleteDialog } from "@/modules/ledger/components/ledger-account-delete-dialog"
 import { LedgerAccountBalanceCard } from "@/modules/ledger/components/ledger-account-balance-card"
@@ -19,11 +20,11 @@ const routeApi = getRouteApi("/ledger/accounts/$accountId")
 
 export function LedgerAccountPage() {
   const { t } = useTranslation()
-  const navigate = useNavigate()
+  const navigate = useNavigate({ from: "/ledger/accounts/$accountId" })
   const { accountId } = routeApi.useParams()
-  const { page = 1 } = routeApi.useSearch()
+  const search = routeApi.useSearch()
   const { data: account } = useLedgerAccount(accountId)
-  const { data: categories = [] } = useLedgerCategories()
+  const { data: categories } = useLedgerCategories()
   const updateAccount = useUpdateLedgerAccount()
   const deleteAccount = useDeleteLedgerAccount()
   const [editing, setEditing] = useState(false)
@@ -33,9 +34,13 @@ export function LedgerAccountPage() {
 
   const changePage = useCallback(
     (next: number, options?: { replace?: boolean }) =>
-      void navigate({ to: "/ledger/accounts/$accountId", params: { accountId }, search: ledgerAccountSearch(next), replace: options?.replace }),
-    [navigate, accountId],
+      void navigate({ search: (prev: LedgerAccountSearch) => parseLedgerAccountSearch({ ...prev, page: next }), replace: options?.replace }),
+    [navigate],
   )
+
+  // another filter starts again at the first page
+  const changeFilter = (change: LedgerTransactionFilter) =>
+    void navigate({ search: (prev: LedgerAccountSearch) => parseLedgerAccountSearch({ ...prev, ...change, page: undefined }), replace: true })
 
   function handleDelete() {
     if (!account) return
@@ -97,7 +102,16 @@ export function LedgerAccountPage() {
 
       <div className="space-y-3">
         <h2 className="text-xl font-semibold">{t("ledger.transactions")}</h2>
-        <LedgerAccountTransactions accountId={accountId} categories={categories} currency={account?.currency} page={page} onPageChange={changePage} />
+        <LedgerAccountTransactions
+          // text typed for one account must not be applied to the next one
+          key={accountId}
+          accountId={accountId}
+          categories={categories}
+          currency={account?.currency}
+          search={search}
+          onFilterChange={changeFilter}
+          onPageChange={changePage}
+        />
       </div>
 
       {account && (

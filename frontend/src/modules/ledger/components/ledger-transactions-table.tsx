@@ -25,9 +25,11 @@ interface LedgerTransactionsTableProps {
   currency?: string
   // shows an account column (for lists across accounts)
   accounts?: LedgerAccount[]
+  // shown instead of "no transactions" for an empty table
+  emptyText?: string
 }
 
-export function LedgerTransactionsTable({ transactions, categories = [], pageBalance, currency = "EUR", accounts }: LedgerTransactionsTableProps) {
+export function LedgerTransactionsTable({ transactions, categories = [], pageBalance, currency = "EUR", accounts, emptyText }: LedgerTransactionsTableProps) {
   const { t } = useTranslation()
   const categoryNameById = new Map(categories.map((category) => [category.id, category.name]))
   const accountNameById = accounts ? new Map(accounts.map((account) => [account.id, account.name])) : undefined
@@ -67,7 +69,7 @@ export function LedgerTransactionsTable({ transactions, categories = [], pageBal
           {transactions.length === 0 ? (
             <TableRow>
               <TableCell colSpan={columnCount} className="py-8 text-center text-muted-foreground">
-                {t("ledger.noTransactions")}
+                {emptyText ?? t("ledger.noTransactions")}
               </TableCell>
             </TableRow>
           ) : (

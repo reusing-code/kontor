@@ -15,7 +15,7 @@ interface LedgerTransactionPagesProps {
   // 1-based
   page: number
   onPageChange: (page: number, options?: { replace?: boolean }) => void
-  // shown before the range text, e.g. a filter
+  // shown above the range text, e.g. the filters
   toolbar?: ReactNode
   children: ReactNode
 }
@@ -44,17 +44,15 @@ export function LedgerTransactionPages({ data, isPending, isPlaceholderData, pag
 
   return (
     <div ref={listRef} className="scroll-mt-6 space-y-3">
+      {toolbar && <div className="flex flex-wrap items-end gap-3">{toolbar}</div>}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-3">
-          {toolbar}
-          <p className="text-sm text-muted-foreground">
-            {isPending
-              ? t("common.loading")
-              : data && data.items.length > 0
-                ? t("ledger.transactionRange", { from: data.offset + 1, to: data.offset + data.items.length, total: data.total })
-                : null}
-          </p>
-        </div>
+        <p className="text-sm text-muted-foreground">
+          {isPending
+            ? t("common.loading")
+            : data && data.items.length > 0
+              ? t("ledger.transactionRange", { from: data.offset + 1, to: data.offset + data.items.length, total: data.total })
+              : null}
+        </p>
         {pager(false)}
       </div>
       <div aria-busy={isPlaceholderData} className={cn("transition-opacity", isPlaceholderData && "opacity-60")}>

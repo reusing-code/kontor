@@ -909,9 +909,38 @@
         "none": "Noch kein Konto hat einen Kontostand."
       }
     },
+    "transactionFilter": {
+      "label": "Transaktionen filtern",
+      "q": "Suche",
+      "qPlaceholder": "Gegenpartei, Zweck, Notiz",
+      "anyCategory": "Alle Kategorien",
+      "uncategorized": "Ohne Kategorie",
+      "anyReviewStatus": "Jeder Status",
+      "dateFrom": "Von",
+      "dateTo": "Bis",
+      "minAmount": "Betrag von",
+      "maxAmount": "Betrag bis",
+      "amountHint": "Ein Betrag wie {{example}}, unabhängig von der Richtung",
+      "direction": "Richtung",
+      "directions": {
+        "any": "Ein- und Ausgänge",
+        "in": "Eingänge",
+        "out": "Ausgänge"
+      },
+      "sort": "Sortierung",
+      "sorts": {
+        "date": "Neueste zuerst",
+        "date_asc": "Älteste zuerst",
+        "amount": "Größter Betrag",
+        "amount_asc": "Kleinster Betrag",
+        "counterparty": "Gegenpartei"
+      },
+      "clear": "Filter zurücksetzen",
+      "empty": "Keine passenden Transaktionen."
+    },
     "allTransactions": {
       "title": "Transaktionen",
-      "description": "Die Transaktionen aller Konten, neueste zuerst.",
+      "description": "Die Transaktionen aller Konten.",
       "allAccounts": "Alle Konten",
       "accountCount_one": "{{count}} Konto",
       "accountCount_other": "{{count}} Konten",

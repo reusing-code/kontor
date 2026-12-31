@@ -1,3 +1,4 @@
+import type { LedgerTransactionFilter } from "@/modules/ledger/lib/transaction-filter"
 import type { LedgerAnalysisRange, LedgerEmailLinkEntityType } from "@/modules/ledger/types"
 
 const all = ["ledger"] as const
@@ -9,12 +10,12 @@ export const ledgerKeys = {
   account: (id: string) => [...all, "accounts", id] as const,
   accountDeleteSummary: (id: string) => [...all, "accounts", id, "delete-summary"] as const,
   accountTransactions: (id: string) => [...all, "accounts", id, "transactions"] as const,
-  accountTransactionsPage: (id: string, limit: number, offset: number) =>
-    [...all, "accounts", id, "transactions", { limit, offset }] as const,
+  accountTransactionsPage: (id: string, filter: LedgerTransactionFilter, limit: number, offset: number) =>
+    [...all, "accounts", id, "transactions", { filter, limit, offset }] as const,
   // the cross-account list; refreshed together with every account's list
   transactionList: () => [...all, "transaction-list"] as const,
-  transactionListPage: (accountIds: readonly string[], limit: number, offset: number) =>
-    [...all, "transaction-list", { accountIds: [...accountIds], limit, offset }] as const,
+  transactionListPage: (accountIds: readonly string[], filter: LedgerTransactionFilter, limit: number, offset: number) =>
+    [...all, "transaction-list", { accountIds: [...accountIds], filter, limit, offset }] as const,
   transactions: () => [...all, "transactions"] as const,
   transaction: (id: string) => [...all, "transactions", id] as const,
   transferCandidates: (id: string) => [...all, "transactions", id, "transfer-candidates"] as const,

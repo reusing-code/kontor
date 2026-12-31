@@ -47,6 +47,7 @@ import type {
 } from "@/modules/ledger/types"
 import { del, delJson, get, post, postForm, put } from "@/lib/api"
 import { analysisQuery } from "@/modules/ledger/lib/analysis-range"
+import type { LedgerTransactionFilter } from "@/modules/ledger/lib/transaction-filter"
 
 export async function getLedgerAccounts(): Promise<LedgerAccount[]> {
   return get<LedgerAccount[]>("/ledger/accounts")
@@ -143,8 +144,21 @@ export async function getLedgerImports(): Promise<LedgerImportBatch[]> {
   return get<LedgerImportBatch[]>("/ledger/imports")
 }
 
-export async function getLedgerTransactions(accountId: string, limit: number, offset: number): Promise<LedgerTransactionsPage> {
+function transactionListParams(filter: LedgerTransactionFilter, limit: number, offset: number): URLSearchParams {
   const search = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+  for (const [name, value] of Object.entries(filter)) {
+    if (value !== undefined) search.set(name, String(value))
+  }
+  return search
+}
+
+export async function getLedgerTransactions(
+  accountId: string,
+  filter: LedgerTransactionFilter,
+  limit: number,
+  offset: number,
+): Promise<LedgerTransactionsPage> {
+  const search = transactionListParams(filter, limit, offset)
   return get<LedgerTransactionsPage>(`/ledger/accounts/${accountId}/transactions?${search.toString()}`)
 }
 
@@ -154,10 +168,15 @@ export async function getLedgerReviewCount(): Promise<number> {
   return page.total
 }
 
-// getAllLedgerTransactions pages the transactions of all accounts, or of the
-// given ones.
-export async function getAllLedgerTransactions(accountIds: readonly string[], limit: number, offset: number): Promise<LedgerTransactionList> {
-  const search = new URLSearchParams({ limit: String(limit), offset: String(offset) })
+// getAllLedgerTransactions pages the matching transactions of all accounts, or
+// of the given ones.
+export async function getAllLedgerTransactions(
+  accountIds: readonly string[],
+  filter: LedgerTransactionFilter,
+  limit: number,
+  offset: number,
+): Promise<LedgerTransactionList> {
+  const search = transactionListParams(filter, limit, offset)
   for (const id of accountIds) {
     search.append("accountId", id)
   }
