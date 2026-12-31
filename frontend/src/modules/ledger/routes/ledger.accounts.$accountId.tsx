@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next"
 import { toast } from "sonner"
 import { Pencil, Trash2 } from "lucide-react"
 import { usePageTitle } from "@/hooks/use-page-title"
+import { pageError } from "@/lib/query-error"
+import { QueryError } from "@/components/query-error"
 import { useDeleteLedgerAccount, useLedgerAccount, useUpdateLedgerAccount } from "@/modules/ledger/hooks/use-ledger-accounts"
 import { useLedgerCategories } from "@/modules/ledger/hooks/use-ledger-categories"
 import { LedgerAccountTransactions } from "@/modules/ledger/components/ledger-account-transactions"
@@ -23,7 +25,8 @@ export function LedgerAccountPage() {
   const navigate = useNavigate({ from: "/ledger/accounts/$accountId" })
   const { accountId } = routeApi.useParams()
   const search = routeApi.useSearch()
-  const { data: account } = useLedgerAccount(accountId)
+  const accountQuery = useLedgerAccount(accountId)
+  const { data: account } = accountQuery
   const { data: categories } = useLedgerCategories()
   const updateAccount = useUpdateLedgerAccount()
   const deleteAccount = useDeleteLedgerAccount()
@@ -51,6 +54,14 @@ export function LedgerAccountPage() {
         void navigate({ to: "/ledger" })
       },
     })
+  }
+
+  // After its own delete the page asks for the account once more before it
+  // leaves; that 404 is no news.
+  const deleted = deleteAccount.isPending || deleteAccount.isSuccess
+  const error = deleted ? null : pageError(accountQuery)
+  if (error) {
+    return <QueryError error={error} onRetry={() => void accountQuery.refetch()} />
   }
 
   return (

@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest"
 import { useMutation } from "@tanstack/react-query"
 import { screen, waitFor } from "@testing-library/react"
 import { toast } from "sonner"
-import type { KontorMutationMeta } from "@/lib/query-client"
+import { ApiError } from "@/lib/api"
+import { createQueryClient, shouldRetryQuery, type KontorMutationMeta } from "@/lib/query-client"
 import { renderWithProviders } from "@/test/render"
 import { errorToasts } from "@/test/toasts"
 
@@ -46,5 +47,23 @@ describe("global mutation error toast", () => {
   it("falls back to a generic text for an empty message", async () => {
     await run(<Failing error={new Error("")} />)
     await waitFor(() => expect(errorToasts()).toEqual(["Something went wrong."]))
+  })
+})
+
+describe("query retry", () => {
+  it("does not repeat a request the server refused", () => {
+    expect(shouldRetryQuery(0, new ApiError(404, "not found"))).toBe(false)
+    expect(shouldRetryQuery(0, new ApiError(400, "invalid id"))).toBe(false)
+  })
+
+  it("repeats server and network errors three times", () => {
+    for (const error of [new ApiError(500, "internal error"), new TypeError("Failed to fetch")]) {
+      expect([0, 1, 2, 3].map((failures) => shouldRetryQuery(failures, error))).toEqual([true, true, true, false])
+    }
+  })
+
+  it("is the default of the app's client and can be overridden", () => {
+    expect(createQueryClient().getDefaultOptions().queries?.retry).toBe(shouldRetryQuery)
+    expect(createQueryClient({ defaultOptions: { queries: { retry: false } } }).getDefaultOptions().queries?.retry).toBe(false)
   })
 })

@@ -1214,6 +1214,13 @@
     "noteLeak": "Wenn ein Token bekannt wird, widerrufe es sofort.",
     "loadFailed": "Die Token konnten nicht geladen werden: {{message}}"
   },
+  "errors": {
+    "notFoundTitle": "Seite nicht gefunden",
+    "notFoundText": "Unter dieser Adresse gibt es nichts. Der Eintrag wurde vielleicht gelöscht.",
+    "title": "Diese Seite konnte nicht geladen werden",
+    "retry": "Erneut versuchen",
+    "home": "Zur Startseite"
+  },
   "common": {
     "save": "Speichern",
     "cancel": "Abbrechen",

@@ -2,6 +2,8 @@ import { useState } from "react"
 import { createRoute, Link } from "@tanstack/react-router"
 import { useTranslation } from "react-i18next"
 import { usePageTitle } from "@/hooks/use-page-title"
+import { pageError } from "@/lib/query-error"
+import { QueryError } from "@/components/query-error"
 import { toast } from "sonner"
 import { ChartColumn, Plus, Upload } from "lucide-react"
 import { rootRoute } from "@/routes/__root"
@@ -43,9 +45,11 @@ export const autoVehicleDetailRoute = createRoute({
 function AutoVehicleDetailPage() {
   const { t } = useTranslation()
   const { vehicleId } = autoVehicleDetailRoute.useParams()
-  const { data: vehicle } = useVehicle(vehicleId)
+  const vehicleQuery = useVehicle(vehicleId)
+  const { data: vehicle } = vehicleQuery
   const { data: summary } = useVehicleSummary(vehicleId)
-  const { data: costEntries = [] } = useCostEntries(vehicleId)
+  const costsQuery = useCostEntries(vehicleId)
+  const { data: costEntries = [] } = costsQuery
   const createCostEntry = useCreateCostEntry(vehicleId)
   const updateCostEntry = useUpdateCostEntry(vehicleId)
   const deleteCostEntry = useDeleteCostEntry(vehicleId)
@@ -89,6 +93,11 @@ function AutoVehicleDetailPage() {
       { id: vehicle.id, data },
       { onSuccess: () => toast.success(t("vehicle.updated")) },
     )
+  }
+
+  const error = pageError(vehicleQuery) ?? pageError(costsQuery)
+  if (error) {
+    return <QueryError error={error} onRetry={() => void Promise.all([vehicleQuery.refetch(), costsQuery.refetch()])} />
   }
 
   return (

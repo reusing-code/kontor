@@ -3,6 +3,8 @@ import { createRoute, createRouter, isRedirect, redirect, type RouterHistory } f
 import { rootRoute } from "./__root"
 import { indexRoute } from "./index"
 import { loginRoute } from "./login"
+import { RouteError } from "./route-error"
+import { NotFoundPage } from "@/components/not-found-page"
 import { modules } from "@/modules/registry"
 import { queryClient } from "@/lib/query-client"
 import { capabilitiesQueryOptions } from "@/hooks/use-capabilities"
@@ -25,13 +27,13 @@ export const inboxRoute = createRoute({
   beforeLoad: async () => {
     try {
       const [capabilities, paperless] = await Promise.all([
-        queryClient.ensureQueryData(capabilitiesQueryOptions),
-        queryClient.ensureQueryData(paperlessConfigQueryOptions),
+        queryClient.ensureQueryData({ ...capabilitiesQueryOptions, retry: false }),
+        queryClient.ensureQueryData({ ...paperlessConfigQueryOptions, retry: false }),
       ])
       if (!capabilities.llm || !paperless.configured) {
         // Drafts created by agents keep the inbox reachable; fetch fresh so a
         // draft that just arrived opens the page.
-        const summary = await queryClient.fetchQuery({ ...draftSummaryQueryOptions, staleTime: 0 })
+        const summary = await queryClient.fetchQuery({ ...draftSummaryQueryOptions, staleTime: 0, retry: false })
         if (summary.total === 0) {
           throw redirect({ to: "/" })
         }
@@ -55,7 +57,12 @@ const routeTree = rootRoute.addChildren([
 
 // Without a history the router uses the browser's; tests pass a memory history.
 export function createAppRouter(history?: RouterHistory) {
-  return createRouter({ routeTree, history })
+  return createRouter({
+    routeTree,
+    history,
+    defaultNotFoundComponent: NotFoundPage,
+    defaultErrorComponent: RouteError,
+  })
 }
 
 export const router = createAppRouter()

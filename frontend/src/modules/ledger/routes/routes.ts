@@ -24,7 +24,7 @@ const LedgerTransactionPage = lazy(() => import("./ledger.transactions.$transact
 async function bankImportGuard() {
   await moduleGuard("ledger")()
   try {
-    const capabilities = await queryClient.ensureQueryData(capabilitiesQueryOptions)
+    const capabilities = await queryClient.ensureQueryData({ ...capabilitiesQueryOptions, retry: false })
     if (!capabilities.bankImport) {
       throw redirect({ to: "/ledger" })
     }

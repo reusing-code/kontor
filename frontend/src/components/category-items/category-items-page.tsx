@@ -4,9 +4,11 @@ import { toast } from "sonner"
 import { Plus } from "lucide-react"
 import { useCategory } from "@/hooks/use-categories"
 import { usePageTitle } from "@/hooks/use-page-title"
+import { pageError } from "@/lib/query-error"
 import { sortFromSearch, tableSearch, type TableSearch } from "@/lib/table-sort"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { QueryError } from "@/components/query-error"
 import { DeleteConfirmDialog } from "@/components/delete-confirm-dialog"
 import type { CategoryItem, CategoryItemConfig } from "@/components/category-items/types"
 
@@ -27,10 +29,12 @@ function matches(texts: (string | undefined)[], query: string): boolean {
 export function CategoryItemsPage<T extends CategoryItem, F>({ config, categoryId, search, onSearchChange }: CategoryItemsPageProps<T, F>) {
   const { t } = useTranslation()
   const { entityType, hooks } = config
-  const { data: category } = useCategory(config.kind, categoryId)
+  const categoryQuery = useCategory(config.kind, categoryId)
+  const { data: category } = categoryQuery
   const categoryName = category ? (category.nameKey ? t(category.nameKey) : category.name) : undefined
   usePageTitle(categoryName ?? t("nav.categories"), t("app.title"))
-  const { data: items = [] } = hooks.useItemsByCategory(categoryId)
+  const itemsQuery = hooks.useItemsByCategory(categoryId)
+  const { data: items = [] } = itemsQuery
   const createItem = hooks.useCreateItem(categoryId)
   const updateItem = hooks.useUpdateItem()
   const deleteItem = hooks.useDeleteItem()
@@ -72,6 +76,11 @@ export function CategoryItemsPage<T extends CategoryItem, F>({ config, categoryI
     if (!deleting) return
     deleteItem.mutate(deleting.id, { onSuccess: () => toast.success(t(`${entityType}.deleted`)) })
     setDeleting(null)
+  }
+
+  const error = pageError(categoryQuery) ?? pageError(itemsQuery)
+  if (error) {
+    return <QueryError error={error} onRetry={() => void Promise.all([categoryQuery.refetch(), itemsQuery.refetch()])} />
   }
 
   return (

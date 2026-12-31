@@ -1214,6 +1214,13 @@
     "noteLeak": "If a token leaks, revoke it immediately.",
     "loadFailed": "Could not load the tokens: {{message}}"
   },
+  "errors": {
+    "notFoundTitle": "Page not found",
+    "notFoundText": "There is nothing at this address. The entry may have been deleted.",
+    "title": "This page could not be loaded",
+    "retry": "Retry",
+    "home": "Go to the home page"
+  },
   "common": {
     "save": "Save",
     "cancel": "Cancel",
