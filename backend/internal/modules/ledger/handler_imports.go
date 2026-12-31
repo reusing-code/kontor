@@ -1,8 +1,10 @@
 package ledger
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/reusing-code/kontor/backend/internal/httputil"
 	"github.com/reusing-code/kontor/backend/internal/middleware"
@@ -10,6 +12,10 @@ import (
 
 // maxLedgerImportBytes caps the whole multipart request of a CSV preview.
 const maxLedgerImportBytes = 10 << 20
+
+// commitImportTimeout bounds a commit that is not cancelled with the client; an
+// interrupted one continues when it is repeated.
+const commitImportTimeout = 5 * time.Minute
 
 func (h *Handler) LedgerImportPreview(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.GetUserID(r.Context())
@@ -77,7 +83,9 @@ func (h *Handler) LedgerImportCommit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	result, err := h.ledgerImport.Commit(r.Context(), CommitRequest{
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), commitImportTimeout)
+	defer cancel()
+	result, err := h.ledgerImport.Commit(ctx, CommitRequest{
 		PreviewID:  previewID,
 		AccountID:  body.AccountID,
 		NewAccount: body.NewAccount,
@@ -105,12 +113,25 @@ func (h *Handler) ListLedgerImports(w http.ResponseWriter, r *http.Request) {
 }
 
 // importError answers a failed preview or commit: problems with the request
-// or the file get 400 with their message, everything else (missing preview
-// or account, duplicate file, store failures) goes through storeError.
+// or the file get 400 with their message, an import that is running,
+// incomplete or undone 409 with a code, everything else (missing preview or
+// account, duplicate file, store failures) goes through storeError.
 func (h *Handler) importError(w http.ResponseWriter, err error) {
 	if _, ok := errors.AsType[importInputError](err); ok {
 		httputil.Error(h.logger, w, http.StatusBadRequest, err.Error())
 		return
 	}
-	h.storeError(w, err)
+	code := ""
+	switch {
+	case errors.Is(err, ErrLedgerImportIncomplete):
+		code = "import_incomplete"
+	case errors.Is(err, ErrLedgerImportRunning):
+		code = "import_running"
+	case errors.Is(err, ErrLedgerImportUndone):
+		code = "import_undone"
+	default:
+		h.storeError(w, err)
+		return
+	}
+	httputil.WriteJSON(h.logger, w, http.StatusConflict, map[string]string{"error": err.Error(), "code": code})
 }

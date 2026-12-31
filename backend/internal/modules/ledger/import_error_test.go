@@ -15,7 +15,12 @@ const importErrorTestCSV = "\xEF\xBB\xBF\"Girokonto\";\"DE12345678901234567890\"
 
 func postPreview(t *testing.T, mux http.Handler, sourceType string) *httptest.ResponseRecorder {
 	t.Helper()
-	body, contentType := multipartBody(t, map[string]string{"sourceType": sourceType}, "file", "dkb.csv", []byte(importErrorTestCSV))
+	return postPreviewOf(t, mux, sourceType, importErrorTestCSV)
+}
+
+func postPreviewOf(t *testing.T, mux http.Handler, sourceType, csv string) *httptest.ResponseRecorder {
+	t.Helper()
+	body, contentType := multipartBody(t, map[string]string{"sourceType": sourceType}, "file", "dkb.csv", []byte(csv))
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/ledger/imports/preview", body)
 	req.Header.Set("Content-Type", contentType)
 	rec := httptest.NewRecorder()

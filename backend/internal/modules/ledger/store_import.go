@@ -15,31 +15,65 @@ type LedgerImportCommitResult struct {
 	DuplicateRows int
 }
 
-func (s *Store) GetLedgerImportByFileHash(_ context.Context, userID string, sha256 string) (LedgerImportBatch, error) {
+var (
+	// ErrLedgerImportIncomplete: the file belongs to an import that stopped
+	// halfway; undoing that import frees the file.
+	ErrLedgerImportIncomplete = errors.New("an earlier import of this file is incomplete; undo it first")
+	// ErrLedgerImportUndone: the batch was undone while its rows were stored.
+	ErrLedgerImportUndone = errors.New("the import was undone")
+)
+
+func (s *Store) GetLedgerImport(_ context.Context, userID string, id uuid.UUID) (LedgerImportBatch, error) {
 	var batch LedgerImportBatch
 	err := s.e.View(func(txn *badger.Txn) error {
-		item, err := txn.Get(idxLedFileHashKey(userID, sha256))
-		if err != nil {
-			return err
-		}
-		var idStr string
-		if err := item.Value(func(val []byte) error {
-			idStr = string(val)
-			return nil
-		}); err != nil {
-			return err
-		}
-		batchID, err := uuid.Parse(idStr)
-		if err != nil {
-			return err
-		}
-		batch, err = storage.Get[LedgerImportBatch](txn, ledImpKey(userID, batchID))
+		var err error
+		batch, err = storage.Get[LedgerImportBatch](txn, ledImpKey(userID, id))
 		return err
 	})
-	if errors.Is(err, badger.ErrKeyNotFound) {
-		return batch, storage.ErrNotFound
-	}
 	return batch, err
+}
+
+// CheckLedgerFileNew returns ErrLedgerFileImported or
+// ErrLedgerImportIncomplete when an import holds the file.
+func (s *Store) CheckLedgerFileNew(_ context.Context, userID string, sha256 string) error {
+	return s.e.View(func(txn *badger.Txn) error {
+		return checkLedgerFileNewTxn(txn, userID, sha256)
+	})
+}
+
+func checkLedgerFileNewTxn(txn *badger.Txn, userID string, sha256 string) error {
+	batch, err := ledgerImportByFileHashTxn(txn, userID, sha256)
+	switch {
+	case errors.Is(err, storage.ErrNotFound):
+		return nil
+	case err != nil:
+		return err
+	case batch.incomplete():
+		return ErrLedgerImportIncomplete
+	default:
+		return ErrLedgerFileImported
+	}
+}
+
+// ledgerImportByFileHashTxn returns the import that holds the file,
+// storage.ErrNotFound also when its record is gone.
+func ledgerImportByFileHashTxn(txn *badger.Txn, userID string, sha256 string) (LedgerImportBatch, error) {
+	item, err := txn.Get(idxLedFileHashKey(userID, sha256))
+	if errors.Is(err, badger.ErrKeyNotFound) {
+		return LedgerImportBatch{}, storage.ErrNotFound
+	}
+	if err != nil {
+		return LedgerImportBatch{}, err
+	}
+	id, err := item.ValueCopy(nil)
+	if err != nil {
+		return LedgerImportBatch{}, err
+	}
+	batchID, err := uuid.Parse(string(id))
+	if err != nil {
+		return LedgerImportBatch{}, err
+	}
+	return storage.Get[LedgerImportBatch](txn, ledImpKey(userID, batchID))
 }
 
 func (s *Store) LedgerTransactionFingerprintExists(_ context.Context, userID string, fingerprint string) (bool, error) {
@@ -58,58 +92,149 @@ func (s *Store) LedgerTransactionFingerprintExists(_ context.Context, userID str
 	return exists, err
 }
 
+// CommitLedgerImport stores a restored batch. Unlike a file commit it takes
+// transactions of an account that does not exist, and those whose fingerprint
+// is only left from a deleted transaction: the backup knows better.
 func (s *Store) CommitLedgerImport(ctx context.Context, userID string, batch LedgerImportBatch, txns []LedgerTransaction) (LedgerImportCommitResult, error) {
-	return s.CommitLedgerImportWithBalance(ctx, userID, batch, txns, nil)
+	return s.commitLedgerImport(ctx, userID, batch, txns, nil, true)
 }
 
-// CommitLedgerImportWithBalance is CommitLedgerImport that also stores the
-// balance the file reported (nil: none), in the same badger transaction.
-func (s *Store) CommitLedgerImportWithBalance(_ context.Context, userID string, batch LedgerImportBatch, txns []LedgerTransaction, balance *LedgerBalanceSnapshot) (LedgerImportCommitResult, error) {
-	result := LedgerImportCommitResult{}
+// CommitLedgerImportWithBalance stores the rows of a file as a batch, and the
+// balance the file reported (nil: none) with the last of them.
+//
+// The rows go in chunks of ledgerCommitChunk per badger transaction, because
+// a large file exceeds the size of one. Until the last chunk the batch is
+// ImportStatusImporting; calling again with the same batch ID and rows
+// continues after the last stored chunk. An import whose batch is undone in
+// between stops with ErrLedgerImportUndone.
+func (s *Store) CommitLedgerImportWithBalance(ctx context.Context, userID string, batch LedgerImportBatch, txns []LedgerTransaction, balance *LedgerBalanceSnapshot) (LedgerImportCommitResult, error) {
+	return s.commitLedgerImport(ctx, userID, batch, txns, balance, false)
+}
 
-	err := s.e.Update(func(txn *badger.Txn) error {
-		if batch.FileSHA256 != "" {
-			if _, err := txn.Get(idxLedFileHashKey(userID, batch.FileSHA256)); err == nil {
-				return ErrLedgerFileImported
-			} else if !errors.Is(err, badger.ErrKeyNotFound) {
-				return err
-			}
+func (s *Store) commitLedgerImport(ctx context.Context, userID string, batch LedgerImportBatch, txns []LedgerTransaction, balance *LedgerBalanceSnapshot, restore bool) (LedgerImportCommitResult, error) {
+	for first := true; ; first = false {
+		if err := ctx.Err(); err != nil {
+			return LedgerImportCommitResult{}, err
 		}
-
-		for i := range txns {
-			t := normalizeLedgerTransaction(txns[i])
-			if _, err := txn.Get(idxLedTxnFPKey(userID, t.Fingerprint)); err == nil {
-				result.DuplicateRows++
-				continue
-			} else if !errors.Is(err, badger.ErrKeyNotFound) {
-				return err
-			}
-
-			if err := insertLedgerImportedTxn(txn, userID, batch.ID, t); err != nil {
-				return err
-			}
-			result.ImportedRows++
+		var stored LedgerImportBatch
+		done := false
+		err := retryConflicts(ctx, func() error {
+			return s.e.Update(func(txn *badger.Txn) error {
+				if !restore {
+					if _, err := loadLedgerAccountTxn(txn, userID, batch.AccountID); err != nil {
+						return err
+					}
+				}
+				var err error
+				if stored, err = openLedgerImportTxn(txn, userID, batch, first); err != nil {
+					return err
+				}
+				// the counts say how many rows earlier chunks have handled
+				start := min(stored.ImportedRows+stored.DuplicateRows, len(txns))
+				end := min(start+ledgerCommitChunk, len(txns))
+				if err := storeLedgerImportRowsTxn(txn, userID, &stored, txns[start:end], restore); err != nil {
+					return err
+				}
+				done = end == len(txns)
+				if done {
+					stored.Status = batch.Status
+					if balance != nil {
+						if err := putLedgerBalanceSnapshotTxn(txn, userID, *balance); err != nil {
+							return err
+						}
+					}
+				}
+				stored.UpdatedAt = batch.UpdatedAt
+				return storage.SetJSON(txn, ledImpKey(userID, stored.ID), stored)
+			})
+		})
+		if err != nil {
+			return LedgerImportCommitResult{}, err
 		}
+		if done {
+			return LedgerImportCommitResult{ImportedRows: stored.ImportedRows, DuplicateRows: stored.DuplicateRows}, nil
+		}
+	}
+}
 
-		batch.ImportedRows = result.ImportedRows
-		batch.DuplicateRows = result.DuplicateRows
-		if err := storage.SetJSON(txn, ledImpKey(userID, batch.ID), batch); err != nil {
+// openLedgerImportTxn returns the stored batch to add rows to. Only the first
+// chunk of a call creates it and claims the file; every chunk reads the
+// record, so an undo and an import never both go through.
+func openLedgerImportTxn(txn *badger.Txn, userID string, batch LedgerImportBatch, first bool) (LedgerImportBatch, error) {
+	stored, err := storage.Get[LedgerImportBatch](txn, ledImpKey(userID, batch.ID))
+	switch {
+	case err == nil && stored.Status == ImportStatusImporting:
+		return stored, nil
+	case err == nil && stored.Status == ImportStatusUndoing, errors.Is(err, storage.ErrNotFound) && !first:
+		return LedgerImportBatch{}, ErrLedgerImportUndone
+	case err == nil:
+		return LedgerImportBatch{}, ErrLedgerFileImported
+	case !errors.Is(err, storage.ErrNotFound):
+		return LedgerImportBatch{}, err
+	}
+	if batch.FileSHA256 != "" {
+		if err := checkLedgerFileNewTxn(txn, userID, batch.FileSHA256); err != nil {
+			return LedgerImportBatch{}, err
+		}
+		if err := txn.Set(idxLedFileHashKey(userID, batch.FileSHA256), []byte(batch.ID.String())); err != nil {
+			return LedgerImportBatch{}, err
+		}
+	}
+	batch.Status = ImportStatusImporting
+	batch.ImportedRows, batch.DuplicateRows = 0, 0
+	return batch, touchLedgerAccountTxn(txn, userID, batch.AccountID)
+}
+
+// storeLedgerImportRowsTxn stores the rows that are new and counts all of them
+// in batch.
+func storeLedgerImportRowsTxn(txn *badger.Txn, userID string, batch *LedgerImportBatch, rows []LedgerTransaction, restore bool) error {
+	isKnown := ledgerFingerprintKnownTxn
+	if restore {
+		isKnown = ledgerFingerprintUsedTxn
+	}
+	for _, row := range rows {
+		t := normalizeLedgerTransaction(row)
+		known, err := isKnown(txn, userID, t.Fingerprint)
+		if err != nil {
 			return err
 		}
-		if batch.FileSHA256 != "" {
-			if err := txn.Set(idxLedFileHashKey(userID, batch.FileSHA256), []byte(batch.ID.String())); err != nil {
-				return err
-			}
+		if known {
+			batch.DuplicateRows++
+			continue
 		}
-		if balance != nil {
-			return putLedgerBalanceSnapshotTxn(txn, userID, *balance)
+		if err := insertLedgerImportedTxn(txn, userID, batch.ID, t); err != nil {
+			return err
 		}
-		return nil
-	})
-	if err != nil {
-		return LedgerImportCommitResult{}, err
+		batch.ImportedRows++
 	}
-	return result, nil
+	return nil
+}
+
+// ledgerFingerprintKnownTxn reports whether the row was imported before, also
+// when its transaction was deleted since.
+func ledgerFingerprintKnownTxn(txn *badger.Txn, userID, fingerprint string) (bool, error) {
+	return keyExists(txn, idxLedTxnFPKey(userID, fingerprint))
+}
+
+// ledgerFingerprintUsedTxn reports whether a stored transaction has the
+// fingerprint.
+func ledgerFingerprintUsedTxn(txn *badger.Txn, userID, fingerprint string) (bool, error) {
+	item, err := txn.Get(idxLedTxnFPKey(userID, fingerprint))
+	if errors.Is(err, badger.ErrKeyNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	raw, err := item.ValueCopy(nil)
+	if err != nil {
+		return false, err
+	}
+	id, err := uuid.ParseBytes(raw)
+	if err != nil {
+		return false, err
+	}
+	return keyExists(txn, ledTxnKey(userID, id))
 }
 
 // insertLedgerImportedTxn writes txn/, idx/acc_txn/, idx/txn_fp/ and idx/imp_txn/ for one transaction.

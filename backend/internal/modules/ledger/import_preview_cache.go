@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/reusing-code/kontor/backend/internal/storage"
 )
 
@@ -19,6 +20,16 @@ type PreviewCache struct {
 type cacheEntry struct {
 	result    *PreviewResult
 	expiresAt time.Time
+	commit    previewCommit
+}
+
+// previewCommit remembers what an interrupted commit of the preview has
+// stored, so the next one continues with it. The lock is held while a commit
+// runs.
+type previewCommit struct {
+	sync.Mutex
+	newAccountID uuid.UUID
+	batch        LedgerImportBatch
 }
 
 func NewPreviewCache(ttl time.Duration) *PreviewCache {
@@ -40,7 +51,7 @@ func (c *PreviewCache) Put(id string, result *PreviewResult) {
 	c.entries[id] = &cacheEntry{result: result, expiresAt: exp}
 }
 
-func (c *PreviewCache) Get(id string) (*PreviewResult, error) {
+func (c *PreviewCache) get(id string) (*cacheEntry, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -52,7 +63,7 @@ func (c *PreviewCache) Get(id string) (*PreviewResult, error) {
 		delete(c.entries, id)
 		return nil, ErrLedgerPreviewExpired
 	}
-	return entry.result, nil
+	return entry, nil
 }
 
 func (c *PreviewCache) Delete(id string) {

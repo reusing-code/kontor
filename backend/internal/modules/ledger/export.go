@@ -309,6 +309,7 @@ func (m *Module) restoreTransactions(ctx context.Context, userID string, section
 	for _, txn := range section.Transactions {
 		byBatch[txn.ImportBatchID] = append(byBatch[txn.ImportBatchID], txn)
 	}
+	duplicates := 0
 	for _, batch := range section.Imports {
 		commit, err := m.store.CommitLedgerImport(ctx, userID, batch, byBatch[batch.ID])
 		if err != nil {
@@ -316,6 +317,7 @@ func (m *Module) restoreTransactions(ctx context.Context, userID string, section
 		}
 		res.Add("ledgerImports", 1)
 		res.Add("ledgerTransactions", commit.ImportedRows)
+		duplicates += commit.DuplicateRows
 		delete(byBatch, batch.ID)
 	}
 	// transactions whose batch is missing from the export get a synthetic batch
@@ -337,7 +339,11 @@ func (m *Module) restoreTransactions(ctx context.Context, userID string, section
 			return err
 		}
 		res.Add("ledgerTransactions", commit.ImportedRows)
+		duplicates += commit.DuplicateRows
 		res.Warnf("%d transaction(s) referenced missing import batch %s", len(txns), batchID)
+	}
+	if duplicates > 0 {
+		res.Warnf("ledger: skipped %d transaction(s) with the fingerprint of another one", duplicates)
 	}
 	return nil
 }

@@ -389,6 +389,11 @@
     "currency": "Währung",
     "transactions": "Transaktionen",
     "importHistory": "Importhistorie",
+    "importErrors": {
+      "import_incomplete": "Ein früherer Import dieser Datei ist auf halbem Weg stehen geblieben. Mach ihn in der Importhistorie rückgängig und importiere die Datei dann erneut.",
+      "import_running": "Dieser Import läuft noch. Warte kurz und versuche es dann erneut.",
+      "import_undone": "Der Import wurde rückgängig gemacht, während er lief."
+    },
     "noAccounts": "Noch keine Ledger-Konten vorhanden.",
     "noImports": "Noch keine Importe vorhanden.",
     "noTransactions": "Keine Transaktionen gefunden.",

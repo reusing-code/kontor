@@ -294,7 +294,8 @@ export interface LedgerImportBatch {
   // empty for a bank sync
   filename: string
   fileSha256: string
-  status: "parsed" | "committed" | "failed"
+  // importing and undoing: only a part of the rows is stored
+  status: "parsed" | "importing" | "committed" | "failed" | "undoing"
   totalRows: number
   importedRows: number
   duplicateRows: number

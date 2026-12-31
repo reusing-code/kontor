@@ -129,23 +129,9 @@ func TestDeleteLedgerTransaction_StaysDeletedAcrossCSVImports(t *testing.T) {
 	if second := importCSV(t, svc, "second.csv", overlap); second.ImportedRows != 1 || second.DuplicateRows != 2 {
 		t.Fatalf("commit = %+v", second)
 	}
-	batch, err := s.GetLedgerImportByFileHash(t.Context(), testUserID, mustBatch(t, s, first.BatchID).FileSHA256)
-	if err != nil || batch.ImportedRows != 2 {
+	if batch, err := s.GetLedgerImport(t.Context(), testUserID, first.BatchID); err != nil || batch.ImportedRows != 2 {
 		t.Fatalf("the first batch keeps its history: %+v, %v", batch, err)
 	}
-}
-
-func mustBatch(t *testing.T, s *testStores, id uuid.UUID) LedgerImportBatch {
-	t.Helper()
-	batches, err := s.ListLedgerImports(t.Context(), testUserID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	i := slices.IndexFunc(batches, func(b LedgerImportBatch) bool { return b.ID == id })
-	if i < 0 {
-		t.Fatalf("batch %s not found", id)
-	}
-	return batches[i]
 }
 
 func TestDeleteLedgerTransaction_StaysDeletedAcrossSyncs(t *testing.T) {

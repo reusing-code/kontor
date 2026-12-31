@@ -389,6 +389,11 @@
     "currency": "Currency",
     "transactions": "Transactions",
     "importHistory": "Import history",
+    "importErrors": {
+      "import_incomplete": "An earlier import of this file stopped halfway. Undo it in the import history, then import the file again.",
+      "import_running": "This import is still running. Wait a moment, then try again.",
+      "import_undone": "The import was undone while it was running."
+    },
     "noAccounts": "No ledger accounts yet.",
     "noImports": "No imports yet.",
     "noTransactions": "No transactions found.",

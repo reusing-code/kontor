@@ -248,7 +248,7 @@ describe("LedgerImportPanel", () => {
     expect(errorToasts()).toEqual(["unknown CSV format"])
   })
 
-  it("shows one error toast for a failed commit, keeps the preview and refreshes nothing", async () => {
+  it("shows one error toast for a failed commit, keeps the preview and refreshes what may be stored in part", async () => {
     let attempts = 0
     const api = mockLedger({
       "POST /ledger/imports/preview": preview(),
@@ -265,7 +265,7 @@ describe("LedgerImportPanel", () => {
     await waitFor(() => expect(errorToasts()).toEqual(["preview expired"]))
     expect(screen.getByText("Total rows")).toBeInTheDocument()
     expect(screen.getByText("Bakery Miller")).toBeInTheDocument()
-    expect(getCounts(api)).toEqual([1, 1, 1, 1])
+    await waitFor(() => expect(getCounts(api)).toEqual([2, 2, 2, 2]))
 
     await waitFor(() => expect(commit).toBeEnabled())
     await user.click(commit)
@@ -275,6 +275,15 @@ describe("LedgerImportPanel", () => {
       { accountId: "acc-savings" },
     ])
     expect(errorToasts()).toEqual(["preview expired"])
+  })
+
+  it("explains that an incomplete import of the file has to be undone first", async () => {
+    mockLedger({ "POST /ledger/imports/preview": apiError(409, "an earlier import of this file is incomplete; undo it first", "import_incomplete") })
+    const { previewFile } = renderPanel([giro, savings])
+    await previewFile()
+    await waitFor(() => expect(errorToasts()).toEqual([
+      "An earlier import of this file stopped halfway. Undo it in the import history, then import the file again.",
+    ]))
   })
 
   it("drops the preview on Cancel without committing", async () => {

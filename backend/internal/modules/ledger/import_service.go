@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"errors"
@@ -61,13 +62,8 @@ func (svc *ImportService) Preview(ctx context.Context, req PreviewRequest) (*Pre
 
 	fileHash := fmt.Sprintf("%x", sha256.Sum256(data))
 
-	// Check if this exact file was already imported
-	_, err = svc.store.GetLedgerImportByFileHash(ctx, req.UserID, fileHash)
-	if err == nil {
-		return nil, ErrLedgerFileImported
-	}
-	if !isNotFound(err) {
-		return nil, fmt.Errorf("checking file hash: %w", err)
+	if err := svc.store.CheckLedgerFileNew(ctx, req.UserID, fileHash); err != nil {
+		return nil, err
 	}
 
 	// Parse
@@ -174,58 +170,33 @@ type CommitResult struct {
 	DuplicateRows int       `json:"duplicateRows"`
 }
 
+// ErrLedgerImportRunning means another commit of the same preview has not finished.
+var ErrLedgerImportRunning = errors.New("this import is still running")
+
+// Commit stores the rows of a preview. After an interruption the same call
+// continues where it stopped, for as long as the preview is cached.
 func (svc *ImportService) Commit(ctx context.Context, req CommitRequest) (*CommitResult, error) {
-	preview, err := svc.cache.Get(req.PreviewID)
+	entry, err := svc.cache.get(req.PreviewID)
+	if err != nil {
+		return nil, err
+	}
+	if !entry.commit.TryLock() {
+		return nil, ErrLedgerImportRunning
+	}
+	defer entry.commit.Unlock()
+	preview := entry.result
+
+	accountID, err := svc.commitAccount(ctx, req, entry)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	batch, err := svc.commitBatch(ctx, req.UserID, accountID, entry, now)
 	if err != nil {
 		return nil, err
 	}
 
-	// Resolve account
-	accountIDStr := req.AccountID
-	if accountIDStr == "" {
-		accountIDStr = preview.AccountID
-	}
-
-	var accountID uuid.UUID
-
-	if accountIDStr != "" {
-		accountID, err = uuid.Parse(accountIDStr)
-		if err != nil {
-			return nil, invalidImport(fmt.Errorf("invalid accountId: %w", err))
-		}
-		// Verify it exists
-		_, err = svc.store.GetLedgerAccount(ctx, req.UserID, accountID)
-		if err != nil {
-			return nil, fmt.Errorf("account not found: %w", err)
-		}
-	} else if req.NewAccount != nil {
-		if err := req.NewAccount.Validate(); err != nil {
-			return nil, invalidImport(fmt.Errorf("invalid new account: %w", err))
-		}
-		now := time.Now().UTC()
-		accountID = uuid.New()
-		acc := LedgerAccount{
-			ID:        accountID,
-			Name:      req.NewAccount.Name,
-			Bank:      req.NewAccount.Bank,
-			IBAN:      req.NewAccount.IBAN,
-			Currency:  req.NewAccount.Currency,
-			CreatedAt: now,
-			UpdatedAt: now,
-		}
-		if err := svc.store.CreateLedgerAccount(ctx, req.UserID, acc); err != nil {
-			if errors.Is(err, storage.ErrConflict) {
-				return nil, err
-			}
-			return nil, fmt.Errorf("creating account: %w", err)
-		}
-	} else {
-		return nil, invalidImport(errors.New("no account specified and no new account provided"))
-	}
-
-	// Build transactions, skipping duplicates
-	now := time.Now().UTC()
-	batchID := uuid.New()
+	// Build transactions; the store skips duplicates
 	var txns []LedgerTransaction
 	categories, err := svc.store.ListLedgerCategories(ctx, req.UserID)
 	if err != nil {
@@ -237,59 +208,111 @@ func (svc *ImportService) Commit(ctx context.Context, req CommitRequest) (*Commi
 	}
 	fingerprints := ImportFingerprints(accountID.String(), rows)
 	for i, row := range rows {
-		txns = append(txns, newLedgerTransactionFromRow(row, accountID, batchID, preview.SourceType, fingerprints[i], categories, now))
-	}
-
-	batch := LedgerImportBatch{
-		ID:            batchID,
-		AccountID:     accountID,
-		SourceType:    string(preview.SourceType),
-		ParserVersion: ParserVersion,
-		Filename:      preview.Filename,
-		FileSHA256:    preview.FileSHA256,
-		Status:        ImportStatusCommitted,
-		TotalRows:     preview.TotalRows,
-		ImportedRows:  0,
-		DuplicateRows: 0,
-		ErrorRows:     0,
-		Warnings:      preview.Warnings,
-		CreatedAt:     now,
-		UpdatedAt:     now,
+		txns = append(txns, newLedgerTransactionFromRow(row, accountID, batch.ID, preview.SourceType, fingerprints[i], categories, now))
 	}
 
 	var balance *LedgerBalanceSnapshot
 	if preview.Balance != nil {
+		// the undo finds the snapshot of a batch by its source and time
 		balance = &LedgerBalanceSnapshot{
 			AccountID: accountID, AsOf: preview.Balance.AsOf, AmountMinor: preview.Balance.AmountMinor,
-			Source: string(preview.SourceType), RecordedAt: now,
+			Source: batch.SourceType, RecordedAt: batch.CreatedAt,
 		}
 	}
 
 	commitResult, err := svc.store.CommitLedgerImportWithBalance(ctx, req.UserID, batch, txns, balance)
 	if err != nil {
-		if errors.Is(err, ErrLedgerFileImported) {
-			return nil, err
-		}
-		return nil, fmt.Errorf("committing import: %w", err)
+		return nil, err
 	}
-	batch.ImportedRows = commitResult.ImportedRows
-	batch.DuplicateRows = commitResult.DuplicateRows
 
 	svc.cache.Delete(req.PreviewID)
 
 	svc.logger.Info("import committed",
-		"batchId", batchID,
+		"batchId", batch.ID,
 		"accountId", accountID,
 		"imported", commitResult.ImportedRows,
 		"duplicates", commitResult.DuplicateRows,
 	)
 
 	return &CommitResult{
-		BatchID:       batchID,
+		BatchID:       batch.ID,
 		AccountID:     accountID,
 		ImportedRows:  commitResult.ImportedRows,
 		DuplicateRows: commitResult.DuplicateRows,
 	}, nil
+}
+
+// commitAccount returns the account to import into, creating the requested new
+// one unless an earlier commit of the preview already did.
+func (svc *ImportService) commitAccount(ctx context.Context, req CommitRequest, entry *cacheEntry) (uuid.UUID, error) {
+	if raw := cmp.Or(req.AccountID, entry.result.AccountID); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			return uuid.Nil, invalidImport(fmt.Errorf("invalid accountId: %w", err))
+		}
+		if _, err := svc.store.GetLedgerAccount(ctx, req.UserID, id); err != nil {
+			return uuid.Nil, fmt.Errorf("account not found: %w", err)
+		}
+		return id, nil
+	}
+	if req.NewAccount == nil {
+		return uuid.Nil, invalidImport(errors.New("no account specified and no new account provided"))
+	}
+	if err := req.NewAccount.Validate(); err != nil {
+		return uuid.Nil, invalidImport(fmt.Errorf("invalid new account: %w", err))
+	}
+	if id := entry.commit.newAccountID; id != uuid.Nil {
+		_, err := svc.store.GetLedgerAccount(ctx, req.UserID, id)
+		if err == nil || !isNotFound(err) {
+			return id, err
+		}
+	}
+	now := time.Now().UTC()
+	account := LedgerAccount{
+		ID:        uuid.New(),
+		Name:      req.NewAccount.Name,
+		Bank:      req.NewAccount.Bank,
+		IBAN:      req.NewAccount.IBAN,
+		Currency:  req.NewAccount.Currency,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	if err := svc.store.CreateLedgerAccount(ctx, req.UserID, account); err != nil {
+		return uuid.Nil, err
+	}
+	entry.commit.newAccountID = account.ID
+	return account.ID, nil
+}
+
+// commitBatch returns the batch an earlier commit of the preview started, or a
+// new one.
+func (svc *ImportService) commitBatch(ctx context.Context, userID string, accountID uuid.UUID, entry *cacheEntry, now time.Time) (LedgerImportBatch, error) {
+	if started := entry.commit.batch; started.ID != uuid.Nil {
+		_, err := svc.store.GetLedgerImport(ctx, userID, started.ID)
+		switch {
+		case err == nil && started.AccountID != accountID:
+			return LedgerImportBatch{}, invalidImport(errors.New("this import was started for another account"))
+		case err == nil:
+			started.UpdatedAt = now
+			return started, nil
+		case !isNotFound(err):
+			return LedgerImportBatch{}, err
+		}
+	}
+	entry.commit.batch = LedgerImportBatch{
+		ID:            uuid.New(),
+		AccountID:     accountID,
+		SourceType:    string(entry.result.SourceType),
+		ParserVersion: ParserVersion,
+		Filename:      entry.result.Filename,
+		FileSHA256:    entry.result.FileSHA256,
+		Status:        ImportStatusCommitted,
+		TotalRows:     entry.result.TotalRows,
+		Warnings:      entry.result.Warnings,
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	return entry.commit.batch, nil
 }
 
 // newLedgerTransactionFromRow builds a needs-review transaction from a parsed

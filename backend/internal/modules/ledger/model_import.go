@@ -7,9 +7,15 @@ import (
 )
 
 const (
-	ImportStatusParsed    = "parsed"
+	ImportStatusParsed = "parsed"
+	// ImportStatusImporting: not all rows are stored yet, or the import
+	// stopped halfway.
+	ImportStatusImporting = "importing"
 	ImportStatusCommitted = "committed"
 	ImportStatusFailed    = "failed"
+	// ImportStatusUndoing: the undo has started; it stays when it stopped
+	// halfway.
+	ImportStatusUndoing = "undoing"
 )
 
 type LedgerImportBatch struct {
@@ -27,4 +33,10 @@ type LedgerImportBatch struct {
 	Warnings      []string  `json:"warnings,omitempty"`
 	CreatedAt     time.Time `json:"createdAt"`
 	UpdatedAt     time.Time `json:"updatedAt"`
+}
+
+// incomplete reports whether only a part of the batch's rows is stored. Any
+// other status, also one of an older version, is a finished import.
+func (b LedgerImportBatch) incomplete() bool {
+	return b.Status == ImportStatusImporting || b.Status == ImportStatusUndoing
 }

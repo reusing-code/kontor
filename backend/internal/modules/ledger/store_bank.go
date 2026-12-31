@@ -468,8 +468,13 @@ func upsertSyncBatch(txn *badger.Txn, userID string, batch LedgerImportBatch, ro
 	case !errors.Is(err, badger.ErrKeyNotFound):
 		return err
 	}
-	if !exists && result.Imported == 0 {
-		return nil
+	if !exists {
+		if result.Imported == 0 {
+			return nil
+		}
+		if err := touchLedgerAccountTxn(txn, userID, batch.AccountID); err != nil {
+			return err
+		}
 	}
 	stored.TotalRows += rows
 	stored.ImportedRows += result.Imported

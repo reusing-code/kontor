@@ -87,7 +87,7 @@ The contract, purchase and cost imports take a `multipart/form-data` request wit
 | DELETE | `/ledger/accounts/{id}/balance/{asOf}` | Delete a balance set by hand (JWT only) |
 | GET | `/ledger/imports` | List ledger import batches |
 | POST | `/ledger/imports/preview` | Preview a ledger import file |
-| POST | `/ledger/imports/{previewId}/commit` | Commit a previewed ledger import |
+| POST | `/ledger/imports/{previewId}/commit` | Commit a previewed ledger import; after an interruption the same call continues where it stopped, for as long as the preview exists (15 minutes). 409 with a `code`: `import_running`, `import_incomplete` (an earlier import of this file stopped halfway, undo it first; also from the preview), `import_undone` |
 
 ## Bank connections
 

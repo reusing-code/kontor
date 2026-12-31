@@ -33,6 +33,9 @@ func putLedgerBalanceSnapshotTxn(txn *badger.Txn, userID string, snapshot Ledger
 	if _, err := loadLedgerAccountTxn(txn, userID, snapshot.AccountID); err != nil {
 		return err
 	}
+	if err := touchLedgerAccountTxn(txn, userID, snapshot.AccountID); err != nil {
+		return err
+	}
 	return storage.SetJSON(txn, ledBalKey(userID, snapshot.AccountID, snapshot.AsOf), snapshot)
 }
 

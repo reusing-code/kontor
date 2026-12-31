@@ -1,4 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import i18n from "@/i18n"
+import { ApiError } from "@/lib/api"
+import { defaultErrorMessage, type KontorMutationMeta } from "@/lib/query-client"
 import { draftKeys } from "@/lib/query-keys"
 import { ledgerKeys } from "@/modules/ledger/keys"
 import { commitLedgerImport, getLedgerImports, previewLedgerImport } from "@/modules/ledger/lib/ledger-repository"
@@ -11,9 +14,15 @@ export function useLedgerImports() {
   })
 }
 
+const importErrorMeta: KontorMutationMeta = {
+  errorMessage: (e) =>
+    e instanceof ApiError && e.code ? i18n.t(`ledger.importErrors.${e.code}`, { defaultValue: e.message }) : defaultErrorMessage(e),
+}
+
 export function useLedgerPreviewImport() {
   return useMutation({
     mutationFn: (input: { file: File; sourceType: LedgerFileSourceType; accountId?: string }) => previewLedgerImport(input),
+    meta: importErrorMeta,
   })
 }
 
@@ -21,19 +30,20 @@ export function useLedgerCommitImport() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ previewId, data }: { previewId: string; data: LedgerCommitRequest }) => commitLedgerImport(previewId, data),
-    onSuccess: async (result) => {
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ledgerKeys.accounts() }),
-        qc.invalidateQueries({ queryKey: ledgerKeys.imports() }),
-        qc.invalidateQueries({ queryKey: ledgerKeys.categories() }),
-        qc.invalidateQueries({ queryKey: ledgerKeys.account(result.accountId) }),
-        qc.invalidateQueries({ queryKey: ledgerKeys.accountTransactions(result.accountId) }),
-        qc.invalidateQueries({ queryKey: ledgerKeys.transactionList() }),
-        qc.invalidateQueries({ queryKey: ledgerKeys.review() }),
-        qc.invalidateQueries({ queryKey: ledgerKeys.suggestionStatus() }),
-        // the backend runs the recurring-payment detection after a commit
-        qc.invalidateQueries({ queryKey: draftKeys.all }),
-      ])
-    },
+    meta: importErrorMeta,
+    // also after a failure: a part of the rows may be stored
+    onSettled: () =>
+      Promise.all(
+        [
+          ledgerKeys.accounts(),
+          ledgerKeys.imports(),
+          ledgerKeys.categories(),
+          ledgerKeys.transactionList(),
+          ledgerKeys.review(),
+          ledgerKeys.suggestionStatus(),
+          // the backend runs the recurring-payment detection after a commit
+          draftKeys.all,
+        ].map((queryKey) => qc.invalidateQueries({ queryKey })),
+      ),
   })
 }

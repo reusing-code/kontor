@@ -18,18 +18,39 @@ func loadLedgerAccountTxn(txn *badger.Txn, userID string, id uuid.UUID) (LedgerA
 	return storage.Get[LedgerAccount](txn, ledAccKey(userID, id))
 }
 
+// touchLedgerAccountTxn rewrites the account unchanged; a missing one is
+// skipped. Deleting an account reads which records it has and then deletes the
+// account; a write that adds the first record of a kind is new to it, so only
+// the rewrite makes the two conflict.
+func touchLedgerAccountTxn(txn *badger.Txn, userID string, id uuid.UUID) error {
+	item, err := txn.Get(ledAccKey(userID, id))
+	if errors.Is(err, badger.ErrKeyNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	data, err := item.ValueCopy(nil)
+	if err != nil {
+		return err
+	}
+	return txn.Set(ledAccKey(userID, id), data)
+}
+
 // UpdateLedgerAccount changes name and bank; IBAN and currency stay as they
 // are (the IBAN index and the bank mappings depend on them).
-func (s *Store) UpdateLedgerAccount(_ context.Context, userID string, id uuid.UUID, input LedgerAccountUpdateInput) (LedgerAccount, error) {
+func (s *Store) UpdateLedgerAccount(ctx context.Context, userID string, id uuid.UUID, input LedgerAccountUpdateInput) (LedgerAccount, error) {
 	var updated LedgerAccount
-	err := s.e.Update(func(txn *badger.Txn) error {
-		a, err := loadLedgerAccountTxn(txn, userID, id)
-		if err != nil {
-			return err
-		}
-		a.Name, a.Bank, a.UpdatedAt = input.Name, input.Bank, time.Now().UTC()
-		updated = a
-		return storage.SetJSON(txn, ledAccKey(userID, id), a)
+	err := retryConflicts(ctx, func() error {
+		return s.e.Update(func(txn *badger.Txn) error {
+			a, err := loadLedgerAccountTxn(txn, userID, id)
+			if err != nil {
+				return err
+			}
+			a.Name, a.Bank, a.UpdatedAt = input.Name, input.Bank, time.Now().UTC()
+			updated = a
+			return storage.SetJSON(txn, ledAccKey(userID, id), a)
+		})
 	})
 	return updated, err
 }
