@@ -69,7 +69,7 @@ func (s *EmailService) processEntry(ctx context.Context, run *emailScanRun, w *e
 			warn(run.result, w.Label, "LLM request failed")
 		}
 		s.logger.Warn("email classification failed", "message", w.Label, "class", class)
-		run.result.Skipped++
+		run.result.skip(w.Mailbox)
 		return errTransientLLM
 	}
 	if !(w.route == emailRouteBoth && nothingWorthAnEntry(prop)) {
@@ -114,7 +114,7 @@ func (s *EmailService) createEmailDraft(ctx context.Context, run *emailScanRun, 
 	case err != nil:
 		s.logger.Error("storing email draft", "userID", run.userID, "accountID", accountID, "message", w.Label, "error", err)
 		warn(run.result, w.Label, "the draft could not be stored")
-		run.result.Skipped++
+		run.result.skip(w.Mailbox)
 		return false, s.store.deleteLedgerEmailDraftMessage(run.userID, accountID, w.Key)
 	}
 	run.result.DraftsCreated++

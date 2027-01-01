@@ -272,7 +272,9 @@ func (s *EmailService) route(ctx context.Context, run *emailScanRun, batch []*em
 		return ctx.Err()
 	case isTransientLLMError(err):
 		run.result.Warnings = append(run.result.Warnings, "routing request failed; batch retried on the next scan")
-		run.result.Skipped += len(batch)
+		for _, w := range batch {
+			run.result.skip(w.Mailbox)
+		}
 		s.logger.Warn("email routing failed", "class", "request")
 		return errTransientLLM
 	default:
@@ -354,7 +356,7 @@ func (s *EmailService) processOrder(ctx context.Context, run *emailScanRun, m em
 			warn(result, m.Label, "LLM request failed")
 		}
 		s.logger.Warn("email extraction failed", "message", m.Label, "class", class)
-		result.Skipped++
+		result.skip(m.Mailbox)
 		return errTransientLLM
 	case err != nil && isUnusableLLMOutput(err):
 		s.logger.Warn("email extraction failed", "message", m.Label, "class", "unusable")
@@ -364,7 +366,7 @@ func (s *EmailService) processOrder(ctx context.Context, run *emailScanRun, m em
 		// request, and the messages must still be there once it is fixed
 		warn(result, m.Label, "LLM request was rejected")
 		s.logger.Warn("email extraction failed", "message", m.Label, "class", "rejected")
-		result.Skipped++
+		result.skip(m.Mailbox)
 		run.rejected++
 		return nil
 	}
@@ -447,7 +449,7 @@ func (s *EmailService) handleUnreadable(ctx context.Context, userID string, acco
 		return s.store.MarkLedgerEmailsSeen(ctx, userID, accountID, EmailSeenUnreadable, m.Key)
 	}
 	warn(result, m.Label, reason)
-	result.Skipped++
+	result.skip(m.Mailbox)
 	return nil
 }
 
@@ -458,7 +460,7 @@ const defaultMaxExtractionFailures = 3
 
 // handleFailedExtraction counts a message that cannot be parsed or whose
 // answer is unusable. Below the limit it is skipped, so the next scan retries
-// it; at the limit it gets the marker and no longer holds the lookback anchor.
+// it; at the limit it gets the marker and no longer holds the scan anchor.
 func (s *EmailService) handleFailedExtraction(ctx context.Context, run *emailScanRun, m emailMessage, marker, reason string) error {
 	count, err := s.store.RecordLedgerEmailExtractionFailure(ctx, run.userID, run.account.ID, m.Key)
 	if err != nil {
@@ -469,7 +471,7 @@ func (s *EmailService) handleFailedExtraction(ctx context.Context, run *emailSca
 		return s.store.MarkLedgerEmailsSeen(ctx, run.userID, run.account.ID, marker, m.Key)
 	}
 	warn(run.result, m.Label, reason)
-	run.result.Skipped++
+	run.result.skip(m.Mailbox)
 	return nil
 }
 

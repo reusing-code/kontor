@@ -192,7 +192,7 @@ func (s *EmailService) scanMailbox(ctx context.Context, userID string, account L
 
 func (s *EmailService) scanFolder(ctx context.Context, userID string, account LedgerEmailAccount, password string) (LedgerEmailScanResult, error) {
 	result := newScanResult()
-	result.cursor = account.ScanCursor
+	result.cursor, result.anchor = account.ScanCursor, account.ScanAnchor
 	client, err := openMailbox(account, password, account.Folder, s.tlsConfig)
 	if err != nil {
 		return result, err
@@ -214,13 +214,10 @@ func (s *EmailService) scanFolder(ctx context.Context, userID string, account Le
 	return result, err
 }
 
-// nextPage returns the oldest maxFetchedMessages UIDs after the cursor,
-// ascending, and whether more follow.
-func nextPage(uids []uint32, cursor *emailScanCursor) (page []uint32, more bool) {
+// nextPage returns the oldest maxFetchedMessages UIDs, ascending, and whether
+// more follow.
+func nextPage(uids []uint32) (page []uint32, more bool) {
 	page = slices.Sorted(slices.Values(uids))
-	if cursor != nil {
-		page = slices.DeleteFunc(page, func(uid uint32) bool { return uid <= cursor.UID })
-	}
 	if len(page) > maxFetchedMessages {
 		return page[:maxFetchedMessages], true
 	}
@@ -230,27 +227,30 @@ func nextPage(uids []uint32, cursor *emailScanCursor) (page []uint32, more bool)
 // scanSelected scans the next page of matching messages in the selected
 // folder of the account.
 func (s *EmailService) scanSelected(ctx context.Context, client *imapClient, userID string, account LedgerEmailAccount, result *LedgerEmailScanResult) error {
-	searchSince := account.ScanSince
-	if account.LastScanAt != nil {
-		lastScan := account.LastScanAt.Add(-48 * time.Hour).Format("2006-01-02")
-		if searchSince == "" || lastScan > searchSince {
-			searchSince = lastScan
-		}
-	}
 	if result.cursor != nil && result.cursor.UIDValidity != client.UIDValidity() {
 		result.cursor = nil
 	}
-	uids, err := client.SearchSince(searchSince)
+	if result.anchor != nil && result.anchor.UIDValidity != client.UIDValidity() {
+		result.anchor = nil
+	}
+	var after uint32
+	if result.anchor != nil {
+		after = result.anchor.UID
+	}
+	if result.cursor != nil {
+		after = max(after, result.cursor.UID)
+	}
+	uids, err := client.SearchAfter(after, account.ScanSince)
 	if err != nil {
 		return imapError(err)
 	}
-	page, more := nextPage(uids, result.cursor)
+	page, more := nextPage(uids)
 	msgs, err := listMessages(ctx, client, page, headerListing{
 		ignored: func(uidKey string) (bool, error) {
 			return s.store.HasLedgerEmailSeen(ctx, userID, account.ID, uidKey)
 		},
-		unreadable: func(uidKey, label string) error {
-			return s.handleUnreadable(ctx, userID, account.ID, emailMessage{Key: uidKey, Label: label}, "could not read message headers", result)
+		unreadable: func(m emailMessage) error {
+			return s.handleUnreadable(ctx, userID, account.ID, m, "could not read message headers", result)
 		},
 		warn: func(label, reason string) { warn(result, label, reason) },
 		fetched: func() {
@@ -305,8 +305,8 @@ type headerListing struct {
 	// ignored reports a message whose headers could not be read repeatedly.
 	ignored func(uidKey string) (bool, error)
 	// unreadable handles headers that the server refused to deliver or that
-	// cannot be parsed.
-	unreadable func(uidKey, label string) error
+	// cannot be parsed; the key of the message is its uidKey.
+	unreadable func(m emailMessage) error
 	warn       func(label, reason string)
 	// fetched runs after each header that was read.
 	fetched func()
@@ -324,6 +324,7 @@ func listMessages(ctx context.Context, client *imapClient, uids []uint32, h head
 		uid := uids[i]
 		label := fmt.Sprintf("uid %d", uid)
 		uidKey := fmt.Sprintf("%s%d", emailUIDKeyPrefix, uid)
+		ref := &emailMailboxRef{UID: uid, UIDValidity: client.UIDValidity()}
 		ignored, err := h.ignored(uidKey)
 		if err != nil {
 			return nil, err
@@ -337,7 +338,7 @@ func listMessages(ctx context.Context, client *imapClient, uids []uint32, h head
 			h.warn(label, "message is too large")
 			continue
 		case errors.Is(err, errIMAPRejected):
-			if err := h.unreadable(uidKey, label); err != nil {
+			if err := h.unreadable(emailMessage{Label: label, Key: uidKey, Mailbox: ref}); err != nil {
 				return nil, err
 			}
 			continue
@@ -347,7 +348,7 @@ func listMessages(ctx context.Context, client *imapClient, uids []uint32, h head
 		h.fetched()
 		header, err := parseHeader(raw)
 		if err != nil {
-			if err := h.unreadable(uidKey, label); err != nil {
+			if err := h.unreadable(emailMessage{Label: label, Key: uidKey, Mailbox: ref}); err != nil {
 				return nil, err
 			}
 			continue
@@ -356,7 +357,7 @@ func listMessages(ctx context.Context, client *imapClient, uids []uint32, h head
 			Label:   label,
 			Key:     emailDedupKey(header.MessageID, headerBlock(raw)),
 			Header:  header,
-			Mailbox: &emailMailboxRef{UID: uid, UIDValidity: client.UIDValidity()},
+			Mailbox: ref,
 			Load: func() (ParsedEmail, error) {
 				full, err := client.FetchMessage(uid)
 				if err != nil {

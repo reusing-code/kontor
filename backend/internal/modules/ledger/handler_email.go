@@ -537,7 +537,7 @@ func (h *Handler) scanUploadedLedgerEmails(w http.ResponseWriter, r *http.Reques
 		h.scanError(w, err)
 		return
 	}
-	// Uploads scan no mailbox, so they never move the lookback start.
+	// Uploads scan no mailbox, so they never move the scan anchor.
 	state := LedgerEmailScanState{Status: manualScanStatus(account.Folder, true, result)}
 	if err := h.store.SetLedgerEmailAccountScanState(r.Context(), userID, account.ID, state); err != nil {
 		h.storeError(w, err)

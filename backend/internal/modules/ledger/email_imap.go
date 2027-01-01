@@ -305,16 +305,23 @@ func parseIMAPSearch(lines []string) []uint32 {
 	return nil
 }
 
-func (c *imapClient) SearchSince(scanSince string) ([]uint32, error) {
+// SearchAfter returns the messages above the UID after (0 for all) that
+// arrived on or after scanSince.
+func (c *imapClient) SearchAfter(after uint32, scanSince string) ([]uint32, error) {
 	date, err := time.Parse("2006-01-02", scanSince)
 	if err != nil {
 		return nil, fmt.Errorf("invalid scan start date: %w", err)
 	}
-	lines, err := c.command(fmt.Sprintf("UID SEARCH SINCE %s", date.Format("2-Jan-2006")))
+	uidRange := ""
+	if after > 0 {
+		uidRange = fmt.Sprintf("UID %d:* ", uint64(after)+1)
+	}
+	lines, err := c.command(fmt.Sprintf("UID SEARCH %sSINCE %s", uidRange, date.Format("2-Jan-2006")))
 	if err != nil {
 		return nil, fmt.Errorf("searching mailbox: %w", err)
 	}
-	return parseIMAPSearch(lines), nil
+	// n:* also matches the last message of the folder when its UID is below n
+	return slices.DeleteFunc(parseIMAPSearch(lines), func(uid uint32) bool { return uid <= after }), nil
 }
 
 // FetchMessage downloads the whole message.

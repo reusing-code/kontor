@@ -130,6 +130,17 @@ func assertDueAt(t *testing.T, e *emailScanTest, a LedgerEmailAccount, wantSoon 
 	}
 }
 
+func assertAnchor(t *testing.T, a LedgerEmailAccount, want uint32) {
+	t.Helper()
+	var got uint32
+	if a.ScanAnchor != nil {
+		got = a.ScanAnchor.UID
+	}
+	if got != want {
+		t.Errorf("anchor = %d, want %d", got, want)
+	}
+}
+
 func TestScanCap_WorksThroughTheListingOldestFirst(t *testing.T) {
 	e := newPagedScanTest(t, 300)
 
@@ -137,6 +148,7 @@ func TestScanCap_WorksThroughTheListingOldestFirst(t *testing.T) {
 	if got := e.fetchedHeaders(); !slices.Equal(got, uidRange(1, 250)) {
 		t.Fatalf("first scan listed %d messages (%v…), want uid 1 to 250", len(got), got[:min(len(got), 3)])
 	}
+	assertAnchor(t, first, 0)
 	if first.LastScanAt != nil || first.ScanCursor == nil || *first.ScanCursor != (emailScanCursor{UIDValidity: 1, UID: 250}) {
 		t.Fatalf("after the first page: LastScanAt = %v, cursor = %+v", first.LastScanAt, first.ScanCursor)
 	}
@@ -152,6 +164,7 @@ func TestScanCap_WorksThroughTheListingOldestFirst(t *testing.T) {
 	if got := e.fetchedHeaders(); !slices.Equal(got, uidRange(1, 300)) {
 		t.Fatalf("both scans listed %d messages, want each of the 300 once", len(got))
 	}
+	assertAnchor(t, second, 300)
 	if second.LastScanAt == nil || second.ScanCursor != nil || second.ScanResumePending {
 		t.Errorf("after the last page: %+v", second)
 	}
@@ -185,13 +198,14 @@ func TestScanCap_SkippedMessageOfAnEarlierPageHoldsTheAnchor(t *testing.T) {
 	e.pushClassification(down)
 
 	first := e.background(t)
-	if first.ScanCursor == nil || !first.ScanCursor.Skipped || first.LastScanAt != nil {
+	if first.ScanCursor == nil || first.ScanCursor.Hold != 7 || first.LastScanAt != nil {
 		t.Fatalf("after the first page: %+v, cursor %+v", first, first.ScanCursor)
 	}
 	assertDueAt(t, e, first, true)
 
 	// the second page alone is clean
 	second := e.background(t)
+	assertAnchor(t, second, 6)
 	if second.LastScanAt != nil || second.ScanCursor != nil {
 		t.Fatalf("after the last page: LastScanAt = %v, cursor = %+v; want the anchor held and a new round", second.LastScanAt, second.ScanCursor)
 	}
@@ -210,6 +224,7 @@ func TestScanCap_SkippedMessageOfAnEarlierPageHoldsTheAnchor(t *testing.T) {
 	if last.LastScanAt == nil || last.ScanCursor != nil || len(e.pending(t)) != 1 {
 		t.Errorf("after the second round: %+v, drafts = %d", last, len(e.pending(t)))
 	}
+	assertAnchor(t, last, 300)
 }
 
 func TestScanCap_PermanentlySkippedMessageIsNoHotLoop(t *testing.T) {
@@ -235,6 +250,7 @@ func TestScanCap_SkippedMessageOfTheLastPageHoldsTheAnchor(t *testing.T) {
 	if last.LastScanAt != nil || last.ScanCursor != nil || !strings.Contains(last.LastScanStatusMessage, "1 skipped and retried on the next run") {
 		t.Errorf("account = %+v", last)
 	}
+	assertAnchor(t, last, 279)
 	assertDueAt(t, e, last, false)
 }
 
@@ -247,7 +263,7 @@ func TestScanCap_PartialScanRepeatsThePage(t *testing.T) {
 			t.Fatalf("after the failed first page: %+v", got)
 		}
 		cursor := e.background(t).ScanCursor
-		if cursor == nil || cursor.UID != 250 || cursor.Skipped {
+		if cursor == nil || cursor.UID != 250 || cursor.Hold != 0 {
 			t.Fatalf("cursor = %+v, want the repeated page to be clean", cursor)
 		}
 		for uid := uint32(251); uid <= 253; uid++ {
@@ -296,7 +312,7 @@ func TestScanCap_PartialScanRepeatsThePage(t *testing.T) {
 func TestScanCap_ChangedUIDValidityStartsOver(t *testing.T) {
 	e := newPagedScanTest(t, 300)
 	e.modify(t, func(a *LedgerEmailAccount) {
-		a.ScanCursor = &emailScanCursor{UIDValidity: 1, UID: 290, Skipped: true}
+		a.ScanCursor = &emailScanCursor{UIDValidity: 1, UID: 290, Hold: 20}
 	})
 	e.imap.configure(func(f *fakeIMAP) { f.uidValidity = 2 })
 	got := e.background(t)
@@ -326,6 +342,109 @@ func TestScanCap_RemainingMessagesGoneEndsTheRound(t *testing.T) {
 	if got := e.background(t); got.LastScanAt == nil || got.ScanCursor != nil {
 		t.Errorf("account = %+v", got)
 	}
+}
+
+// A mail moved into the folder keeps its arrival date, which can be far
+// before the last scan.
+func TestScan_MailFiledLongAfterItsArrivalIsProcessed(t *testing.T) {
+	e := newPagedScanTest(t, 3)
+	if got := e.background(t); got.LastScanAt == nil {
+		t.Fatalf("first scan is incomplete: %+v", got)
+	}
+	uid := e.imap.file("Orders", plainMail("late", "Contract"), time.Now().AddDate(0, 0, -30))
+	e.pushClassification(noneClassification())
+	e.background(t)
+	if got := e.fetchedHeaders(); !slices.Contains(got, uid) || len(e.pending(t)) != 1 {
+		t.Fatalf("listed %v, drafts = %d; want uid %d processed", got, len(e.pending(t)), uid)
+	}
+	assertAnchor(t, e.stored(t), uid)
+	// the start date stays the lower bound
+	old := e.imap.file("Orders", plainMail("old", "Contract"), time.Date(2025, 12, 31, 0, 0, 0, 0, time.UTC))
+	e.background(t)
+	if got := e.fetchedHeaders(); slices.Contains(got, old) {
+		t.Errorf("listed %v, want uid %d left out", got, old)
+	}
+}
+
+// Nothing new: n:* still answers the last message, which is not listed again.
+func TestScan_NothingAboveTheAnchor(t *testing.T) {
+	e := newPagedScanTest(t, 3)
+	e.background(t)
+	got := e.background(t)
+	assertAnchor(t, got, 3)
+	if sent := e.imap.sent("UID SEARCH"); sent[len(sent)-1] != "UID SEARCH UID 4:* SINCE 1-Jan-2026" {
+		t.Errorf("searches = %q", sent)
+	}
+	if headers := e.fetchedHeaders(); !slices.Equal(headers, uidRange(1, 3)) || got.LastScanAt == nil {
+		t.Errorf("listed %v, account = %+v", headers, got)
+	}
+	// an empty folder keeps the anchor
+	e.imap.configure(func(f *fakeIMAP) { clear(f.folders["Orders"]) })
+	assertAnchor(t, e.background(t), 3)
+}
+
+// An account from before the anchor, and a folder with new UIDs, are listed
+// in full once; what was handled before is not handled twice.
+func TestScan_FullPassRepeatsNoResult(t *testing.T) {
+	for name, change := range map[string]func(*emailScanTest){
+		"no anchor yet": func(e *emailScanTest) { e.modify(t, func(a *LedgerEmailAccount) { a.ScanAnchor = nil }) },
+		"new UIDVALIDITY": func(e *emailScanTest) {
+			e.imap.configure(func(f *fakeIMAP) { f.uidValidity = 2 })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newPagedScanTest(t, 3)
+			e.replaceMail(2, plainMail("m2", "Contract"))
+			e.pushClassification(noneClassification())
+			e.background(t)
+			change(e)
+			calls := len(e.llm.Requests())
+			got := e.background(t)
+			assertAnchor(t, got, 3)
+			if headers := e.fetchedHeaders(); len(headers) != 6 {
+				t.Errorf("listed %v, want all 3 twice", headers)
+			}
+			if n := len(e.llm.Requests()); n != calls || len(e.pending(t)) != 1 {
+				t.Errorf("LLM calls %d -> %d, drafts = %d; want nothing repeated", calls, n, len(e.pending(t)))
+			}
+		})
+	}
+}
+
+func TestScan_RefusedHeaderHoldsTheAnchor(t *testing.T) {
+	e := newPagedScanTest(t, 5)
+	e.imap.set(e.imap.rejectHeader, 3)
+	for i := 1; i < maxFetchRejections; i++ {
+		assertAnchor(t, e.background(t), 2)
+	}
+	assertAnchor(t, e.background(t), 5)
+}
+
+func TestScan_NoAnchorWithoutUIDValidity(t *testing.T) {
+	e := newPagedScanTest(t, 3)
+	e.imap.configure(func(f *fakeIMAP) { f.uidValidity = 0 })
+	assertAnchor(t, e.background(t), 0)
+}
+
+// The markers of handled messages are not exported, so the anchor has to be.
+func TestExport_KeepsTheScanAnchor(t *testing.T) {
+	e := newPagedScanTest(t, 3)
+	e.background(t)
+	data, err := (&Module{store: e.store}).ExportSection(t.Context(), testUserID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var section struct {
+		EmailAccounts []exportedEmailAccount `json:"emailAccounts"`
+	}
+	if err := json.Unmarshal(data, &section); err != nil || len(section.EmailAccounts) != 1 {
+		t.Fatalf("section: %v, %+v", err, section)
+	}
+	restored, err := validImportedEmailAccount(section.EmailAccounts[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertAnchor(t, restored, 3)
 }
 
 // markedByUID gives the account a marker and a counter keyed by UID and
@@ -392,9 +511,10 @@ func TestUpdateEmailAccount_AnchorReset(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			e := newEmailScanTest(t)
-			last, cursor := time.Now().UTC().Add(-time.Hour), emailScanCursor{UIDValidity: 1, UID: 9, Skipped: true}
+			last, cursor := time.Now().UTC().Add(-time.Hour), emailScanCursor{UIDValidity: 1, UID: 9, Hold: 4}
 			e.modify(t, func(a *LedgerEmailAccount) {
 				a.LastScanAt, a.LastScanAttemptAt, a.ScanCursor, a.ScanResumePending = &last, &last, &cursor, true
+				a.ScanAnchor = &emailScanAnchor{UIDValidity: 1, UID: 3}
 			})
 			e.markByUID(t)
 
@@ -405,6 +525,11 @@ func TestUpdateEmailAccount_AnchorReset(t *testing.T) {
 			if !tt.wantReset && (got.LastScanAt == nil || !got.LastScanAt.Equal(last) || got.ScanCursor == nil || *got.ScanCursor != cursor) {
 				t.Errorf("anchor or cursor changed: %v, %+v", got.LastScanAt, got.ScanCursor)
 			}
+			wantAnchor := uint32(3)
+			if tt.wantReset {
+				wantAnchor = 0
+			}
+			assertAnchor(t, got, wantAnchor)
 			if due := got.LastScanAttemptAt == nil && !got.ScanResumePending; due != tt.wantDue {
 				t.Errorf("made due = %v, want %v", due, tt.wantDue)
 			}
@@ -453,7 +578,7 @@ func TestScan_EditDuringTheScanWins(t *testing.T) {
 				}
 				got := start(e, t)
 				if tt.reset {
-					if got.LastScanAt != nil || got.ScanCursor != nil || got.LastScanAttemptAt != nil || got.ScanResumePending {
+					if got.LastScanAt != nil || got.ScanCursor != nil || got.ScanAnchor != nil || got.LastScanAttemptAt != nil || got.ScanResumePending {
 						t.Errorf("the old scan wrote over the reset: %+v, cursor %+v", got, got.ScanCursor)
 					}
 				} else if (got.LastScanAt != nil) != (tt.mails == 1) || (got.ScanCursor != nil) != (tt.mails > 1) || got.LastScanAttemptAt == nil {

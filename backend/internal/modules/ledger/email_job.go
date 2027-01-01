@@ -249,7 +249,7 @@ func (s *EmailService) recordManualScan(ctx context.Context, userID string, acco
 		"draftsCreated", result.DraftsCreated, "routedOut", result.RoutedOut,
 	}
 	now := time.Now().UTC()
-	state := LedgerEmailScanState{AttemptedAt: &now, Resume: scanResumesSoon(result, err, timedOut), Scanned: &account, Cursor: result.cursor}
+	state := LedgerEmailScanState{AttemptedAt: &now, Resume: scanResumesSoon(result, err, timedOut), Scanned: &account, Cursor: result.cursor, Anchor: result.anchor}
 	switch {
 	case timedOut:
 		result.Partial = true

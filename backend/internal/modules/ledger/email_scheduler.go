@@ -158,7 +158,7 @@ func (s *EmailScanScheduler) scanAccount(ctx context.Context, userID string, acc
 		s.finishScan(ctx, userID, account.ID, scanRecord{
 			status: status, attempted: true, complete: complete,
 			resume:  scanResumesSoon(result, err, scanTimedOut(scanCtx, err)),
-			scanned: &account, cursor: result.cursor,
+			scanned: &account, cursor: result.cursor, anchor: result.anchor,
 		})
 	})
 	if errors.Is(err, ErrEmailScanRunning) {
@@ -167,9 +167,8 @@ func (s *EmailScanScheduler) scanAccount(ctx context.Context, userID string, acc
 }
 
 // scanOutcome decides the status message and whether the scan was complete.
-// Only a complete scan advances LastScanAt: the next scan searches from there
-// (minus a 48 hour overlap), so advancing after an incomplete one would
-// skip mail.
+// Only a complete scan advances LastScanAt, which the UI shows as the last
+// scan; where the next scan starts is up to the anchor (finishPage).
 func scanOutcome(folder string, result LedgerEmailScanResult, err error, timedOut bool) (status string, complete bool) {
 	switch {
 	case err != nil && timedOut && errors.Is(err, context.DeadlineExceeded):
@@ -226,7 +225,7 @@ func scanStatusMessage(folder string, result LedgerEmailScanResult) string {
 
 // scanRecord is the outcome of a background scan. An attempted scan
 // schedules the next one after the interval; only a complete one moves
-// LastScanAt, the anchor of the next lookback. Skips (neither) stay due and
+// LastScanAt. Skips (neither) stay due and
 // only a changed status message is written. resume shortens the wait for the
 // next scan to emailScanResumeDelay.
 type scanRecord struct {
@@ -234,14 +233,15 @@ type scanRecord struct {
 	attempted bool
 	complete  bool
 	resume    bool
-	// scanned and cursor: see LedgerEmailScanState
+	// scanned, cursor and anchor: see LedgerEmailScanState
 	scanned *LedgerEmailAccount
 	cursor  *emailScanCursor
+	anchor  *emailScanAnchor
 }
 
 // finishScan records the scan outcome on the account.
 func (s *EmailScanScheduler) finishScan(ctx context.Context, userID string, accountID uuid.UUID, rec scanRecord) {
-	state := LedgerEmailScanState{Status: rec.status, Resume: rec.resume, Scanned: rec.scanned, Cursor: rec.cursor}
+	state := LedgerEmailScanState{Status: rec.status, Resume: rec.resume, Scanned: rec.scanned, Cursor: rec.cursor, Anchor: rec.anchor}
 	now := time.Now().UTC()
 	if rec.attempted {
 		state.AttemptedAt = &now

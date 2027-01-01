@@ -72,7 +72,7 @@ func (m *Module) ExportSection(_ context.Context, userID string) (json.RawMessag
 		}
 		section.EmailAccounts = make([]exportedEmailAccount, 0, len(emailAccounts))
 		for _, stored := range emailAccounts {
-			section.EmailAccounts = append(section.EmailAccounts, exportedEmailAccount{LedgerEmailAccount: stored.account()})
+			section.EmailAccounts = append(section.EmailAccounts, exportedEmailAccount{LedgerEmailAccount: stored.account(), ScanAnchor: stored.ScanAnchor})
 		}
 		if section.EmailOrders, err = collectLedgerEmailOrders(txn, userID); err != nil {
 			return err

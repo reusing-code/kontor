@@ -39,6 +39,10 @@ type fakeIMAP struct {
 	folders    map[string]map[uint32][]byte
 	rejectBody map[uint32]bool
 
+	// received is the arrival date (INTERNALDATE) per folder and uid; a
+	// message without one arrived today.
+	received map[string]map[uint32]time.Time
+
 	mu           sync.Mutex
 	rejectHeader map[uint32]bool
 	dropOnHeader map[uint32]bool
@@ -165,6 +169,55 @@ func (f *fakeIMAP) addFolder(name string, raws ...string) {
 		msgs[uint32(i+1)] = []byte(strings.ReplaceAll(strings.ReplaceAll(raw, "\r\n", "\n"), "\n", "\r\n"))
 	}
 	f.folders[name] = msgs
+}
+
+// file puts a message that arrived at the given time into a named folder now
+// and returns its uid, the next one of the folder.
+func (f *fakeIMAP) file(folder, raw string, received time.Time) uint32 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	uid := uint32(1)
+	for existing := range f.folders[folder] {
+		uid = max(uid, existing+1)
+	}
+	f.folders[folder][uid] = []byte(strings.ReplaceAll(raw, "\n", "\r\n"))
+	if f.received == nil {
+		f.received = map[string]map[uint32]time.Time{}
+	}
+	if f.received[folder] == nil {
+		f.received[folder] = map[uint32]time.Time{}
+	}
+	f.received[folder][uid] = received
+	return uid
+}
+
+// search answers the criteria UID <from>:*, SINCE and HEADER. Callers hold
+// f.mu.
+func (f *fakeIMAP) search(name string, messages map[uint32][]byte, command string) []uint32 {
+	uids := slices.Sorted(maps.Keys(messages))
+	if strings.HasPrefix(command, "UID SEARCH HEADER") {
+		return slices.DeleteFunc(uids, func(uid uint32) bool {
+			return !bytes.Contains(headerBlock(messages[uid]), []byte(fakeLastQuoted(command)))
+		})
+	}
+	args := strings.Fields(strings.TrimPrefix(command, "UID SEARCH"))
+	for i := 0; i+1 < len(args) && len(uids) > 0; i += 2 {
+		switch args[i] {
+		case "UID":
+			n, _ := strconv.ParseUint(strings.TrimSuffix(args[i+1], ":*"), 10, 32)
+			// * is the highest uid, and a range may be written backwards:
+			// n:* always contains the last message
+			from := min(uint32(n), uids[len(uids)-1])
+			uids = slices.DeleteFunc(uids, func(uid uint32) bool { return uid < from })
+		case "SINCE":
+			since, _ := time.Parse("2-Jan-2006", args[i+1])
+			uids = slices.DeleteFunc(uids, func(uid uint32) bool {
+				received, ok := f.received[name][uid]
+				return ok && received.Before(since)
+			})
+		}
+	}
+	return uids
 }
 
 func (f *fakeIMAP) host() (string, int) {
@@ -330,12 +383,10 @@ func (f *fakeIMAP) handle(conn net.Conn, write func(string, ...any), tag, comman
 		}
 		write("%s OK done\r\n", tag)
 	case strings.HasPrefix(command, "UID SEARCH"):
-		uids := make([]string, 0, len(messages))
-		for _, uid := range slices.Sorted(maps.Keys(messages)) {
-			if strings.HasPrefix(command, "UID SEARCH HEADER") && !bytes.Contains(headerBlock(messages[uid]), []byte(fakeLastQuoted(command))) {
-				continue
-			}
-			uids = append(uids, strconv.Itoa(int(uid)))
+		found := f.search(name, messages, command)
+		uids := make([]string, len(found))
+		for i, uid := range found {
+			uids[i] = strconv.Itoa(int(uid))
 		}
 		write("* SEARCH %s\r\n%s OK done\r\n", strings.Join(uids, " "), tag)
 	case strings.HasPrefix(command, "UID FETCH"):

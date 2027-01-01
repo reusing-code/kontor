@@ -81,6 +81,9 @@ type LedgerEmailAccount struct {
 	// ScanCursor is where the next scan continues while a listing of more
 	// than maxFetchedMessages is worked off; internal to the scans.
 	ScanCursor *emailScanCursor `json:"-"`
+	// ScanAnchor is the message up to which everything in the folder is dealt
+	// with; internal to the scans.
+	ScanAnchor *emailScanAnchor `json:"-"`
 	CreatedAt  time.Time        `json:"createdAt"`
 	UpdatedAt  time.Time        `json:"updatedAt"`
 }
@@ -93,18 +96,27 @@ type ledgerEmailAccountView struct {
 	MailboxActionsGivenUp int `json:"mailboxActionsGivenUp"`
 }
 
-// emailScanCursor is the last message of the pages already listed. UIDs are
-// ordered per folder, but only mean something together with the UIDVALIDITY.
+// emailScanAnchor is the message below and including which the scans never
+// look again. A message put into the folder gets a higher UID than all before
+// it, however old it is. UIDs only mean something together with the
+// UIDVALIDITY.
+type emailScanAnchor struct {
+	UIDValidity uint32 `json:"uidValidity"`
+	UID         uint32 `json:"uid"`
+}
+
+// emailScanCursor is the last message of the pages already listed since the
+// anchor.
 type emailScanCursor struct {
 	UIDValidity uint32 `json:"uidValidity"`
 	UID         uint32 `json:"uid"`
-	// Skipped: one of those pages left a message to retry, so the end of the
-	// listing must not move the lookback anchor past it.
-	Skipped bool `json:"skipped,omitempty"`
+	// Hold is the lowest UID those pages left to retry, 0 for none: the end of
+	// the listing must not move the anchor past it.
+	Hold uint32 `json:"hold,omitempty"`
 }
 
 // needsRescan reports whether a scan state gained with a says nothing about
-// b: another folder or mailbox, or an earlier start of the lookback. The
+// b: another folder or mailbox, or an earlier start date. The
 // security mode only changes how the server is reached.
 func (a LedgerEmailAccount) needsRescan(b LedgerEmailAccount) bool {
 	return a.IMAPHost != b.IMAPHost || a.IMAPPort != b.IMAPPort || a.Username != b.Username || a.Folder != b.Folder ||
@@ -117,9 +129,10 @@ func (a *LedgerEmailAccount) makeDue() {
 	a.ScanResumePending = false
 }
 
-// resetScanAnchor starts the lookback over at ScanSince.
+// resetScanAnchor makes the next scan list the whole folder since ScanSince.
 func (a *LedgerEmailAccount) resetScanAnchor() {
 	a.LastScanAt = nil
+	a.ScanAnchor = nil
 	a.ScanCursor = nil
 	a.makeDue()
 }
@@ -144,6 +157,7 @@ type storableLedgerEmailAccount struct {
 	ScanResumePending     bool          `json:"scanResumePending,omitempty"`
 
 	ScanCursor *emailScanCursor `json:"scanCursor,omitempty"`
+	ScanAnchor *emailScanAnchor `json:"scanAnchor,omitempty"`
 	CreatedAt  time.Time        `json:"createdAt"`
 	UpdatedAt  time.Time        `json:"updatedAt"`
 }
@@ -173,7 +187,7 @@ func storableEmailAccount(a LedgerEmailAccount) storableLedgerEmailAccount {
 }
 
 // LedgerEmailScanState is the outcome of a scan as recorded on the account.
-// CompletedAt moves the lookback anchor (LastScanAt) and must only be set for
+// CompletedAt is shown as the last scan (LastScanAt) and must only be set for
 // complete IMAP scans; AttemptedAt schedules the next background scan, after
 // emailScanResumeDelay when Resume is set and after the interval otherwise.
 type LedgerEmailScanState struct {
@@ -183,9 +197,10 @@ type LedgerEmailScanState struct {
 	Resume      bool
 	// Scanned is the account as the mailbox scan started with it, nil when
 	// no mailbox was scanned. When the account needs a rescan by now, only
-	// Status is stored. Cursor replaces the account's cursor (nil clears it).
+	// Status is stored. Cursor and Anchor replace the account's (nil clears).
 	Scanned *LedgerEmailAccount
 	Cursor  *emailScanCursor
+	Anchor  *emailScanAnchor
 }
 
 type LedgerEmailAccountInput struct {
@@ -300,8 +315,12 @@ func validateIMAPConnection(host string, port *int, security *EmailSecurity, use
 // that folder and preClassify are ignored).
 type exportedEmailAccount struct {
 	LedgerEmailAccount
-	UseTLS       *bool  `json:"useTls,omitempty"`
-	DraftsFolder string `json:"draftsFolder,omitempty"`
+	UseTLS *bool `json:"useTls,omitempty"`
+	// ScanAnchor goes with the account like LastScanAt: the markers of handled
+	// messages are not exported, so a restored account that started over would
+	// propose all of them again.
+	ScanAnchor   *emailScanAnchor `json:"scanAnchor,omitempty"`
+	DraftsFolder string           `json:"draftsFolder,omitempty"`
 }
 
 // validImportedEmailAccount runs the checks an account gets on create or
@@ -335,6 +354,7 @@ func validImportedEmailAccount(e exportedEmailAccount) (LedgerEmailAccount, erro
 		return LedgerEmailAccount{}, errors.New("an invalid processed action")
 	}
 	a.ProcessedAction, a.ProcessedFolder = action, target
+	a.ScanAnchor = e.ScanAnchor
 	return a, nil
 }
 
@@ -429,29 +449,63 @@ type LedgerEmailScanResult struct {
 	// skippedEarlier: this scan listed the last page, but an earlier page
 	// left a message to retry.
 	skippedEarlier bool
-	// cursor is where the next scan continues.
+	// cursor is where the next scan continues, anchor the message up to which
+	// all is dealt with, and hold the lowest UID this scan skipped (0: none).
 	cursor *emailScanCursor
+	anchor *emailScanAnchor
+	hold   uint32
+}
+
+// skip counts a message that is left for a later scan; ref is nil for an
+// upload.
+func (r *LedgerEmailScanResult) skip(ref *emailMailboxRef) {
+	r.Skipped++
+	if ref != nil {
+		r.hold = lowestHold(r.hold, ref.UID)
+	}
+}
+
+// lowestHold is the lower of two held UIDs, where 0 holds nothing.
+func lowestHold(a, b uint32) uint32 {
+	if a == 0 || b == 0 {
+		return max(a, b)
+	}
+	return min(a, b)
 }
 
 // Complete reports whether every matching message was dealt with, by this
-// scan and the earlier pages of its listing, so the next scan may start
-// after it.
+// scan and the earlier pages of its listing.
 func (r LedgerEmailScanResult) Complete() bool {
 	return !r.Partial && r.Skipped == 0 && !r.More && !r.skippedEarlier
 }
 
 // finishPage moves the cursor past a page whose messages were all handled or
 // counted as skipped. After the last page the round is over: the cursor is
-// cleared, and with a skipped message the next round lists it again.
+// cleared and the anchor moves to the last message of the round, or to just
+// below the lowest skipped one, which the next round lists again.
 func (r *LedgerEmailScanResult) finishPage(uidValidity uint32, page []uint32, more bool) {
-	skipped := r.cursor != nil && r.cursor.Skipped
-	if !more {
-		r.skippedEarlier = skipped
-		r.cursor = nil
+	var last, earlier uint32
+	if r.cursor != nil {
+		last, earlier = r.cursor.UID, r.cursor.Hold
+	}
+	if len(page) > 0 {
+		last = page[len(page)-1]
+	}
+	hold := lowestHold(earlier, r.hold)
+	if more {
+		r.More = true
+		r.cursor = &emailScanCursor{UIDValidity: uidValidity, UID: last, Hold: hold}
 		return
 	}
-	r.More = true
-	r.cursor = &emailScanCursor{UIDValidity: uidValidity, UID: page[len(page)-1], Skipped: skipped || r.Skipped > 0}
+	r.skippedEarlier = earlier != 0
+	r.cursor = nil
+	if hold != 0 {
+		last = hold - 1
+	}
+	// without a UIDVALIDITY the server does not promise stable UIDs
+	if last != 0 && uidValidity != 0 {
+		r.anchor = &emailScanAnchor{UIDValidity: uidValidity, UID: last}
+	}
 }
 
 const maxEmailFolderRunes = 255

@@ -185,7 +185,7 @@ func (s *Store) setLedgerEmailAccountScanState(userID string, id uuid.UUID, stat
 			if state.Scanned.needsRescan(account) {
 				state = LedgerEmailScanState{Status: state.Status}
 			} else {
-				account.ScanCursor = state.Cursor
+				account.ScanCursor, account.ScanAnchor = state.Cursor, state.Anchor
 			}
 		}
 		if account.LastScanStatusMessage == state.Status && state.AttemptedAt == nil && state.CompletedAt == nil {
