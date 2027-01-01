@@ -90,7 +90,7 @@ describe("ContractsTable sorting", () => {
 
     const sortable = screen.getAllByRole("columnheader").filter((header) => header.hasAttribute("aria-sort"))
     expect(sortable.map((header) => header.textContent)).toEqual([
-      "Contract Name", "Product", "Company", "Price", "Start Date", "Earliest cancellation",
+      "Contract Name", "Product", "Company", "Price", "Start Date", "Cancel by",
     ])
   })
 

@@ -55,7 +55,7 @@ If storing the data fails, everything the import wrote is removed again, and wha
 | GET | `/contracts` | List all contracts ([paged](#paging), by name) |
 | GET/PUT/DELETE | `/contracts/{id}` | Contract CRUD |
 | PUT | `/contracts/{id}/category` | Move to another category (`{categoryId}`); returns the contract with a new `updatedAt` and its links, documents and source email unchanged. 404 for an unknown contract, 400 for an unknown category or one of the purchases module; the current category is a no-op that changes nothing |
-| GET | `/contracts/upcoming-renewals` | Renewals by date |
+| GET | `/contracts/upcoming-renewals` | Renewals by date (`cancellationDate` of a contract is the last day on which notice can still arrive) |
 | POST | `/contracts/import` | Batch JSON import (see [item imports](#item-imports), format in `contract-import-spec.txt`) |
 | GET/POST | `/categories/{id}/purchases` | List ([paged](#paging), newest purchase date first) / create purchases in a category |
 | GET | `/purchases` | List all purchases ([paged](#paging), newest purchase date first, undated ones last) |

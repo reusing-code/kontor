@@ -4,6 +4,9 @@ import "time"
 
 const dateFormat = "2006-01-02"
 
+// CancellationDate is the last day on which notice can still arrive for the
+// contract to end with the current period; today for a contract that is past
+// its minimum duration and does not extend, which can end at any time.
 func (c Contract) CancellationDate() *string {
 	return c.cancellationDateAt(time.Now().UTC().Truncate(24 * time.Hour))
 }
@@ -18,8 +21,10 @@ func (c Contract) cancellationDateAt(today time.Time) *string {
 		return nil
 	}
 
+	// The next period starts on the same day of the month as the contract, so
+	// notice has to arrive the day before.
 	cancellationFor := func(months int) time.Time {
-		return addMonths(addMonths(start, months), -c.NoticePeriodMonths)
+		return addMonths(addMonths(start, months), -c.NoticePeriodMonths).AddDate(0, 0, -1)
 	}
 
 	months := c.MinimumDurationMonths

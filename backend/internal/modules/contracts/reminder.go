@@ -151,7 +151,7 @@ func buildEmail(matches []upcomingContract) string {
 		if m.contract.Company != "" {
 			b.WriteString(fmt.Sprintf(" (%s)", m.contract.Company))
 		}
-		b.WriteString(fmt.Sprintf(" — cancellation by %s\n", m.cancellationDate))
+		b.WriteString(fmt.Sprintf(" — cancel by %s\n", m.cancellationDate))
 	}
 
 	b.WriteString("\nPlease review these contracts and take action if needed.")

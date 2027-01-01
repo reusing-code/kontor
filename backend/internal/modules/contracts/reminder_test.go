@@ -109,10 +109,10 @@ func TestBuildEmail_FormatsCorrectly(t *testing.T) {
 	if !strings.Contains(body, "Phone Plan (Telco Inc)") {
 		t.Errorf("expected body to contain 'Phone Plan (Telco Inc)', got:\n%s", body)
 	}
-	if !strings.Contains(body, "cancellation by 2025-08-15") {
+	if !strings.Contains(body, "cancel by 2025-08-15") {
 		t.Errorf("expected body to contain cancellation date 2025-08-15")
 	}
-	if !strings.Contains(body, "- Gym Membership — cancellation by 2025-09-01") {
+	if !strings.Contains(body, "- Gym Membership — cancel by 2025-09-01") {
 		t.Errorf("expected body to contain Gym Membership without company, got:\n%s", body)
 	}
 	if strings.Contains(body, "Gym Membership (") {

@@ -69,7 +69,7 @@
     "filterPlaceholder": "Name, Produkt oder Unternehmen",
     "noMatch": "Kein Vertrag passt zum Filter.",
     "expired": "Abgelaufen",
-    "cancellationDate": "Frühestes Kündigungsdatum",
+    "cancellationDate": "Kündigen bis",
     "active": "Aktiv",
     "created": "Vertrag erstellt.",
     "updated": "Vertrag aktualisiert.",

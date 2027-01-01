@@ -69,7 +69,7 @@
     "filterPlaceholder": "Name, product or company",
     "noMatch": "No contract matches the filter.",
     "expired": "Expired",
-    "cancellationDate": "Earliest cancellation",
+    "cancellationDate": "Cancel by",
     "active": "Active",
     "created": "Contract created.",
     "updated": "Contract updated.",
