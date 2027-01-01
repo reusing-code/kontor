@@ -269,11 +269,12 @@ func (s *Server) buildRoutes(svc *services) (http.Handler, []string) {
 
 	// SPA static files
 	if s.cfg.StaticDir != "" {
-		mux.Handle("/", spaHandler(s.cfg.StaticDir))
+		mux.Handle("/", spaHandler(s.cfg.StaticDir, s.logger))
 	}
 
 	chain := middleware.Chain(mux,
 		middleware.RequestID,
+		middleware.SecurityHeaders,
 		middleware.Recovery(s.logger),
 		middleware.Metrics,
 		middleware.Logging(s.logger),
@@ -445,11 +446,18 @@ func (s *Server) newRates() fx.Rates {
 	return fx.NewFrankfurter(s.cfg.FXRatesURL)
 }
 
-func spaHandler(dir string) http.Handler {
+func spaHandler(dir string, logger *slog.Logger) http.Handler {
 	fsys := os.DirFS(dir)
 	fileServer := http.FileServer(http.FS(fsys))
+	csp, err := spaCSP(fsys)
+	if err != nil {
+		logger.Error("no Content-Security-Policy for the frontend", "error", err)
+	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if csp != "" {
+			w.Header().Set("Content-Security-Policy", csp)
+		}
 		path := strings.TrimPrefix(r.URL.Path, "/")
 		if path == "" {
 			path = "index.html"

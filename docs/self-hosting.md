@@ -44,4 +44,6 @@ For full database snapshots, set `BACKUP_DIR` to a persistent directory (mount i
 
 `/healthz` reports liveness, `/readyz` checks the database, and `/metrics` exposes Prometheus metrics. Production logs are structured JSON.
 
+Every response carries `X-Content-Type-Options`, `X-Frame-Options: DENY` and `Referrer-Policy`, and the web app a Content-Security-Policy that allows scripts and images only from Kontor itself. A reverse proxy should not replace them; scripts it injects into the page are blocked.
+
 JSON bodies and `/mcp` requests are limited to 1 MiB, bank CSVs, contract imports, and quick-add files to 10 MiB, and export imports and `.eml` uploads to 64 MiB. Oversized requests return HTTP 413. The HTTP server allows 10 seconds for headers, 5 minutes to read a request, and 2 minutes of idle time. SMTP connections time out after 10 seconds and each mail after 60 seconds. On shutdown, the server allows 10 seconds for HTTP shutdown and another 15 seconds for background work before closing the database.
